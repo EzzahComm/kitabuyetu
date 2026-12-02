@@ -101,7 +101,7 @@
     "react-email": "^6.11.17",
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
-    "typescript": "^5.5.3"
+    "typescript": "^6.0.3"
   },
   "workspaces": [
     "packages/*"
