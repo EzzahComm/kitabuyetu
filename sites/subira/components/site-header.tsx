@@ -344,7 +344,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                 href={ROUTES.donate}
                 className="group inline-flex items-center gap-2 rounded-lg bg-brand-500 px-5 py-2.5 text-[0.9375rem] font-medium text-white transition-colors duration-300 hover:bg-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
-                Donate
+                Enquire about donating
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
             </div>
@@ -409,7 +409,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                 onClick={() => setOpen(false)}
                 className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-5 py-3.5 text-base font-medium text-white hover:bg-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
-                Donate
+                Enquire about donating
               </Link>
               <Link
                 href={ROUTES.signIn}

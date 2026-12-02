@@ -6,9 +6,14 @@ export type NavLink = { label: string; href: string; description?: string };
 export type NavGroup = { label: string; items: NavLink[] };
 type NavItem = NavLink | NavGroup;
 
+const publicEmail = 'subirainternational0@gmail.com';
+
 export const ROUTES = {
   home: '/',
-  donate: '/#donate',
+  donate: `mailto:${publicEmail}?subject=Donation%20enquiry`,
+  partner: `mailto:${publicEmail}?subject=Programme%20partnership%20enquiry`,
+  pilot: `mailto:${publicEmail}?subject=Youth%20mentorship%20pilot%20enquiry`,
+  media: `mailto:${publicEmail}?subject=Media%20enquiry`,
   signIn: 'https://www.kitabuyetu.co.ke/enterprise/login',
   youthMentorship: 'https://bethesda.co.ke/youth-mentorship.html',
 };
@@ -50,7 +55,7 @@ export const TEAM: { role: string; name?: string }[] = [
 export const CONTACT = {
   location: 'Bungoma Town, Bungoma County, Kenya',
   phones: ['+254 720 053 210', '+254 733 923 010'],
-  emails: ['subirainternational0@gmail.com', 'krisskibali@gmail.com'],
+  emails: [publicEmail, 'krisskibali@gmail.com'],
 };
 
 type FocusArea = {
@@ -72,6 +77,7 @@ export const FOCUS_AREAS: FocusArea[] = [
       'Between 2020 and 2022, Subira enrolled 50 girls at Bethesda Girls High School. Its support covered tuition, accommodation, meals, books and uniforms.',
       'Subira also aims to provide learning facilities and materials for children who need them.',
     ],
+    link: { label: 'Read Subira’s account of the school support', href: 'https://bethesda.co.ke/program.html' },
   },
   {
     id: 'water-and-sanitation',
@@ -128,8 +134,8 @@ export const NAV_ITEMS: NavItem[] = [
       ...FOCUS_LINKS,
     ],
   },
-  { label: 'Programs', href: '/#programs' },
-  { label: 'Media/Gallery', href: '/#media-gallery' },
+  { label: 'Programmes', href: '/#programs' },
+  { label: 'Media enquiries', href: '/#media-gallery' },
   { label: 'Contact', href: '/#contact' },
 ];
 
@@ -139,62 +145,28 @@ export const FOOTER_COLUMNS: NavGroup[] = [
     label: 'Explore',
     items: [
       { label: 'Focus Areas', href: '/#focus-areas' },
-      { label: 'Programs', href: '/#programs' },
-      { label: 'Media/Gallery', href: '/#media-gallery' },
+      { label: 'Programmes', href: '/#programs' },
+      { label: 'Media enquiries', href: '/#media-gallery' },
     ],
   },
   {
     label: 'Get involved',
     items: [
       { label: 'Contact', href: '/#contact' },
-      { label: 'Donate', href: ROUTES.donate },
+      { label: 'Enquire about donating', href: ROUTES.donate },
       { label: 'Staff sign in', href: ROUTES.signIn },
     ],
   },
 ];
 
 export const SLIDES = [
-  {
-    id: 'welcome',
-    product: 'Subira International',
-    title: 'Welcome to Subira International',
-    photo: { src: hero, alt: '', position: 'center' },
-    cta: { label: 'About Subira', href: '/#about' },
-  },
-  {
-    id: 'focus',
-    product: 'Focus Areas',
-    title: 'Explore our focus areas',
-    photo: { src: focus, alt: '', position: 'center' },
-    cta: { label: 'Focus Areas', href: '/#focus-areas' },
-  },
-  {
-    id: 'programs',
-    product: 'Programs',
-    title: 'Explore our programs',
-    photo: { src: programs, alt: '', position: 'center' },
-    cta: { label: 'Programs', href: '/#programs' },
-  },
+  { id: 'community', label: 'Community development', image: hero },
+  { id: 'education', label: 'Education', image: focus },
+  { id: 'programmes', label: 'Programmes', image: programs },
 ];
 
-export const HOME_SECTIONS = [
-  {
-    id: 'programs',
-    title: 'Programs',
-    description:
-      'Subira proposes a 12-month youth mentorship pilot for secondary schools and tertiary institutions. Teachers and trainers would mentor learners in practical life skills, personal wellbeing and where to find support.',
-    link: { label: 'Read the pilot proposal', href: ROUTES.youthMentorship },
-  },
-  {
-    id: 'media-gallery',
-    title: 'Media/Gallery',
-    description: 'For programme photographs, interviews or permission to use Subira materials, contact our team in Bungoma.',
-    link: { label: 'Make a media enquiry', href: '/#contact' },
-  },
-  {
-    id: 'donate',
-    title: 'Donate',
-    description: 'To support our programmes or make a donation, contact our Executive Director.',
-    link: { label: 'Contact Subira about a donation', href: '/#contact' },
-  },
+export const VISITOR_PATHS = [
+  { title: 'Schools and colleges', description: 'Explore the proposed youth mentorship pilot and discuss participation.', label: 'Explore the pilot', href: '/#programs' },
+  { title: 'Community partners', description: 'Talk to the Bungoma team about a local need or an idea for working together.', label: 'Discuss a partnership', href: ROUTES.partner },
+  { title: 'Donors and supporters', description: 'Ask how you can help with school essentials, water projects or another area of work.', label: 'Enquire about donating', href: ROUTES.donate },
 ];
