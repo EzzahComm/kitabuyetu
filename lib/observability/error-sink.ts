@@ -59,9 +59,20 @@ async function getSentry(): Promise<SentryModule | false> {
         // Errors only. Tracing samples every request and would spend the
         // quota on volume rather than on the thing this exists for.
         tracesSampleRate: 0,
-        // The logger has already redacted secrets by key name; this stops the
-        // SDK adding anything back from the request it did not get from us.
-        sendDefaultPii: false,
+        // Only forward the sanitized logger context, without SDK request data.
+        dataCollection: {
+          userInfo: false,
+          cookies: false,
+          httpHeaders: { request: false, response: false },
+          httpBodies: [],
+          urlQueryParams: false,
+          genAI: { inputs: false, outputs: false },
+          databaseQueryData: false,
+          queues: false,
+          graphQL: { document: false, variables: false },
+          stackFrameVariables: false,
+          frameContextLines: 0,
+        },
       });
       resolved = Sentry;
       return Sentry;
