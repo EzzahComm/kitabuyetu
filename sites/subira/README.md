@@ -6,6 +6,17 @@ Use `npm ci` and `npm run dev` from this directory to edit the site locally. Upd
 
 The hero carousel uses AI-generated preview imagery. Replace these images with approved Subira photos when available. Add an approved online donation destination before enabling online payments. Review the robots directives at launch.
 
+## Publishing the public website
+
+The public address is [subirainternational.kitabuyetu.co.ke](https://subirainternational.kitabuyetu.co.ke/). In the `EZZAHCOMM KITABU YETU` Vercel team, select the `subirainternational` project. Kitabu Yetu’s `main` branch serves the `/subira` redirect. The website source and its release branch are in `EzzahComm/kitabuyetu` on `subira/onboarding`.
+
+1. Branch from `subira/onboarding`, edit `sites/subira`, and target the pull request back to `subira/onboarding`.
+2. From `sites/subira`, run `npm ci`, `npm run build` and `npm run typecheck`. Check the changed sections and links on a preview built from the proposed commit.
+3. When publishing an approved update, merge the pull request and record the resulting commit SHA. In the dedicated project, look for a production deployment of that exact SHA. If automatic deployment does not pick it up, create a production deployment from `subira/onboarding` pinned to that SHA. Use project root `sites/subira` and static output `out`.
+4. Wait for Vercel to report Ready, then resolve the public domain to its deployment. Confirm that its project and commit match the release, and fetch the public page to check the expected content and links. Record the commit, deployment and verification in the release pull request.
+
+The site uses `noindex, nofollow` in its page metadata and HTTP headers during pre-launch. Publishing a content update and opening the site to search engines are separate decisions. [Issue #276](https://github.com/EzzahComm/kitabuyetu/issues/276) tracks automatic production builds attempted from `main`, which lacks the website directory.
+
 ## Enterprise workspace
 
 Use Subira's existing Kitabu Yetu workspace and verify the assigned plan and designated administrator. Open the [enterprise onboarding intake template](../../docs/integrations/ENTERPRISE-ONBOARDING-INTAKE.md) when onboarding a client. Trial staff sign in through the central Kitabu Yetu portal linked from the website. Keep database credentials on the central backend. Verify invitations and roles in staging with two test organizations. Confirm that authorized users can view their own records and that application routes, data queries, exports, and storage used by the agreed workflows enforce tenant boundaries.
