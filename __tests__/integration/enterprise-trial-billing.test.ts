@@ -13,6 +13,16 @@ import { sendEmailWithFallback } from '@/lib/email/provider';
 
 jest.mock('@/lib/email/provider', () => ({ sendEmailWithFallback: jest.fn().mockResolvedValue({ success: true }) }));
 
+// The native ESM PDF renderer is exercised separately with real PDF/SMTP delivery.
+jest.mock('@/components/pdf/billing-document', () => ({
+  ...jest.requireActual('@/components/pdf/billing-document'),
+  billingAttachment: jest.fn(async () => ({
+    filename: 'Invoice-test.pdf',
+    content: Buffer.from('%PDF-test'),
+    contentType: 'application/pdf',
+  })),
+}));
+
 it('issues one invoice at expiry, combines PayBill and STK receipts and unlocks once', async () => {
   await resetDatabase();
   try {
@@ -30,6 +40,11 @@ it('issues one invoice at expiry, combines PayBill and STK receipts and unlocks 
     await sendEnterpriseInvoice();
     await sendEnterpriseInvoice();
     expect(sendEmailWithFallback).toHaveBeenCalledTimes(1);
+    expect(sendEmailWithFallback).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [expect.objectContaining({ contentType: 'application/pdf' })],
+      }),
+    );
     const { reference, balance } = await getEnterpriseBilling(id);
     expect(Number(balance)).toBe(2999);
     const paybill = {
@@ -70,6 +85,9 @@ it('issues one invoice at expiry, combines PayBill and STK receipts and unlocks 
     await handleC2BConfirmation({ ...paybill, TransID: 'TESTREST02', TransAmount: '999' }, '', { skipIpCheck: true });
     await handleSTKCallback(stk, '', { skipIpCheck: true });
     expect((await getEnterpriseBilling(id)).paid_until).toEqual(paid.paid_until);
+    const jobs = await rawQuery(`SELECT id FROM job_queue WHERE type='billing_document'
+      AND payload->>'kind'='enterprise_receipt' AND payload->>'id' IN ('TESTPART01','TESTREST02')`);
+    expect(jobs).toHaveLength(2);
     await expect(assertEnterpriseCoverage(id)).resolves.toBeUndefined();
   } finally {
     await resetDatabase();

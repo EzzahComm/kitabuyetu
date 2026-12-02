@@ -33,6 +33,30 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
     return { message: 'Scheduled bulk SMS deferred during dispatch pause', deferSeconds: 3600 };
   }
   switch (job.type) {
+    case 'billing_document': {
+      const { kind, id, recipient } = job.payload;
+      if (typeof id !== 'string') throw new Error('Missing billing document reference');
+      const copyId = job.payload.copy === true ? job.id : undefined;
+      let result;
+      if (kind === 'quotation') {
+        const { sendQuotationEmail } = await import('@/lib/services/quotation.service');
+        result = await sendQuotationEmail(id, copyId);
+      } else if (kind === 'enterprise_invoice' && copyId) {
+        const { sendEnterpriseInvoiceCopy } = await import('@/lib/services/enterprise-billing.service');
+        result = await sendEnterpriseInvoiceCopy(id, copyId);
+      } else if (kind === 'enterprise_receipt') {
+        const { sendEnterpriseReceipt } = await import('@/lib/services/enterprise-billing.service');
+        result = await sendEnterpriseReceipt(id, copyId);
+      } else {
+        const { sendInvoiceEmail, sendReceiptEmail } = await import('@/lib/services/billing-email.service');
+        if (kind === 'receipt') result = await sendReceiptEmail(id, copyId);
+        else if (kind === 'invoice')
+          result = await sendInvoiceEmail(id, recipient as { email: string; name: string } | undefined, copyId);
+        else throw new Error('Unknown billing document type');
+      }
+      if (!result.success) throw new Error(result.error || 'Billing email failed');
+      return { message: result.dryRun ? 'Billing email dry run' : 'Billing email accepted', provider: result.provider };
+    }
     case 'enterprise_invoice': {
       const { sendEnterpriseInvoice } = await import('@/lib/services/enterprise-billing.service');
       return sendEnterpriseInvoice();

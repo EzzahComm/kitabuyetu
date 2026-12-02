@@ -20,8 +20,7 @@ const SLIDES = [
     id: 'platform',
     product: 'The Digital Operating System for Community Organisations',
     title: 'Run your organisation in one place',
-    subtitle:
-      'Manage members, money, messages and programmes.',
+    subtitle: 'Manage members, money, messages and programmes.',
     photo: PHOTOS.platform,
     cta: { label: 'Explore the platform', href: '/products' },
     note: 'For community groups and the institutions that support them.',
@@ -48,8 +47,7 @@ const SLIDES = [
     id: 'enterprise',
     product: 'Kitabu Yetu Enterprise',
     title: 'Oversee groups and programmes',
-    subtitle:
-      'See your portfolio, manage programmes, coordinate field teams and report from one workspace.',
+    subtitle: 'See your portfolio, manage programmes, coordinate field teams and report from one workspace.',
     photo: PRODUCT_PHOTOS.enterprise,
     cta: { label: 'Explore Enterprise', href: '/enterprise-solutions' },
     note: 'For NGOs, networks, federations and development institutions.',

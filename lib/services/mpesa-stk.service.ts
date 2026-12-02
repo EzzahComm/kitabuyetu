@@ -1,3 +1,4 @@
+import { recordInvoiceReceipt } from '@/lib/billing/record-invoice-receipt';
 /**
  * M-Pesa STK Push: initiation, callback handling, and fulfilment. Split out
  * of mpesa.service.ts (OPTIMIZATION_CLEANUP_AUDIT.md High #9).
@@ -613,6 +614,7 @@ export async function handleSTKCallback(
 
       // Audit: invoice paid amount updated
       if (invRows[0]) {
+        await recordInvoiceReceipt(db, invRows[0].id, receipt, amount);
         await db.query(
           `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
            VALUES ($1, $2, $3, $4, $5, $6)`,

@@ -21,7 +21,10 @@ export const metadata: Metadata = marketingMetadata({
  * self-serve export tool, etc.). See app/docs/page.tsx for why there's no
  * public API reference here: there is no public API.
  */
-const FAQ_CATEGORIES: { heading: string; items: [question: string, answer: string, link?: { href: string; label: string }][] }[] = [
+const FAQ_CATEGORIES: {
+  heading: string;
+  items: [question: string, answer: string, link?: { href: string; label: string }][];
+}[] = [
   {
     heading: 'Account & access',
     items: [
@@ -184,7 +187,11 @@ export default function SupportPage() {
       </main>
 
       <SiteFooter />
-      <JsonLd data={faqPageJsonLd(FAQ_CATEGORIES.flatMap(({ items }) => items.map(([question, answer]) => [question, answer])))} />
+      <JsonLd
+        data={faqPageJsonLd(
+          FAQ_CATEGORIES.flatMap(({ items }) => items.map(([question, answer]) => [question, answer])),
+        )}
+      />
     </div>
   );
 }
