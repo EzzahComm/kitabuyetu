@@ -9,7 +9,8 @@ type NavItem = NavLink | NavGroup;
 export const ROUTES = {
   home: '/',
   donate: '/#donate',
-  signIn: 'https://kitabuyetu.co.ke/enterprise/login',
+  signIn: 'https://www.kitabuyetu.co.ke/enterprise/login',
+  youthMentorship: 'https://bethesda.co.ke/youth-mentorship.html',
 };
 
 export const isNavGroup = (item: NavItem): item is NavGroup => 'items' in item;
@@ -88,7 +89,7 @@ export const FOCUS_AREAS: FocusArea[] = [
     ],
     link: {
       label: 'Read the youth programme overview',
-      href: 'https://bethesda.co.ke/youth-mentorship.html',
+      href: ROUTES.youthMentorship,
     },
   },
   {
@@ -119,7 +120,7 @@ export const NAV_ITEMS: NavItem[] = [
       ...FOCUS_AREAS.map(({ id, title }) => ({ label: title, href: `/#${id}` })),
     ],
   },
-  { label: 'Programs', items: [{ label: 'Programs Overview', href: '/#programs' }] },
+  { label: 'Programs', href: '/#programs' },
   { label: 'Media/Gallery', href: '/#media-gallery' },
   { label: 'Contact', href: '/#contact' },
 ];
@@ -169,11 +170,23 @@ export const SLIDES = [
 ];
 
 export const HOME_SECTIONS = [
-  { id: 'programs', title: 'Programs', description: 'Program information will be available at launch.' },
-  { id: 'media-gallery', title: 'Media/Gallery', description: 'Photos and updates will be available at launch.' },
+  {
+    id: 'programs',
+    title: 'Programs',
+    description:
+      'Subira proposes a 12-month youth mentorship pilot for secondary schools and tertiary institutions. Teachers and trainers would mentor learners in practical life skills, personal wellbeing and where to find support.',
+    link: { label: 'Read the pilot proposal', href: ROUTES.youthMentorship },
+  },
+  {
+    id: 'media-gallery',
+    title: 'Media/Gallery',
+    description: 'For programme photographs, interviews or permission to use Subira materials, contact our team in Bungoma.',
+    link: { label: 'Make a media enquiry', href: '/#contact' },
+  },
   {
     id: 'donate',
     title: 'Donate',
     description: 'To support our programmes or make a donation, contact our Executive Director.',
+    link: { label: 'Contact Subira about a donation', href: '/#contact' },
   },
 ];

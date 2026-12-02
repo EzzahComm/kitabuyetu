@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ['latin'], variable: '--subira-inter', display: '
 export const metadata: Metadata = {
   metadataBase: new URL('https://subirainternational.kitabuyetu.co.ke'),
   title: 'Subira International',
-  description: 'Subira International website preview.',
+  description: 'Explore Subira International’s education, water, health and youth programmes in western Kenya, and contact the team in Bungoma.',
   robots: { index: false, follow: false },
   icons: {
     icon: { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
