@@ -72,7 +72,22 @@ describe('error sink', () => {
       reportError('x', {});
       await settle();
 
-      expect(mockInit.mock.calls[0][0]).toMatchObject({ tracesSampleRate: 0, sendDefaultPii: false });
+      expect(mockInit.mock.calls[0][0]).toMatchObject({
+        tracesSampleRate: 0,
+        dataCollection: {
+          userInfo: false,
+          cookies: false,
+          httpHeaders: { request: false, response: false },
+          httpBodies: [],
+          urlQueryParams: false,
+          genAI: { inputs: false, outputs: false },
+          databaseQueryData: false,
+          queues: false,
+          graphQL: { document: false, variables: false },
+          stackFrameVariables: false,
+          frameContextLines: 0,
+        },
+      });
     });
 
     it('forwards the message and its context', async () => {
