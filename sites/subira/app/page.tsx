@@ -1,9 +1,10 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 import { HeroCarousel } from '@/components/hero-carousel';
 import { FinanzaHeading, FinanzaSection } from '@/components/finanza';
 import { Reveal } from '@/components/reveal';
-import { ABOUT, CONTACT, FOCUS_AREAS, HOME_SECTIONS, TEAM } from '@/lib/content';
+import { ABOUT, CONTACT, FOCUS_AREAS, FOCUS_LINKS, HOME_SECTIONS, TEAM } from '@/lib/content';
 
 export default function Home() {
   return (
@@ -80,31 +81,63 @@ export default function Home() {
         </ul>
       </FinanzaSection>
       <FinanzaSection id="focus-areas" className="bg-brand-50" labelledBy="focus-areas-heading">
-        <FinanzaHeading id="focus-areas-heading" title="Focus Areas" align="center" />
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          {FOCUS_AREAS.map(({ id, title, heading, paragraphs, link }) => (
-            <article key={id} id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-28">
-              <Reveal className="h-full rounded-lg border border-brand-100 bg-white p-6 sm:p-8">
-                <h3 id={`${id}-heading`} className="font-display text-2xl font-semibold">
-                  {title}
-                </h3>
-                <p className="mt-2 font-medium text-brand-600">{heading}</p>
-                {paragraphs.map((paragraph) => (
-                  <p key={paragraph} className="mt-3 leading-relaxed text-finanza-text">
-                    {paragraph}
-                  </p>
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(13rem,1fr)_3fr] lg:gap-12">
+          <div className="lg:sticky lg:top-28">
+            <FinanzaHeading id="focus-areas-heading" title="Focus Areas" />
+            <nav aria-labelledby="focus-areas-heading" className="mt-5">
+              <ul className="flex flex-wrap gap-2 lg:flex-col lg:items-start">
+                {FOCUS_LINKS.map(({ label, href }) => (
+                  <li key={href}>
+                    <a
+                      href={href}
+                      className="inline-flex min-h-11 items-center rounded-md border border-brand-200 bg-white px-3 py-2 text-sm font-medium text-brand-600 hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500"
+                    >
+                      {label}
+                    </a>
+                  </li>
                 ))}
-                {link && (
-                  <a
-                    href={link.href}
-                    className="mt-4 inline-flex items-center gap-2 font-medium text-brand-600 underline underline-offset-4"
-                  >
-                    {link.label} <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                  </a>
-                )}
-              </Reveal>
-            </article>
-          ))}
+              </ul>
+            </nav>
+            <p className="mt-5 text-sm text-finanza-text">Focus area images are AI-generated illustrations.</p>
+          </div>
+          <div className="grid gap-6">
+            {FOCUS_AREAS.map(({ id, title, heading, imageAlt, paragraphs, link }) => (
+              <article
+                key={id}
+                id={id}
+                aria-labelledby={`${id}-heading`}
+                tabIndex={-1}
+                className="grid scroll-mt-24 overflow-hidden rounded-lg border border-brand-100 bg-white target:border-brand-400 md:grid-cols-[2fr_3fr]"
+              >
+                <Image
+                  src={`/images/focus-${id}.webp`}
+                  width={619}
+                  height={410}
+                  alt={imageAlt}
+                  className="aspect-[3/2] h-auto w-full object-cover md:aspect-auto md:h-full"
+                />
+                <div className="p-5 sm:p-7">
+                  <h3 id={`${id}-heading`} className="font-display text-2xl font-semibold">
+                    {title}
+                  </h3>
+                  <p className="mt-2 font-medium text-brand-600">{heading}</p>
+                  {paragraphs.map((paragraph) => (
+                    <p key={paragraph} className="mt-3 leading-relaxed text-finanza-text">
+                      {paragraph}
+                    </p>
+                  ))}
+                  {link && (
+                    <a
+                      href={link.href}
+                      className="mt-4 inline-flex items-center gap-2 font-medium text-brand-600 underline underline-offset-4"
+                    >
+                      {link.label} <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                    </a>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </FinanzaSection>
       <FinanzaSection id="contact" labelledBy="contact-heading">

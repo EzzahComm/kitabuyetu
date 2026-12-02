@@ -57,6 +57,7 @@ type FocusArea = {
   id: string;
   title: string;
   heading: string;
+  imageAlt: string;
   paragraphs: string[];
   link?: NavLink;
 };
@@ -64,6 +65,7 @@ type FocusArea = {
 export const FOCUS_AREAS: FocusArea[] = [
   {
     id: 'education',
+    imageAlt: 'A pencil and an open exercise book on a classroom desk.',
     title: 'Education',
     heading: 'Scholarships and education',
     paragraphs: [
@@ -73,6 +75,7 @@ export const FOCUS_AREAS: FocusArea[] = [
   },
   {
     id: 'water-and-sanitation',
+    imageAlt: 'Water flowing from an outdoor tap into a jerrycan.',
     title: 'Water & Sanitation',
     heading: 'Clean drinking water',
     paragraphs: [
@@ -82,6 +85,7 @@ export const FOCUS_AREAS: FocusArea[] = [
   },
   {
     id: 'talent-development',
+    imageAlt: 'A musician playing an acoustic guitar.',
     title: 'Talent Development',
     heading: 'Music, film and mentorship',
     paragraphs: [
@@ -94,6 +98,7 @@ export const FOCUS_AREAS: FocusArea[] = [
   },
   {
     id: 'healthcare',
+    imageAlt: 'A health worker arranging a stethoscope and blood pressure cuff.',
     title: 'Healthcare',
     heading: 'Access to healthcare',
     paragraphs: [
@@ -103,6 +108,7 @@ export const FOCUS_AREAS: FocusArea[] = [
   },
   {
     id: 'climate-change-and-agriculture',
+    imageAlt: 'A farmer tending a young vegetable plant.',
     title: 'Climate Change & Agriculture',
     heading: 'Farming and food security',
     paragraphs: [
@@ -111,13 +117,15 @@ export const FOCUS_AREAS: FocusArea[] = [
   },
 ];
 
+export const FOCUS_LINKS = FOCUS_AREAS.map(({ id, title }) => ({ label: title, href: `/#${id}` }));
+
 export const NAV_ITEMS: NavItem[] = [
   { label: 'About', items: ABOUT_ITEMS },
   {
     label: 'Focus Areas',
     items: [
       { label: 'Focus Areas Overview', href: '/#focus-areas' },
-      ...FOCUS_AREAS.map(({ id, title }) => ({ label: title, href: `/#${id}` })),
+      ...FOCUS_LINKS,
     ],
   },
   { label: 'Programs', href: '/#programs' },

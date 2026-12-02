@@ -241,11 +241,17 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
       }
     };
     document.addEventListener('keydown', onKey);
+    const desktop = window.matchMedia('(min-width: 80rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    panelRef.current?.querySelector<HTMLAnchorElement>('a')?.focus();
+    panelRef.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
     return () => {
       document.removeEventListener('keydown', onKey);
+      desktop.removeEventListener('change', closeOnDesktop);
       document.body.style.overflow = previous;
     };
   }, [open]);
