@@ -2,9 +2,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 import { HeroCarousel } from '@/components/hero-carousel';
-import { FinanzaHeading, FinanzaSection } from '@/components/finanza';
+import { btnOutline, btnPrimary, FinanzaHeading, FinanzaSection } from '@/components/finanza';
 import { Reveal } from '@/components/reveal';
-import { ABOUT, CONTACT, FOCUS_AREAS, FOCUS_LINKS, HOME_SECTIONS, TEAM } from '@/lib/content';
+import { ABOUT, CONTACT, FOCUS_AREAS, FOCUS_LINKS, ROUTES, TEAM, VISITOR_PATHS } from '@/lib/content';
 
 export default function Home() {
   return (
@@ -13,6 +13,27 @@ export default function Home() {
       <p className="mx-auto max-w-[82rem] px-5 pt-3 text-right text-xs text-finanza-text sm:px-8 lg:px-10">
         Hero images are AI-generated illustrations.
       </p>
+      <section id="impact" aria-labelledby="impact-heading" className="scroll-mt-24 border-b border-brand-100">
+        <div className="mx-auto flex max-w-[82rem] flex-wrap items-center gap-x-8 gap-y-3 px-5 py-8 sm:px-8 lg:px-10">
+          <h2 id="impact-heading" className="font-display text-3xl font-bold text-brand-600">50 girls supported</h2>
+          <p className="max-w-xl leading-relaxed">{ABOUT.impact}</p>
+          <a href="/#education" className="font-medium text-brand-600 underline underline-offset-4">Our education work</a>
+        </div>
+      </section>
+      <FinanzaSection labelledBy="paths-heading" className="bg-brand-50">
+        <FinanzaHeading id="paths-heading" title="Get involved with Subira" align="center" />
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
+          {VISITOR_PATHS.map(({ title, description, label, href }) => (
+            <article key={title} className="flex flex-col rounded-lg border border-brand-100 bg-white p-6">
+              <h3 className="font-display text-2xl font-semibold">{title}</h3>
+              <p className="my-4 flex-1 leading-relaxed text-finanza-text">{description}</p>
+              <a href={href} className="inline-flex items-center gap-2 font-medium text-brand-600 underline underline-offset-4">
+                {label} <ArrowRight aria-hidden="true" className="size-4" />
+              </a>
+            </article>
+          ))}
+        </div>
+      </FinanzaSection>
       <FinanzaSection id="about" labelledBy="about-heading">
         <FinanzaHeading
           id="about-heading"
@@ -38,20 +59,10 @@ export default function Home() {
             </ul>
           </Reveal>
         </div>
-        <div className="mt-10 grid gap-8 md:grid-cols-3">
+        <div className="mt-10 grid gap-8 md:grid-cols-2">
           <div id="approach" className="scroll-mt-28">
             <h3 className="font-display text-2xl font-semibold">Our Approach</h3>
             <p className="mt-3 leading-relaxed text-finanza-text">{ABOUT.approach}</p>
-          </div>
-          <div id="impact" className="scroll-mt-28">
-            <h3 className="font-display text-2xl font-semibold">Impact</h3>
-            <p className="mt-3 leading-relaxed text-finanza-text">{ABOUT.impact}</p>
-            <Link
-              href="/#focus-areas"
-              className="mt-3 inline-block font-medium text-brand-600 underline underline-offset-4"
-            >
-              Explore our focus areas
-            </Link>
           </div>
           <div id="careers" className="scroll-mt-28">
             <h3 className="font-display text-2xl font-semibold">Careers</h3>
@@ -63,22 +74,6 @@ export default function Home() {
             </Link>
           </div>
         </div>
-      </FinanzaSection>
-      <FinanzaSection id="team" labelledBy="team-heading">
-        <FinanzaHeading id="team-heading" title="Our Team" align="center" />
-        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {TEAM.map(({ role, name }) => (
-            <Reveal key={role} as="li" className="overflow-hidden rounded-lg border border-brand-100 bg-white">
-              <div className="grid aspect-[2/1] place-items-center bg-brand-50">
-                <UserRound aria-hidden="true" className="size-14 text-brand-300" />
-              </div>
-              <div className="p-5">
-                <h3 className="font-display text-xl font-semibold">{name ?? role}</h3>
-                <p className="mt-1 text-finanza-text">{name ? role : 'Profile forthcoming'}</p>
-              </div>
-            </Reveal>
-          ))}
-        </ul>
       </FinanzaSection>
       <FinanzaSection id="focus-areas" className="bg-brand-50" labelledBy="focus-areas-heading">
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(13rem,1fr)_3fr] lg:gap-12">
@@ -140,6 +135,41 @@ export default function Home() {
           </div>
         </div>
       </FinanzaSection>
+      <FinanzaSection id="programs" labelledBy="programs-heading">
+        <div className="grid items-start gap-8 lg:grid-cols-2">
+          <FinanzaHeading id="programs-heading" title="Youth mentorship, wellness and empowerment"
+            lede="Subira proposes a 12-month pilot for secondary schools, TVET institutions, colleges and universities." />
+          <div>
+            <p className="leading-relaxed text-finanza-text">Teachers and trainers would learn to mentor students in practical life skills, personal wellbeing and finding support. Schools, technical partners and sponsors can contact the team to discuss participation. Timing depends on consultation, safeguarding readiness and funding.</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <a href={ROUTES.pilot} className={btnPrimary}>Discuss the pilot</a>
+              <a href={ROUTES.youthMentorship} className={btnOutline}>Read the pilot proposal</a>
+            </div>
+          </div>
+        </div>
+      </FinanzaSection>
+      <FinanzaSection id="team" labelledBy="team-heading">
+        <FinanzaHeading id="team-heading" title="Our Team" align="center" />
+        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {TEAM.map(({ role, name }) => (
+            <Reveal key={role} as="li" className="flex items-center gap-4 rounded-lg p-5 border border-brand-100 bg-white">
+              <div className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-50">
+                <UserRound aria-hidden="true" className="size-6 text-brand-600" />
+              </div>
+              <div>
+                <h3 className="font-display text-xl font-semibold">{name ?? role}</h3>
+                {name && <p className="mt-1 text-finanza-text">{role}</p>}
+              </div>
+            </Reveal>
+          ))}
+        </ul>
+      </FinanzaSection>
+      <FinanzaSection id="media-gallery" labelledBy="media-heading" className="bg-brand-50">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <FinanzaHeading id="media-heading" title="Media enquiries" lede="Contact the Bungoma team for programme photographs, interviews or permission to use Subira materials." />
+          <a href={ROUTES.media} className={btnOutline}>Make a media enquiry</a>
+        </div>
+      </FinanzaSection>
       <FinanzaSection id="contact" labelledBy="contact-heading">
         <div className="grid items-start gap-8 md:grid-cols-2">
           <FinanzaHeading
@@ -173,25 +203,28 @@ export default function Home() {
           </address>
         </div>
       </FinanzaSection>
-      <FinanzaSection labelledBy="explore-heading">
-        <FinanzaHeading id="explore-heading" title="Explore Subira" align="center" />
-        <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {HOME_SECTIONS.map(({ id, title, description, link }) => (
-            <article key={id} id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-28">
-              <Reveal className="h-full rounded-lg border border-brand-100 bg-white p-6">
-                <h3 id={`${id}-heading`} className="font-display text-2xl font-semibold">
-                  {title}
-                </h3>
-                <p className="mt-2 leading-relaxed text-finanza-text">{description}</p>
-                <Link
-                  href={link.href}
-                  className="mt-4 inline-flex items-center gap-2 font-medium text-brand-600 underline underline-offset-4"
-                >
-                  {link.label} <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                </Link>
-              </Reveal>
-            </article>
-          ))}
+      <FinanzaSection labelledBy="faq-heading" className="bg-brand-50">
+        <div className="mx-auto max-w-3xl">
+          <FinanzaHeading id="faq-heading" title="Frequently asked questions" />
+          <div className="mt-6 divide-y divide-brand-200">
+            <details className="py-4">
+              <summary className="cursor-pointer py-2 font-semibold">How can my school take part in the mentorship pilot?</summary>
+              <p className="pb-2 leading-relaxed">The pilot is at the proposal stage. <a href={ROUTES.pilot} className="text-brand-600 underline">Email the programme team</a> with your institution’s name, location and how you would like to participate.</p>
+            </details>
+            <details className="py-4">
+              <summary className="cursor-pointer py-2 font-semibold">How do I support a particular project?</summary>
+              <p className="pb-2 leading-relaxed"><a href={ROUTES.donate} className="text-brand-600 underline">Send a donation enquiry</a> and name the area you want to support. The Executive Director can advise on the next steps.</p>
+            </details>
+          </div>
+        </div>
+      </FinanzaSection>
+      <FinanzaSection id="donate" labelledBy="donate-heading" className="bg-finanza-dark text-white">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div>
+            <h2 id="donate-heading" className="font-display text-3xl font-bold sm:text-4xl">Support a community project</h2>
+            <p className="mt-3 text-brand-100">Tell Subira which area you care about. Donation enquiries go to the organisation’s public inbox.</p>
+          </div>
+          <a href={ROUTES.donate} className={btnPrimary}>Enquire about donating</a>
         </div>
       </FinanzaSection>
     </main>
