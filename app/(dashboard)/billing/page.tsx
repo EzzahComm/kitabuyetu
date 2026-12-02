@@ -1,6 +1,8 @@
 'use client';
+import { DocumentHistory } from '@/components/billing/document-history';
 
 import { useState, useCallback } from 'react';
+import { useHasPermission } from '@/lib/auth/use-permission';
 import Link from 'next/link';
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +22,7 @@ const SMS_TOPUP_PRESETS = [500, 1000, 2500, 5000];
 const LOW_SMS_CREDITS_THRESHOLD = 50;
 
 export default function BillingPage() {
+  const canManageBilling = useHasPermission('billing.manage');
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: smsBalance, isLoading: smsBalanceLoading } = useSmsCreditBalance();
@@ -62,7 +65,17 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Billing" description={useCurrentPlanSummary('kitabu_yetu')} />
+      <PageHeader
+        title="Billing"
+        description={useCurrentPlanSummary('kitabu_yetu')}
+        actions={
+          canManageBilling ? (
+            <Button asChild variant="outline">
+              <a href="#billing-documents">Billing documents</a>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <PlanPurchase product="kitabu_yetu" />
 
@@ -144,6 +157,7 @@ export default function BillingPage() {
         </CardFooter>
       </Card>
 
+      <DocumentHistory portal="group" />
       <MpesaPayDialog checkout={topupCheckout} />
     </div>
   );

@@ -8,9 +8,15 @@ import { sendTemplatedEmail } from './email.service';
 export async function issueQuotation(input: QuotationInput, actorId: string) {
   return withAdminDb(async (db) => {
     const result = await db.query(
-      `INSERT INTO billing_quotations (id, details, created_by) VALUES ($1, $2, $3)
+      `INSERT INTO billing_quotations (id, details, created_by,group_id,organization_id) VALUES ($1, $2, $3,$4,$5)
        ON CONFLICT (id) DO NOTHING RETURNING quotation_number`,
-      [input.id, input, actorId],
+      [
+        input.id,
+        input,
+        actorId,
+        input.account?.kind === 'group' ? input.account.id : null,
+        input.account?.kind === 'organization' ? input.account.id : null,
+      ],
     );
     if (!result.rowCount) {
       const existing = await db.query(
@@ -25,7 +31,7 @@ export async function issueQuotation(input: QuotationInput, actorId: string) {
   });
 }
 
-export async function sendQuotationEmail(id: string) {
+export async function sendQuotationEmail(id: string, copyId?: string) {
   const { rows } = await withAdminDb((db) => db.query('SELECT * FROM billing_quotations WHERE id=$1', [id]));
   if (!rows[0]) throw new Error('Quotation not found');
   const { details, issued_at, quotation_number } = rows[0];
@@ -59,8 +65,8 @@ export async function sendQuotationEmail(id: string) {
   return sendTemplatedEmail({
     templateKey: 'quotation',
     to: draft.email,
-    referenceType: 'quotation',
-    referenceId: id,
+    referenceType: copyId ? 'quotation_copy' : 'quotation',
+    referenceId: copyId ?? id,
     vars: {
       quotationNumber: quotation_number,
       recipientName: draft.client.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),

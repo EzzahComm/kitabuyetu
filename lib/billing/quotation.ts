@@ -2,6 +2,7 @@ import { z } from 'zod/v3';
 
 export const quotationSchema = z.object({
   id: z.string().uuid(),
+  account: z.object({ kind: z.enum(['group', 'organization']), id: z.string().uuid() }).optional(),
   client: z.string().trim().min(1).max(150),
   email: z.string().trim().email().max(254),
   validUntil: z.string().date(),

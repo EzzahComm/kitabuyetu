@@ -89,6 +89,7 @@ const INVOICE_RECIPIENT_CTE = `
 export async function sendInvoiceEmail(
   invoiceId: string,
   scheduledRecipient?: { email: string; name: string },
+  copyId?: string,
 ): Promise<EmailResult> {
   const { rows } = await withAdminDb((db) =>
     db.query(
@@ -168,8 +169,8 @@ export async function sendInvoiceEmail(
     },
     groupId: inv.group_id,
     attachments: [attachment],
-    referenceId: invoiceId,
-    referenceType: 'invoice',
+    referenceId: copyId ?? invoiceId,
+    referenceType: copyId ? 'invoice_copy' : 'invoice',
   });
 
   if (result.success && !result.dryRun) {
@@ -308,7 +309,7 @@ export async function sendOverdueInvoiceReminders(): Promise<void> {
 
 // ─── Payment Receipt ───────────────────────────────────────────────────────────
 
-export async function sendReceiptEmail(receiptId: string): Promise<EmailResult> {
+export async function sendReceiptEmail(receiptId: string, copyId?: string): Promise<EmailResult> {
   const { rows } = await withAdminDb((db) =>
     db.query(
       // payer_user_id references members.id directly (no group_members join needed)
@@ -369,8 +370,8 @@ export async function sendReceiptEmail(receiptId: string): Promise<EmailResult> 
     },
     groupId: r.group_id,
     attachments: [attachment],
-    referenceId: receiptId,
-    referenceType: 'receipt',
+    referenceId: copyId ?? receiptId,
+    referenceType: copyId ? 'receipt_copy' : 'receipt',
   });
 }
 

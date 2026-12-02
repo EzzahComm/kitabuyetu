@@ -73,10 +73,48 @@ export async function sendEnterpriseInvoice() {
     return rows[0];
   });
   if (!invoice) return { message: 'No enterprise invoice due' };
-  if (!invoice.email || !process.env.MPESA_SHORTCODE)
+  const delivered = await deliverEnterpriseInvoice(invoice);
+  if (!delivered.success || delivered.dryRun) throw new Error('Enterprise invoice email was not accepted.');
+  await withAdminDb((db) =>
+    db.query('UPDATE enterprise_invoices SET email_sent_at=now() WHERE reference=$1', [invoice.reference]),
+  );
+  return { message: 'Enterprise invoice sent' };
+}
+
+interface EnterpriseInvoiceMail {
+  client: string;
+  email: string | null;
+  reference: string;
+  plan_type: string;
+  due_at: string;
+  amount: string;
+  received: string;
+  balance: string;
+}
+export async function sendEnterpriseInvoiceCopy(reference: string, copyId: string) {
+  const {
+    rows: [invoice],
+  } = await withAdminDb((db) =>
+    db.query<EnterpriseInvoiceMail>(
+      `SELECT i.*,o.name AS client,${enterpriseEmail} AS email,greatest(0,i.amount-i.received) AS balance
+      FROM enterprise_invoices i JOIN organizations o ON o.id=i.organization_id WHERE i.reference=$1`,
+      [reference],
+    ),
+  );
+  if (!invoice) throw new Error('Enterprise invoice not found.');
+  return deliverEnterpriseInvoice(invoice, copyId);
+}
+
+async function deliverEnterpriseInvoice(invoice: EnterpriseInvoiceMail, copyId?: string) {
+  if (!invoice.email || (Number(invoice.balance) > 0 && !process.env.MPESA_SHORTCODE))
     throw new Error('Enterprise invoice needs a recipient and PayBill.');
-  const text = `Your Kitabu Yetu Enterprise ${invoice.plan_type} invoice ${invoice.reference} has a balance of KES ${invoice.balance}. Pay by M-Pesa to PayBill ${process.env.MPESA_SHORTCODE}, account ${invoice.reference}, or request an STK push from Enterprise Billing. Full payment unlocks one month of access.`;
-  const result = await sendEmailWithFallback({
+  const text =
+    Number(invoice.balance) <= 0
+      ? `Your Kitabu Yetu Enterprise invoice ${invoice.reference} is paid in full. The invoice PDF is attached.`
+      : `Your Kitabu Yetu Enterprise ${invoice.plan_type} invoice ${invoice.reference} has a balance of KES ${invoice.balance}. Pay by M-Pesa to PayBill ${process.env.MPESA_SHORTCODE}, account ${invoice.reference}, or request an STK push from Enterprise Billing. Full payment unlocks one month of access.`;
+  return sendEmailWithFallback({
+    referenceId: copyId,
+    referenceType: copyId ? 'enterprise_invoice_copy' : undefined,
     attachments: [
       await billingAttachment({
         kind: 'Invoice',
@@ -97,7 +135,7 @@ export async function sendEnterpriseInvoice() {
           ['Paid to date', Number(invoice.received)],
           ['Balance due', Number(invoice.balance)],
         ],
-        instructions: invoiceInstructions(invoice.reference),
+        instructions: Number(invoice.balance) > 0 ? invoiceInstructions(invoice.reference) : undefined,
       }),
     ],
     to: invoice.email,
@@ -110,11 +148,6 @@ export async function sendEnterpriseInvoice() {
     category: 'billing',
     templateKey: 'enterprise_subscription_invoice',
   });
-  if (!result.success || result.dryRun) throw new Error('Enterprise invoice email was not accepted.');
-  await withAdminDb((db) =>
-    db.query('UPDATE enterprise_invoices SET email_sent_at=now() WHERE reference=$1', [invoice.reference]),
-  );
-  return { message: 'Enterprise invoice sent' };
 }
 
 export async function promptEnterprisePayment(id: string, phone: string) {
@@ -186,7 +219,7 @@ export async function recordEnterpriseReceipt(
   }
 }
 
-export async function sendEnterpriseReceipt(receipt: string) {
+export async function sendEnterpriseReceipt(receipt: string, copyId?: string) {
   const {
     rows: [r],
   } = await withAdminDb((db) =>
@@ -213,6 +246,8 @@ export async function sendEnterpriseReceipt(receipt: string) {
   });
   return sendTemplatedEmail({
     templateKey: 'payment_receipt',
+    referenceId: copyId,
+    referenceType: copyId ? 'enterprise_receipt_copy' : undefined,
     to: r.email,
     attachments: [attachment],
     vars: {

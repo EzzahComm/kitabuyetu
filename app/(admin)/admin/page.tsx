@@ -122,7 +122,7 @@ export default function AdminDashboardPage() {
           icon={CreditCard}
           accent="green"
           loading={isLoading}
-          onClick={() => router.push('/admin/billing-admin')}
+          onClick={hasFinanceAccess ? () => router.push('/admin/billing-admin') : undefined}
         />
         <StatCard
           title="Platform Revenue"
@@ -215,11 +215,13 @@ export default function AdminDashboardPage() {
                 </span>
               </div>
             </div>
-            <Link href="/admin/billing-admin" className="block pt-2">
-              <Button variant="outline" size="sm" className="w-full text-xs">
-                Billing Center <ArrowRight size={11} className="ml-1" />
+            {hasFinanceAccess && (
+              <Button asChild variant="outline" size="sm" className="mt-2 w-full text-xs">
+                <Link href="/admin/billing-admin">
+                  Billing Center <ArrowRight size={11} className="ml-1" />
+                </Link>
               </Button>
-            </Link>
+            )}
           </CardContent>
         </Card>
       </div>

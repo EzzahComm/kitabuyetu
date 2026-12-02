@@ -110,7 +110,14 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
       searchable
       widthExpanded="w-[240px]"
       widthCollapsed="w-[60px]"
-      sections={NAV}
+      sections={
+        user?.platformRole === 'super_admin'
+          ? NAV
+          : NAV.map((section) => ({
+              ...section,
+              items: section.items.filter((item) => item.href !== '/admin/billing-admin'),
+            }))
+      }
       isActive={isActive}
       logo={(collapsed) =>
         collapsed ? (
