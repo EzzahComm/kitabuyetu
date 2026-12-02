@@ -84,8 +84,8 @@ const theEdges = {
       icon: <ListChecks />,
     },
     {
-      title: 'Cash still counts',
-      desc: 'Cash collected at the meeting is recorded by hand, in the same books.',
+      title: 'Bring your historical records',
+      desc: 'Import past contributions from a spreadsheet. New contributions appear after M-Pesa confirms the payment.',
       icon: <Banknote />,
     },
     {

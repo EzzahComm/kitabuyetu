@@ -56,8 +56,8 @@ export function FaqSection({ id }: { id?: string }) {
           <FinanzaHeading
             id="faq-heading"
             pill="FAQ"
-            title="Questions groups ask us first."
-            lede="Still unsure? Ask us on WhatsApp — we speak treasurer."
+            title="Frequently asked questions"
+            lede="Need help? Ask us on WhatsApp."
           />
           <div className="mt-8 flex flex-wrap gap-4">
             <Link href={ROUTES.support} className={btnPrimary}>

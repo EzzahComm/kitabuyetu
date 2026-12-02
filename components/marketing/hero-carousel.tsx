@@ -5,8 +5,9 @@ import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { btnOutline, btnPrimary } from './finanza';
-import { PRODUCT_PHOTOS } from './photos';
+import { PHOTOS, PRODUCT_PHOTOS } from './photos';
 import { CONTACT, whatsappHref } from './routes';
+import { PLAN_MONTHLY_FEES } from '@/types/enums';
 
 const WHATSAPP_HREF = whatsappHref(
   CONTACT.phones[0],
@@ -18,18 +19,18 @@ const SLIDES = [
   {
     id: 'platform',
     product: 'The Digital Operating System for Community Organisations',
-    title: 'Equip your organisation to work better and grow stronger.',
+    title: 'Run your organisation in one place',
     subtitle:
-      'Bring membership, finances, communication and programme information into one dependable digital platform.',
-    photo: PRODUCT_PHOTOS.enterprise,
+      'Manage members, money, messages and programmes.',
+    photo: PHOTOS.platform,
     cta: { label: 'Explore the platform', href: '/products' },
-    note: 'Practical digital tools for community organisations and the institutions that support them.',
+    note: 'For community groups and the institutions that support them.',
   },
   {
     id: 'bookkeeper',
     product: 'Bookkeeper',
-    title: 'Clear financial records. Stronger organisational accountability.',
-    subtitle: 'Manage members, savings, loans, contributions, welfare and reports with a shared, reliable record.',
+    title: 'Keep clear group accounts',
+    subtitle: 'Track members, savings, loans, contributions and welfare. Run reports from the same records.',
     photo: PRODUCT_PHOTOS.bookkeeper,
     cta: { label: 'Explore Bookkeeper', href: '/bookkeeper' },
     note: 'For chamas, VSLAs, cooperatives, associations and community organisations.',
@@ -37,30 +38,30 @@ const SLIDES = [
   {
     id: 'chama-reminder',
     product: 'Chama Reminder',
-    title: 'Keep members informed and organisations connected.',
-    subtitle: 'Send meeting reminders, contribution notifications, birthdays and important group updates by SMS.',
+    title: 'Reach members by SMS',
+    subtitle: 'Send meeting reminders, contribution notices, birthday greetings and group updates.',
     photo: PRODUCT_PHOTOS.chamaReminder,
     cta: { label: 'Explore Chama Reminder', href: '/chama-reminder' },
-    note: 'Affordable communication for groups and organisations.',
+    note: `From KES ${PLAN_MONTHLY_FEES.chama_reminder.starter} per group per month.`,
   },
   {
     id: 'enterprise',
     product: 'Kitabu Yetu Enterprise',
-    title: 'Coordinate programmes. Strengthen oversight. Protect organisational records.',
+    title: 'Oversee groups and programmes',
     subtitle:
-      'Support multiple organisations through portfolio visibility, programme administration, field coordination and reporting.',
+      'See your portfolio, manage programmes, coordinate field teams and report from one workspace.',
     photo: PRODUCT_PHOTOS.enterprise,
-    cta: { label: 'Discuss an Enterprise deployment', href: '/enterprise-solutions' },
+    cta: { label: 'Explore Enterprise', href: '/enterprise-solutions' },
     note: 'For NGOs, networks, federations and development institutions.',
   },
   {
     id: 'changisha',
     product: 'Changi$ha / Fundraise',
-    title: 'Build a stronger pathway for community fundraising.',
-    subtitle: 'A developing fundraising capability for campaigns, contribution tracking and supporter communication.',
+    title: 'Raise funds for community projects',
+    subtitle: 'Run reviewed campaigns, track contributions and update supporters.',
     photo: PRODUCT_PHOTOS.fundraise,
     cta: { label: 'Learn about Changi$ha', href: '/fundraise' },
-    note: 'Some capabilities are in development. Ask our team about availability.',
+    note: 'Ask our team about campaign setup and availability.',
   },
 ] as const;
 

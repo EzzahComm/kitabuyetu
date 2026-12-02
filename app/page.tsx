@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -8,10 +7,7 @@ import {
   FileText,
   GraduationCap,
   ShieldCheck,
-  Smartphone,
   Store,
-  Unlock,
-  UsersRound,
   X,
 } from 'lucide-react';
 
@@ -29,7 +25,6 @@ import {
   FinanzaHeading,
   FinanzaSection,
   IconBadge,
-  Pill,
   btnOutline,
   btnPrimary,
 } from '@/components/marketing/finanza';
@@ -99,20 +94,6 @@ const PARTNER_LOGOS = [
   { id: 'subira', name: 'Subira International', image: subiraLogo },
 ] as const;
 
-const PROMISES = [
-  { icon: Unlock, title: 'Accessible technology', body: 'Tools designed around real organisational workflows.' },
-  {
-    icon: Smartphone,
-    title: 'Connected operations',
-    body: 'Bring records, communication and programme information closer together.',
-  },
-  {
-    icon: UsersRound,
-    title: 'Built for organisations',
-    body: 'For community groups and the institutions that support them.',
-  },
-];
-
 /** Matched 1:1 by index, so the two columns read as a direct correction. */
 const TODAY = [
   'A notebook only the treasurer can read',
@@ -135,29 +116,29 @@ const PAYMENT_STEPS = [
     title: 'Capture everyday activity',
     body: 'Keep membership, financial, communication and programme records connected.',
   },
-  { title: 'Review and report', body: 'Give authorised teams reliable information for oversight and decisions.' },
+  { title: 'Review and report', body: 'Give authorised staff records they can use to make decisions.' },
 ];
 
 const ECOSYSTEM = [
   {
     icon: Banknote,
     title: 'Funding',
-    body: 'Develop pathways to donors and partners for community-led initiatives.',
+    body: 'Build links to donors and partners for community projects.',
   },
   {
     icon: ShieldCheck,
     title: 'Financial products',
-    body: 'Connect organisations with relevant financial-service providers as partnerships become available.',
+    body: 'Connect with financial providers as partnerships open.',
   },
   {
     icon: GraduationCap,
     title: 'Professional knowledge',
-    body: 'Build access to practical learning, training and organisational capacity support.',
+    body: 'Develop access to training and organisational support.',
   },
   {
     icon: Store,
     title: 'Markets & services',
-    body: 'Develop pathways to appropriate suppliers, service providers and markets.',
+    body: 'Build links to suppliers, services and markets.',
   },
   {
     icon: FileText,
@@ -165,11 +146,6 @@ const ECOSYSTEM = [
     body: 'Clean records prove what your group can do.',
   },
 ];
-
-/** The one-line takeaway that closes a section. */
-function Emphasis({ children }: { children: ReactNode }) {
-  return <p className="border-l-4 border-brand-500 pl-4 text-lg font-semibold text-finanza-dark">{children}</p>;
-}
 
 export default function Home() {
   return (
@@ -213,32 +189,16 @@ export default function Home() {
               />
             </Reveal>
             <Reveal delay={150}>
-              <Pill>About Us</Pill>
               <h2
                 id="about-heading"
                 className="mb-5 font-display text-[2rem] font-bold leading-[1.15] text-finanza-dark sm:text-[2.5rem] xl:text-5xl"
               >
-                The Digital Operating System for Community Organisations.
+                One workspace for community organisations
               </h2>
-              <p className="mb-4 leading-relaxed text-finanza-text">
-                Community organisations and the institutions that support them coordinate people, finances,
-                communication and programmes across fragmented systems.
+              <p className="leading-relaxed text-finanza-text">
+                Kitabu Yetu helps community groups and their partners manage members, money, messages and programmes
+                in one place, with clear records as they grow.
               </p>
-              <p className="mb-8 leading-relaxed text-finanza-text">
-                Kitabu Yetu brings these essential processes into practical digital infrastructure—helping organisations
-                improve management, strengthen accountability and coordinate their work as they grow.
-              </p>
-              <ul className="space-y-5">
-                {PROMISES.map((promise) => (
-                  <li key={promise.title} className="flex gap-4">
-                    <IconBadge icon={promise.icon} />
-                    <div>
-                      <h3 className="font-display text-lg font-semibold text-finanza-dark">{promise.title}</h3>
-                      <p className="text-finanza-text">{promise.body}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
             </Reveal>
           </div>
         </FinanzaSection>
@@ -251,7 +211,7 @@ export default function Home() {
             id="problem-heading"
             align="center"
             pill="The Problem"
-            title="Are your organisation’s essential processes still disconnected?"
+            title="From scattered records to shared books"
             className="mb-12"
           />
           <div className="grid gap-6 md:grid-cols-2">
@@ -291,13 +251,9 @@ export default function Home() {
               <FinanzaHeading
                 id="how-heading"
                 pill="How It Works"
-                title="Organisations coordinate. Records become useful. Decisions improve."
-                lede="Bring operational information together so teams can make clearer, more accountable decisions."
+                title="Set up, record and report"
               />
-              <div className="my-8">
-                <Emphasis>Treasurers get their evenings back.</Emphasis>
-              </div>
-              <Link href="/how-it-works" className={btnPrimary}>
+              <Link href="/how-it-works" className={`${btnPrimary} mt-8`}>
                 See it in action
               </Link>
             </div>
@@ -344,8 +300,7 @@ export default function Home() {
               <FinanzaHeading
                 id="ecosystem-heading"
                 pill="Ecosystem"
-                title="Stronger organisations build stronger communities."
-                lede="Reliable organisational systems create a stronger foundation for accountability, collaboration and sustainable growth."
+                title="Connect with partners and services"
               />
               <ul className="mt-8 space-y-6">
                 {ECOSYSTEM.map((item) => (
@@ -358,10 +313,7 @@ export default function Home() {
                   </li>
                 ))}
               </ul>
-              <div className="my-8">
-                <Emphasis>Technology first. Stronger connections over time.</Emphasis>
-              </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="mt-8 flex flex-wrap gap-3">
                 <Link href={ROUTES.ecosystemMarketplace} className={btnPrimary}>
                   Browse the Marketplace
                 </Link>

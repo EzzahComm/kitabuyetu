@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Bell, Calendar, CircleCheck, Clock, MessagesSquare, Phone, TrendingUp, Users } from 'lucide-react';
+import { Bell, CircleCheck, Clock, MessagesSquare, TrendingUp, Users } from 'lucide-react';
 
 import { Container } from '@/components/Container';
 import { SectionTitle } from '@/components/SectionTitle';
@@ -11,7 +11,7 @@ import { SiteFooter } from '@/components/marketing/site-footer';
 import { displayFont } from '@/components/marketing/display-font';
 import { marketingMetadata } from '@/components/marketing/page-metadata';
 import { signUpUrl } from '@/lib/app-links';
-import { PLAN_MONTHLY_FEES, PLAN_SMS_ALLOWANCE, PLAN_COPY, SELF_SERVE_PLANS, PRODUCT_LABEL } from '@/types/enums';
+import { PLAN_MONTHLY_FEES, PLAN_SMS_ALLOWANCE, PLAN_COPY, SELF_SERVE_PLANS } from '@/types/enums';
 import { PHOTOS } from '@/components/marketing/photos';
 
 export const metadata: Metadata = marketingMetadata({
@@ -43,7 +43,7 @@ export default function ChamaReminderPage() {
               Contributions on time. <em className="not-italic text-brand-500">No follow-up calls.</em>
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-finanza-text">
-              Automatic SMS reminders and announcements to every member’s phone. Nothing to install, nothing to set up.
+              Send SMS reminders and announcements straight to members’ phones.
             </p>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
               <Link
@@ -62,7 +62,7 @@ export default function ChamaReminderPage() {
           </div>
         </Container>
 
-        <SectionTitle preTitle="Features" title="Reach every member, every time">
+        <SectionTitle preTitle="Features" title="SMS features">
           Your member list and SMS — no bookkeeping needed.
         </SectionTitle>
 
@@ -192,8 +192,8 @@ export default function ChamaReminderPage() {
         </Container>
 
         <Cta
-          title="Stop chasing contributions."
-          subtitle="Set your reminders once. They go out on their own."
+          title="Set up contribution reminders"
+          subtitle="Schedule reminders to send automatically."
           note="Add bookkeeping any time — no re-setup."
           footnote="Month to month · Pay by M-Pesa · Free move to Bookkeeper"
           primary={{

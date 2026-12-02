@@ -18,7 +18,7 @@ export default function ProductsPage() {
   return (
     <PageShell
       title="Products"
-      description="A connected platform for managing organisations, strengthening accountability and supporting programme delivery."
+      description="Bookkeeping, SMS, fundraising and multi-group reporting."
       layout="sections"
     >
       <ProductTabsSection />

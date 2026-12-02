@@ -19,8 +19,7 @@ export function CustomerPathsSection({ id }: { id?: string }) {
         id="paths-heading"
         align="center"
         pill="Who It's For"
-        title="Pick your path."
-        lede="One group or a hundred — there's a plan built for you."
+        title="Find your setup"
         className="mb-12"
       />
       <div className="grid gap-6 lg:grid-cols-2">
@@ -68,8 +67,8 @@ export function MemberBenefitsSection() {
           <FinanzaHeading
             id="members-heading"
             pill="For Every Member"
-            title="No more “nisaidie na balance yangu.”"
-            lede="Members check their own savings, loans and statements. Fewer questions at meetings. Treasurers get their evenings back."
+            title="Members can check their own records"
+            lede="Members can view savings, loans and statements before the meeting."
           />
           <a href={signUpUrl()} className={cn(btnPrimary, 'mt-8')}>
             Give your members access
@@ -140,7 +139,7 @@ export function CommunitiesSection({ id }: { id?: string }) {
         id="communities-heading"
         align="center"
         pill="Our Communities"
-        title="Made for how your group already works."
+        title="Built for community groups"
         lede="From a VSLA meeting under a tree to a youth group that lives on WhatsApp."
         className="mb-12"
       />

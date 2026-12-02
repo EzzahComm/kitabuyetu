@@ -16,6 +16,7 @@ import { DEPARTMENTS } from '@/lib/departments';
 export const ROUTES = {
   home: '/',
   signIn: '/login',
+  forgotPassword: '/forgot-password',
   startGroup: '/register',
   startOrganization: '/register-organization',
   startCampaign: '/start-campaign',

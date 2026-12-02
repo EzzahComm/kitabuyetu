@@ -49,8 +49,8 @@ interface CtaBandProps {
 /** Closing call to action on the template's primary pattern band. */
 export function CtaBand({
   id,
-  title = 'Walk into your next meeting with the books already balanced.',
-  subtitle = 'Set up in minutes. Bring your old records with you.',
+  title = 'Start your group',
+  subtitle = 'Set up in minutes and import past records.',
   footnote = 'Month to month · Pay by M-Pesa · Cancel anytime',
   showPlanPrices = true,
   primary,

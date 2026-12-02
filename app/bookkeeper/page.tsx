@@ -88,7 +88,7 @@ export default function BookkeeperPage() {
           </div>
         </Container>
 
-        <SectionTitle preTitle="Features" title="Everything your treasurer needs">
+        <SectionTitle preTitle="Features" title="Bookkeeper features">
           Members, money, loans and reports — in one place.
         </SectionTitle>
 
@@ -213,8 +213,8 @@ export default function BookkeeperPage() {
         </Container>
 
         <Cta
-          title="Your next meeting, with the books already balanced."
-          subtitle="Set up in minutes. Bring your old records with you."
+          title="Get started with Bookkeeper"
+          subtitle="Set up in minutes and import past records."
           note="Not sure which plan? We'll recommend one."
           footnote="Month to month · Pay by M-Pesa · Cancel anytime"
           primary={{ text: 'Start your group book', href: signUpUrl('kitabu_yetu') }}

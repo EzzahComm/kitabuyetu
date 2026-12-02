@@ -32,7 +32,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { CHANGISHA_PRICING } from '@/types/enums';
+import { CHANGISHA_PRICING, PLAN_MONTHLY_FEES } from '@/types/enums';
 import { ROUTES } from './routes';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -510,7 +510,7 @@ export const PRODUCT_PILLARS: ProductPillar[] = [
   {
     icon: BookOpen,
     title: 'Bookkeeper',
-    body: 'Manage membership, financial activity, contributions, loans, welfare and reporting through a reliable organisational record.',
+    body: 'Manage members, contributions, loans, welfare and reports in one ledger.',
     points: [
       'Contributions, loans, welfare and shares',
       'Collect and pay out by M-Pesa',
@@ -523,7 +523,7 @@ export const PRODUCT_PILLARS: ProductPillar[] = [
   {
     icon: MessageSquareText,
     title: 'Chama Reminder / Kumbusha',
-    body: 'Keep members, teams and stakeholders informed through practical SMS communication—without needing the bookkeeping module.',
+    body: 'Send SMS to members, teams and stakeholders without setting up bookkeeping.',
     points: [
       'Contribution and meeting reminders',
       'Group announcements by SMS',
@@ -536,11 +536,11 @@ export const PRODUCT_PILLARS: ProductPillar[] = [
   {
     icon: Gift,
     title: 'Fundraise / Changi$ha',
-    body: 'Create and manage fundraising campaigns, track supporter contributions and communicate campaign progress.',
+    body: 'Run campaigns, track contributions and update supporters.',
     points: [
       'Shareable campaign pages with a running total',
       'Donations by M-Pesa, recorded automatically',
-      `No monthly fee — ${CHANGISHA_PRICING.platformFeePct}% when you withdraw`,
+      `From KES ${PLAN_MONTHLY_FEES.changisha.starter}/month, plus ${CHANGISHA_PRICING.platformFeePct}% per withdrawal`,
     ],
     href: ROUTES.fundraise,
     linkText: 'See live campaigns',
@@ -551,10 +551,10 @@ export const PRODUCT_PILLARS: ProductPillar[] = [
   {
     icon: Briefcase,
     title: 'Enterprise',
-    body: 'Coordinate multiple organisations and programmes through institutional oversight, structured reporting and role-based access.',
+    body: 'Oversee groups and programmes with shared reporting and role-based access.',
     points: [
       'Multi-group and multi-organization dashboards',
-      'Programs, funding and disbursements to the groups you back',
+      'Programme budgets and group enrolment tracking',
       'Organization reports and a full audit log',
     ],
     href: ROUTES.enterprise,
@@ -720,8 +720,8 @@ export const ENTERPRISE_FEATURES: EnterpriseFeature[] = [
   },
   {
     icon: Send,
-    title: 'Funding and disbursements',
-    body: 'Send funds to your groups against a budget, with a second approver.',
+    title: 'Programme budgets and funding oversight',
+    body: 'Review budgets and funding records. Wallet deposits and group transfers are currently unavailable.',
   },
   {
     icon: ScrollText,
@@ -847,7 +847,7 @@ export const IMPACT_STATS: ImpactStat[] = [
 export const HOME_FAQS: [question: string, answer: string][] = [
   [
     'Which product should we start with?',
-    'Chama Reminder if you only need to reach members. Bookkeeper if you also need to keep the money records.',
+    'Choose Chama Reminder for SMS or Bookkeeper for SMS and financial records.',
   ],
   [
     'Is M-Pesa included?',
@@ -855,11 +855,11 @@ export const HOME_FAQS: [question: string, answer: string][] = [
   ],
   [
     'Can members record cash, bank or cheque payments?',
-    'No. New contribution inflows must be received electronically through M-Pesa. Cash, cheque and offline bank-transfer entries are disabled; existing historical records remain available.',
+    'New contributions require M-Pesa. Historical cash, bank and cheque records remain available.',
   ],
   [
     'Can we bring in our existing records?',
-    'Yes. Bring your members and past contributions in from a spreadsheet on any plan.',
+    'Yes. Import members and past contributions from a spreadsheet on any plan.',
   ],
   [
     "Can another group see our group's records?",

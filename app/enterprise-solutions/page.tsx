@@ -20,32 +20,32 @@ const CAPABILITIES = [
   {
     icon: Building2,
     title: 'Multi-organisation oversight',
-    body: 'Bring supported organisations and branches into a coordinated portfolio while each organisation retains its own records.',
+    body: 'View organisations and branches in one portfolio.',
   },
   {
     icon: ClipboardCheck,
     title: 'Programme administration',
-    body: 'Organise programmes, budgets, eligibility criteria and participating organisations through a central institutional workspace.',
+    body: 'Manage budgets, eligibility and enrolment across programmes.',
   },
   {
     icon: UsersRound,
     title: 'Field team coordination',
-    body: 'Assign staff roles and access according to responsibilities, with individual accounts rather than shared logins.',
+    body: 'Give each staff member an account with role-based access.',
   },
   {
     icon: BarChart3,
     title: 'Consolidated reporting',
-    body: 'Review portfolio activity and programme performance using records captured through the platform.',
+    body: 'Track portfolio activity and programme performance from platform records.',
   },
   {
     icon: ShieldCheck,
     title: 'Accountability and access controls',
-    body: 'Use role-based permissions and activity records. Keep member-level personal information restricted to authorised users.',
+    body: 'Audit activity and restrict personal member information to authorised staff.',
   },
   {
     icon: Workflow,
     title: 'Configurable workflows',
-    body: 'Discuss organisation-specific operating rules, approvals and implementation requirements with our team.',
+    body: 'Discuss your rules, approvals and setup needs with our team.',
   },
 ];
 
@@ -53,13 +53,14 @@ export default function EnterpriseSolutionsPage() {
   return (
     <PageShell
       title="Kitabu Yetu Enterprise"
-      description="One institutional platform. Multiple organisations. Stronger programme accountability."
+      description="Multi-group oversight and programme reporting."
     >
       <p className="text-lg leading-relaxed">
-        NGOs, development institutions, networks and federations work with community organisations across locations and
-        programmes. Kitabu Yetu Enterprise provides digital infrastructure to coordinate this work, improve operational
-        visibility and strengthen the quality of organisational records—without taking away each organisation’s
-        ownership of its own operations.
+        NGOs, development institutions, networks and federations can coordinate programmes across locations while each
+        community organisation retains control of its own records and operations.
+      </p>
+      <p className="text-sm">
+        Organisation wallet deposits and transfers to participating groups are currently unavailable.
       </p>
 
       <div className="flex flex-wrap gap-3 pt-5">
@@ -145,18 +146,16 @@ export default function EnterpriseSolutionsPage() {
           </li>
         </ul>
         <p>
-          Group products such as Bookkeeper and Chama Reminder are billed separately. Organizations can arrange to
-          sponsor group subscriptions. A group’s existing subscription stays in place when it links to Enterprise. SMS
-          usage and applicable payment fees are separate. <Link href={ROUTES.pricing}>See group pricing</Link>.
+          Group subscriptions are billed separately and carry over when groups link to Enterprise. Institutions can
+          sponsor them. SMS usage and payment fees are separate. <Link href={ROUTES.pricing}>See group pricing</Link>.
         </p>
       </section>
 
       <section aria-labelledby="enterprise-services" className="scroll-mt-28 space-y-4">
         <h2 id="enterprise-services">Setup and integration services</h2>
         <p>
-          Request a quote for the services you need. For payment and API integrations, we confirm the provider,
-          credentials, supported workflows and testing before activation. Your quote states any applicable taxes and
-          third-party fees.
+          Before activating payment or API integrations, we confirm the provider, credentials, workflows and testing.
+          Quotes list applicable taxes and third-party fees.
         </p>
         <dl className="divide-y divide-brand-100 rounded-lg border border-brand-100">
           {ENTERPRISE_SETUP_SERVICES.map(({ name, price, description }) => (
@@ -185,9 +184,8 @@ export default function EnterpriseSolutionsPage() {
 
       <h2>Data responsibility by design</h2>
       <p>
-        Access should be proportionate to each user’s role. Institutional reporting can be configured around appropriate
-        programme-level information, while personal member records remain protected by permissions and applicable
-        data-protection requirements.
+        Set up programme-level reports and use role-based permissions to protect personal member records in line
+        with data-protection requirements.
       </p>
 
       <p className="pt-3 text-sm text-finanza-text">

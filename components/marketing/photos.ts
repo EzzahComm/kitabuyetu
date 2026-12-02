@@ -1,10 +1,11 @@
 import type { StaticImageData } from 'next/image';
-import benefitOneImg from '@/public/img/benefit-one.jpg';
-import benefitTwoImg from '@/public/img/benefit-two.jpg';
-import heroOneImg from '@/public/img/hero-one.jpg';
-import heroTwoImg from '@/public/img/hero-two.jpg';
-import fundraiseImg from '@/public/img/fundraise.jpg';
-import organisationNetworkImg from '@/public/img/community-organisation-network.svg';
+import bookkeeperImg from '@/public/img/kitabu-bookkeeper.webp';
+import remindersImg from '@/public/img/kitabu-reminders.webp';
+import recordsImg from '@/public/img/kitabu-group-records.webp';
+import reviewImg from '@/public/img/kitabu-record-review.webp';
+import fundraisingImg from '@/public/img/kitabu-fundraising.webp';
+import enterpriseImg from '@/public/img/kitabu-enterprise.webp';
+import platformImg from '@/public/img/kitabu-platform.webp';
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Every marketing photo, by what it depicts. Pages ask for a photo by role
@@ -30,43 +31,43 @@ export interface Photo {
 }
 
 export const PHOTOS: Record<
-  'youthTech' | 'memberPhone' | 'vslaRecords' | 'vslaReading' | 'payments' | 'organisations',
+  'platform' | 'youthTech' | 'memberPhone' | 'vslaRecords' | 'vslaReading' | 'payments' | 'organisations',
   Photo
 > = {
-  /** Young women working through something together on a laptop. */
+  platform: {
+    src: platformImg,
+    alt: 'Three community group officials reviewing a laptop and ledger in a community hall',
+    position: '88% 50%',
+  },
   youthTech: {
-    src: heroOneImg,
-    alt: 'Four young women laughing together around a laptop on a coffee table',
-    position: '50% 45%',
+    src: bookkeeperImg,
+    alt: 'Four women meeting around a laptop and notebook in a community hall',
+    position: '50% 43%',
   },
-  /** A member checking their phone — reminders, M-Pesa, the member portal. */
   memberPhone: {
-    src: heroTwoImg,
-    alt: 'A young man checking his phone while crossing a street in Dar es Salaam',
-    position: '40% 55%',
+    src: remindersImg,
+    alt: 'A man checking his phone outside a kiosk',
+    position: '50% 40%',
   },
-  /** A women's group official keeping the group book (VSLA / chama records). */
   vslaRecords: {
-    src: benefitOneImg,
-    alt: 'A smiling woman in a headscarf seated at a classroom desk with the group record book open',
-    position: '50% 35%',
+    src: recordsImg,
+    alt: 'Two group officials reviewing an open ledger',
+    position: '50% 40%',
   },
-  /** The same setting, reading back the records. */
   vslaReading: {
-    src: benefitTwoImg,
-    alt: 'A woman in a headscarf, pen in hand, reading the group record book at a classroom desk',
-    position: '50% 35%',
+    src: reviewImg,
+    alt: 'A woman comparing notes in a ledger with a tablet',
+    position: '50% 42%',
   },
-  /** Paying by phone. */
   payments: {
-    src: fundraiseImg,
-    alt: 'A shopkeeper in Dar es Salaam smiling and holding her phone at her market stall',
-    position: '60% 30%',
+    src: fundraisingImg,
+    alt: 'A market vendor checking her phone at a produce stall',
+    position: '50% 40%',
   },
-  /** Community groups and institutions connected through one operating workspace. */
   organisations: {
-    src: organisationNetworkImg,
-    alt: 'Illustration of community groups and institutions connected to a shared digital workspace',
+    src: enterpriseImg,
+    alt: 'A field coordinator and group representatives reviewing records around a laptop',
+    position: '50% 45%',
   },
 };
 

@@ -21,13 +21,14 @@ export const metadata: Metadata = marketingMetadata({
  * self-serve export tool, etc.). See app/docs/page.tsx for why there's no
  * public API reference here: there is no public API.
  */
-const FAQ_CATEGORIES: { heading: string; items: [string, string][] }[] = [
+const FAQ_CATEGORIES: { heading: string; items: [question: string, answer: string, link?: { href: string; label: string }][] }[] = [
   {
     heading: 'Account & access',
     items: [
       [
         'I forgot my password.',
-        'Contact support directly with your registered phone number so we can help you regain access — there is no self-serve password reset by email yet.',
+        'Request a reset code using your registered phone number. Enter the code and choose a new password. If you cannot access that number or the code does not arrive, contact support.',
+        { href: ROUTES.forgotPassword, label: 'Reset your password' },
       ],
       [
         'I belong to more than one group. Do I need separate accounts?',
@@ -147,10 +148,20 @@ export default function SupportPage() {
             <section key={category.heading} className="mt-16 first:mt-20">
               <h2 className="font-display text-2xl font-semibold text-finanza-dark">{category.heading}</h2>
               <dl className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
-                {category.items.map(([question, answer]) => (
+                {category.items.map(([question, answer, link]) => (
                   <div key={question} className="border-t border-brand-100 pt-6">
                     <dt className="text-base font-semibold text-finanza-dark">{question}</dt>
-                    <dd className="mt-2.5 text-[0.9375rem] leading-relaxed text-finanza-text">{answer}</dd>
+                    <dd className="mt-2.5 text-[0.9375rem] leading-relaxed text-finanza-text">
+                      {answer}
+                      {link && (
+                        <>
+                          {' '}
+                          <Link href={link.href} className="font-medium text-brand-600 underline">
+                            {link.label}
+                          </Link>
+                        </>
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -173,7 +184,7 @@ export default function SupportPage() {
       </main>
 
       <SiteFooter />
-      <JsonLd data={faqPageJsonLd(FAQ_CATEGORIES.flatMap((category) => category.items))} />
+      <JsonLd data={faqPageJsonLd(FAQ_CATEGORIES.flatMap(({ items }) => items.map(([question, answer]) => [question, answer])))} />
     </div>
   );
 }

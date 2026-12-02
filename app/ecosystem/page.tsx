@@ -109,7 +109,7 @@ const donors = {
   bullets: [
     {
       title: 'Follow the money to the group',
-      desc: 'Disbursements are recorded against the group that received them, and against the members they reached.',
+      desc: 'Review recorded funding activity for each participating group.',
       icon: <Heart size={24} />,
     },
     {
@@ -175,7 +175,7 @@ const marketplace = {
 
 const programs = {
   title: 'Programs',
-  desc: 'A funded programme running across many groups: its own rules, its own disbursements, and reporting that does not depend on chasing every group for numbers.',
+  desc: 'Set budgets and eligibility rules, track group enrolment and review programme reports.',
   image: PHOTOS.youthTech.src,
   imageAlt: PHOTOS.youthTech.alt,
   bullets: [
@@ -185,8 +185,8 @@ const programs = {
       icon: <ListChecks size={24} />,
     },
     {
-      title: 'Disbursements that leave a trail',
-      desc: 'What went out, to which group, and what it was for — recorded when it happens rather than reconstructed later.',
+      title: 'Programme budget oversight',
+      desc: 'Review programme budgets and recorded spending across participating groups.',
       icon: <Banknote size={24} />,
     },
     {
