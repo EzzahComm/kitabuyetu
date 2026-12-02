@@ -21,6 +21,18 @@ export interface SendTemplatedOptions {
 
 // Send using a named template (DB first, inline fallback)
 export async function sendTemplatedEmail(opts: SendTemplatedOptions): Promise<EmailResult> {
+  if (
+    ['invoice', 'quotation', 'payment_receipt'].includes(opts.templateKey) &&
+    !opts.attachments?.some(
+      (a) =>
+        a.contentType === 'application/pdf' &&
+        a.filename.toLowerCase().endsWith('.pdf') &&
+        (Buffer.isBuffer(a.content) ? a.content : Buffer.from(a.content, 'base64')).subarray(0, 5).toString() ===
+          '%PDF-',
+    )
+  ) {
+    return { success: false, provider: 'none', error: 'Billing documents require a PDF attachment' };
+  }
   const fallbackTpl = DEFAULT_TEMPLATES[opts.templateKey];
 
   const { subject, html } = await renderTemplate(

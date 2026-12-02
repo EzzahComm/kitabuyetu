@@ -1,5 +1,6 @@
 'use client';
 
+import { BillingDocuments } from './_documents';
 import dynamic from 'next/dynamic';
 import { CreditCard, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -121,6 +122,8 @@ export default function BillingAdminPage() {
           iconClass="bg-red-50"
         />
       </div>
+
+      <BillingDocuments />
 
       {/* Plan distribution chart + outstanding invoices */}
       <div className="grid gap-6 lg:grid-cols-2">

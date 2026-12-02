@@ -1,9 +1,17 @@
+import { billingAttachment, dateLabel, invoiceInstructions, money } from '@/components/pdf/billing-document';
+import { insertJob } from '@/lib/jobs/db';
+import { sendTemplatedEmail } from './email.service';
 import type { PoolClient } from 'pg';
 import { withAdminDb } from '@/lib/db';
 import { AppError, ValidationError } from '@/lib/utils/errors';
 import { sendEmailWithFallback } from '@/lib/email/provider';
 import { wrapWithBranding } from '@/lib/email/templates/engine';
 import { initiateStkPush } from './daraja.service';
+
+const enterpriseEmail = `coalesce(nullif(trim(o.email),''),(
+        SELECT m.email FROM organization_members om JOIN members m ON m.id=om.member_id
+        WHERE om.organization_id=o.id AND om.status='active' AND om.org_role='lead' AND m.email IS NOT NULL
+        ORDER BY om.member_id LIMIT 1))`;
 
 const coverageQuery = `
   SELECT c.organization_id, c.trial_ends_at, c.paid_until, s.monthly_fee, s.plan_type,
@@ -55,16 +63,13 @@ export async function sendEnterpriseInvoice() {
   const invoice = await withAdminDb(async (db) => {
     await issueDueInvoices(db, null);
     const { rows } = await db.query(`WITH candidate AS (
-      SELECT i.reference,coalesce(nullif(trim(o.email),''),(
-        SELECT m.email FROM organization_members om JOIN members m ON m.id=om.member_id
-        WHERE om.organization_id=o.id AND om.status='active' AND om.org_role='lead' AND m.email IS NOT NULL
-        ORDER BY om.member_id LIMIT 1)) AS email
+      SELECT i.reference,o.name AS client,${enterpriseEmail} AS email
       FROM enterprise_invoices i JOIN organizations o ON o.id=i.organization_id
       WHERE settled_at IS NULL AND email_sent_at IS NULL
         AND (last_email_attempt IS NULL OR last_email_attempt < now()-interval '15 minutes')
       ORDER BY last_email_attempt NULLS FIRST,due_at LIMIT 1 FOR UPDATE OF i SKIP LOCKED)
       UPDATE enterprise_invoices i SET last_email_attempt=now() FROM candidate c WHERE c.reference=i.reference
-      RETURNING c.email,i.reference,i.plan_type,i.amount-i.received AS balance`);
+      RETURNING c.email,c.client,i.reference,i.plan_type,i.due_at,i.amount,i.received,i.amount-i.received AS balance`);
     return rows[0];
   });
   if (!invoice) return { message: 'No enterprise invoice due' };
@@ -72,6 +77,29 @@ export async function sendEnterpriseInvoice() {
     throw new Error('Enterprise invoice needs a recipient and PayBill.');
   const text = `Your Kitabu Yetu Enterprise ${invoice.plan_type} invoice ${invoice.reference} has a balance of KES ${invoice.balance}. Pay by M-Pesa to PayBill ${process.env.MPESA_SHORTCODE}, account ${invoice.reference}, or request an STK push from Enterprise Billing. Full payment unlocks one month of access.`;
   const result = await sendEmailWithFallback({
+    attachments: [
+      await billingAttachment({
+        kind: 'Invoice',
+        number: invoice.reference,
+        client: invoice.client,
+        metadata: [['Due date', dateLabel(invoice.due_at)]],
+        items: [
+          {
+            description: 'Kitabu Yetu Enterprise subscription',
+            plan: invoice.plan_type,
+            quantity: '1',
+            rate: Number(invoice.amount),
+            amount: Number(invoice.amount),
+          },
+        ],
+        totals: [
+          ['Invoice total', Number(invoice.amount)],
+          ['Paid to date', Number(invoice.received)],
+          ['Balance due', Number(invoice.balance)],
+        ],
+        instructions: invoiceInstructions(invoice.reference),
+      }),
+    ],
     to: invoice.email,
     subject: `Kitabu Yetu invoice ${invoice.reference}`,
     text,
@@ -142,6 +170,7 @@ export async function recordEnterpriseReceipt(
     [receipt, reference, amount, channel],
   );
   if (!payment.rowCount) return;
+  await insertJob('billing_document', { kind: 'enterprise_receipt', id: receipt }, { priority: 5 }, db);
   const updated = await db.query(
     `UPDATE enterprise_invoices SET received=received+$2::numeric,
     settled_at=CASE WHEN received+$2::numeric>=amount THEN coalesce(settled_at,now()) END
@@ -155,4 +184,44 @@ export async function recordEnterpriseReceipt(
       [rows[0].organization_id],
     );
   }
+}
+
+export async function sendEnterpriseReceipt(receipt: string) {
+  const {
+    rows: [r],
+  } = await withAdminDb((db) =>
+    db.query(
+      `SELECT r.*,o.name AS client,${enterpriseEmail} AS email
+     FROM enterprise_mpesa_receipts r JOIN enterprise_invoices i ON i.reference=r.reference
+     JOIN organizations o ON o.id=i.organization_id WHERE r.receipt=$1`,
+      [receipt],
+    ),
+  );
+  if (!r?.email) throw new Error('Enterprise receipt requires a billing contact.');
+  const attachment = await billingAttachment({
+    kind: 'Receipt',
+    number: r.receipt,
+    client: r.client,
+    metadata: [
+      ['Payment date', dateLabel(r.received_at)],
+      ['Invoice no.', r.reference],
+    ],
+    items: [
+      { description: 'M-Pesa ' + (r.channel === 'stk' ? 'STK payment' : 'PayBill payment'), amount: Number(r.amount) },
+    ],
+    totals: [['Amount received', Number(r.amount)]],
+  });
+  return sendTemplatedEmail({
+    templateKey: 'payment_receipt',
+    to: r.email,
+    attachments: [attachment],
+    vars: {
+      receiptNumber: r.receipt,
+      recipientName: r.client,
+      invoiceNumber: r.reference,
+      amountPaid: money(Number(r.amount)),
+      paymentDate: dateLabel(r.received_at),
+      paymentMethod: 'M-Pesa',
+    },
+  });
 }

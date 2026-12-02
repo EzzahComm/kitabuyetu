@@ -1,5 +1,7 @@
+import { billingAttachment, invoiceInstructions } from '@/components/pdf/billing-document';
+import { insertJob } from '@/lib/jobs/db';
 import { departmentEmail } from '@/lib/departments';
-import { sendTemplatedEmail, queueEmail } from './email.service';
+import { sendTemplatedEmail } from './email.service';
 import { withAdminDb } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import type { EmailResult } from '@/lib/email/provider';
@@ -33,6 +35,8 @@ interface InvoiceRow {
   invoice_date: string;
   due_date: string;
   status: string;
+  subtotal: string;
+  tax_amount: string;
   total_amount: string;
   paid_amount: string;
   notes: string | null;
@@ -45,6 +49,7 @@ interface InvoiceRow {
 interface ReceiptRow {
   id: string;
   receipt_number: string;
+  group_name: string;
   group_id: string;
   invoice_id: string;
   amount_paid: string;
@@ -70,7 +75,7 @@ const INVOICE_RECIPIENT_CTE = `
            m.email
     FROM group_members gm
     JOIN members m ON m.id = gm.member_id
-    WHERE gm.is_active = true
+    WHERE gm.is_active = true AND gm.status='active' AND m.is_active
       AND gm.role IN ('chairperson','treasurer')
       AND m.email IS NOT NULL
     ORDER BY
@@ -81,7 +86,10 @@ const INVOICE_RECIPIENT_CTE = `
 
 // ─── Invoice Dispatch ─────────────────────────────────────────────────────────
 
-export async function sendInvoiceEmail(invoiceId: string, pdfBuffer?: Buffer): Promise<EmailResult> {
+export async function sendInvoiceEmail(
+  invoiceId: string,
+  scheduledRecipient?: { email: string; name: string },
+): Promise<EmailResult> {
   const { rows } = await withAdminDb((db) =>
     db.query(
       `${INVOICE_RECIPIENT_CTE}
@@ -102,15 +110,48 @@ export async function sendInvoiceEmail(invoiceId: string, pdfBuffer?: Buffer): P
   if (!rows.length) return { success: false, provider: 'none', error: 'Invoice not found' };
 
   const inv = rows[0] as InvoiceRow;
+  if (scheduledRecipient) {
+    inv.recipient_email = scheduledRecipient.email;
+    inv.recipient_name = scheduledRecipient.name;
+  }
   if (!inv.recipient_email) {
     return { success: false, provider: 'none', error: 'No recipient email found for this group' };
   }
 
   const amountDue = parseFloat(inv.total_amount) - parseFloat(inv.paid_amount);
 
-  const attachments = pdfBuffer
-    ? [{ filename: `Invoice-${inv.invoice_number}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }]
-    : undefined;
+  const { rows: lines } = await withAdminDb((db) =>
+    db.query(
+      'SELECT description, quantity, unit_price, total FROM invoice_items WHERE invoice_id=$1 AND group_id=$2 ORDER BY created_at, id',
+      [invoiceId, inv.group_id],
+    ),
+  );
+  const attachment = await billingAttachment({
+    kind: 'Invoice',
+    number: inv.invoice_number,
+    client: inv.group_name,
+    metadata: [
+      ['Issue date', formatDate(inv.invoice_date)],
+      ['Due date', formatDate(inv.due_date)],
+    ],
+    items: lines.length
+      ? lines.map((line) => ({
+          description: line.description,
+          quantity: String(Number(line.quantity)),
+          rate: Number(line.unit_price),
+          amount: Number(line.total),
+        }))
+      : [{ description: inv.notes || 'Billed services', amount: Number(inv.subtotal) }],
+    totals: [
+      ['Subtotal', Number(inv.subtotal)],
+      ['Tax', Number(inv.tax_amount)],
+      ['Invoice total', Number(inv.total_amount)],
+      ['Paid to date', Number(inv.paid_amount)],
+      ['Balance due', amountDue],
+    ],
+    notes: lines.length ? (inv.notes ?? undefined) : undefined,
+    instructions: invoiceInstructions(inv.invoice_number),
+  });
 
   const result = await sendTemplatedEmail({
     templateKey: 'invoice',
@@ -126,12 +167,12 @@ export async function sendInvoiceEmail(invoiceId: string, pdfBuffer?: Buffer): P
       notes: inv.notes ?? '',
     },
     groupId: inv.group_id,
-    attachments,
+    attachments: [attachment],
     referenceId: invoiceId,
     referenceType: 'invoice',
   });
 
-  if (result.success) {
+  if (result.success && !result.dryRun) {
     await withAdminDb(async (db) => {
       await db.query(`UPDATE invoices SET emailed_at = NOW() WHERE id = $1`, [invoiceId]);
 
@@ -267,24 +308,26 @@ export async function sendOverdueInvoiceReminders(): Promise<void> {
 
 // ─── Payment Receipt ───────────────────────────────────────────────────────────
 
-export async function sendReceiptEmail(receiptId: string, pdfBuffer?: Buffer): Promise<EmailResult> {
+export async function sendReceiptEmail(receiptId: string): Promise<EmailResult> {
   const { rows } = await withAdminDb((db) =>
     db.query(
       // payer_user_id references members.id directly (no group_members join needed)
-      `SELECT pr.*,
+      `${INVOICE_RECIPIENT_CTE}
+       SELECT pr.*,
               i.invoice_number,
               i.total_amount  AS invoice_amount_due,
               i.paid_amount   AS invoice_amount_paid_total,
               g.name          AS group_name,
               COALESCE(
-                m.first_name || ' ' || m.last_name,
-                g.name
+                CASE WHEN m.email IS NOT NULL THEN m.first_name || ' ' || m.last_name END,
+                ac.full_name, g.name
               ) AS recipient_name,
-              COALESCE(m.email, g.email) AS recipient_email
+              COALESCE(m.email, ac.email, g.email) AS recipient_email
        FROM payment_receipts pr
-       JOIN invoices i ON i.id = pr.invoice_id
+       JOIN invoices i ON i.id = pr.invoice_id AND i.group_id=pr.group_id
        JOIN groups   g ON g.id = pr.group_id
        LEFT JOIN members m ON m.id = pr.payer_user_id
+       LEFT JOIN LATERAL (SELECT full_name,email FROM admin_contact WHERE group_id=pr.group_id LIMIT 1) ac ON true
        WHERE pr.id = $1`,
       [receiptId],
     ),
@@ -300,9 +343,17 @@ export async function sendReceiptEmail(receiptId: string, pdfBuffer?: Buffer): P
   const invoicePaid = parseFloat(r.invoice_amount_paid_total);
   const balance = Math.max(0, invoiceDue - invoicePaid);
 
-  const attachments = pdfBuffer
-    ? [{ filename: `Receipt-${r.receipt_number}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }]
-    : undefined;
+  const attachment = await billingAttachment({
+    kind: 'Receipt',
+    number: r.receipt_number,
+    client: r.group_name,
+    metadata: [
+      ['Payment date', formatDate(r.payment_date)],
+      ['Invoice no.', r.invoice_number],
+    ],
+    items: [{ description: 'Payment via ' + r.payment_method, amount: Number(r.amount_paid) }],
+    totals: [['Amount received', Number(r.amount_paid)]],
+  });
 
   return sendTemplatedEmail({
     templateKey: 'payment_receipt',
@@ -317,7 +368,7 @@ export async function sendReceiptEmail(receiptId: string, pdfBuffer?: Buffer): P
       balanceRemaining: balance > 0 ? formatMoney(balance) : '',
     },
     groupId: r.group_id,
-    attachments,
+    attachments: [attachment],
     referenceId: receiptId,
     referenceType: 'receipt',
   });
@@ -327,32 +378,29 @@ export async function sendReceiptEmail(receiptId: string, pdfBuffer?: Buffer): P
 
 export async function processRecurringInvoices(): Promise<void> {
   const { rows: schedules } = await withAdminDb((db) =>
-    db.query(
-      `SELECT s.*,
-              m.email AS recipient_email,
-              m.first_name || ' ' || m.last_name AS recipient_name
-       FROM invoice_schedules s
-       LEFT JOIN members m ON m.id = s.recipient_user_id
-       WHERE s.is_active = true AND s.next_run_at <= NOW()`,
-      [],
-    ),
+    db.query('SELECT id FROM invoice_schedules WHERE is_active AND next_run_at <= NOW()'),
   );
 
-  for (const sched of schedules) {
+  for (const { id } of schedules) {
     try {
-      // Resolve billing_account_id for this group (required by invoices FK)
-      const { rows: baRows } = await withAdminDb((db) =>
-        db.query(`SELECT id FROM billing_accounts WHERE group_id = $1 LIMIT 1`, [sched.group_id]),
-      );
-      if (!baRows[0]) {
-        logger.error('[billing] No billing account for group', { groupId: sched.group_id });
-        continue;
-      }
-      const billingAccountId = baRows[0].id;
+      await withAdminDb(async (db) => {
+        const {
+          rows: [sched],
+        } = await db.query(
+          `SELECT s.*, m.email AS recipient_email, concat_ws(' ',m.first_name,m.last_name) AS recipient_name
+         FROM invoice_schedules s LEFT JOIN members m ON m.id=s.recipient_user_id
+         WHERE s.id=$1 AND s.is_active AND s.next_run_at <= now() FOR UPDATE OF s SKIP LOCKED`,
+          [id],
+        );
+        if (!sched) return;
+        // Resolve billing_account_id for this group (required by invoices FK)
+        const { rows: baRows } = await db.query('SELECT id FROM billing_accounts WHERE group_id=$1', [sched.group_id]);
+        if (!baRows[0]) {
+          logger.error('[billing] No billing account for group', { groupId: sched.group_id });
+          return;
+        }
+        const billingAccountId = baRows[0].id;
 
-      const {
-        rows: [inv],
-      } = await withAdminDb(async (db) => {
         const result = await db.query(
           `INSERT INTO invoices
              (group_id, billing_account_id, invoice_number,
@@ -390,31 +438,22 @@ export async function processRecurringInvoices(): Promise<void> {
           );
         }
 
-        return result;
-      });
+        const inv = result.rows[0];
 
-      // Queue the invoice email if a recipient email is known
-      if (sched.recipient_email) {
-        await queueEmail({
-          templateKey: 'invoice',
-          to: sched.recipient_email,
-          vars: {
-            invoiceNumber: inv.invoice_number,
-            invoiceDate: formatDate(inv.invoice_date),
-            dueDate: formatDate(inv.due_date),
-            recipientName: sched.recipient_name ?? '',
-            amountDue: formatMoney(sched.amount),
-            shortcode: SHORTCODE,
-            notes: sched.description ?? '',
-          },
-          groupId: sched.group_id,
-          referenceId: inv.id,
-          referenceType: 'invoice',
-        });
-      }
+        // Queue the invoice email if a recipient email is known
+        if (sched.recipient_email) {
+          await insertJob(
+            'billing_document',
+            {
+              kind: 'invoice',
+              id: inv.id,
+              recipient: { email: sched.recipient_email, name: sched.recipient_name || '' },
+            },
+            { priority: 5 },
+            db,
+          );
+        }
 
-      // Advance next_run_at by the configured frequency
-      await withAdminDb(async (db) => {
         const oldNextRunAt = sched.next_run_at;
 
         await db.query(
@@ -445,7 +484,7 @@ export async function processRecurringInvoices(): Promise<void> {
         );
       });
     } catch (err) {
-      logger.error('[billing] Failed to process invoice schedule', { schedId: sched.id, error: err });
+      logger.error('[billing] Failed to process invoice schedule', { schedId: id, error: err });
     }
   }
 }
@@ -458,6 +497,7 @@ function formatDate(d: string | Date | null | undefined): string {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    timeZone: 'Africa/Nairobi',
   });
 }
 
