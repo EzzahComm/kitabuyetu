@@ -143,21 +143,19 @@ export default function Home() {
       <FinanzaSection labelledBy="explore-heading">
         <FinanzaHeading id="explore-heading" title="Explore Subira" align="center" />
         <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {HOME_SECTIONS.map(({ id, title, description }) => (
+          {HOME_SECTIONS.map(({ id, title, description, link }) => (
             <article key={id} id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-28">
               <Reveal className="h-full rounded-lg border border-brand-100 bg-white p-6">
                 <h3 id={`${id}-heading`} className="font-display text-2xl font-semibold">
                   {title}
                 </h3>
                 <p className="mt-2 leading-relaxed text-finanza-text">{description}</p>
-                {id === 'donate' && (
-                  <Link
-                    href="/#contact"
-                    className="mt-4 inline-flex items-center gap-2 font-medium text-brand-600 hover:underline"
-                  >
-                    Contact <ArrowRight aria-hidden="true" className="size-4" />
-                  </Link>
-                )}
+                <Link
+                  href={link.href}
+                  className="mt-4 inline-flex items-center gap-2 font-medium text-brand-600 underline underline-offset-4"
+                >
+                  {link.label} <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                </Link>
               </Reveal>
             </article>
           ))}
