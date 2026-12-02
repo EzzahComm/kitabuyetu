@@ -1,15 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import {
-  Banknote,
-  Check,
-  FileText,
-  GraduationCap,
-  ShieldCheck,
-  Store,
-  X,
-} from 'lucide-react';
+import { Banknote, Check, FileText, GraduationCap, ShieldCheck, Store, X } from 'lucide-react';
 
 import { SiteHeader } from '@/components/marketing/site-header';
 import { SiteFooter } from '@/components/marketing/site-footer';
@@ -21,13 +13,7 @@ import { HeroCarousel } from '@/components/marketing/hero-carousel';
 import { Container } from '@/components/marketing/primitives';
 import { Reveal } from '@/components/marketing/reveal';
 import { PHOTOS } from '@/components/marketing/photos';
-import {
-  FinanzaHeading,
-  FinanzaSection,
-  IconBadge,
-  btnOutline,
-  btnPrimary,
-} from '@/components/marketing/finanza';
+import { FinanzaHeading, FinanzaSection, IconBadge, btnOutline, btnPrimary } from '@/components/marketing/finanza';
 import {
   CommunitiesSection,
   CustomerPathsSection,
@@ -196,8 +182,8 @@ export default function Home() {
                 One workspace for community organisations
               </h2>
               <p className="leading-relaxed text-finanza-text">
-                Kitabu Yetu helps community groups and their partners manage members, money, messages and programmes
-                in one place, with clear records as they grow.
+                Kitabu Yetu helps community groups and their partners manage members, money, messages and programmes in
+                one place, with clear records as they grow.
               </p>
             </Reveal>
           </div>
@@ -248,11 +234,7 @@ export default function Home() {
         <FinanzaSection id={SECTION_IDS.howItWorks} labelledBy="how-heading" className="bg-brand-50/60">
           <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.2fr]">
             <div id={SECTION_IDS.payments} className="scroll-mt-28">
-              <FinanzaHeading
-                id="how-heading"
-                pill="How It Works"
-                title="Set up, record and report"
-              />
+              <FinanzaHeading id="how-heading" pill="How It Works" title="Set up, record and report" />
               <Link href="/how-it-works" className={`${btnPrimary} mt-8`}>
                 See it in action
               </Link>
@@ -297,11 +279,7 @@ export default function Home() {
               </Reveal>
             </div>
             <div>
-              <FinanzaHeading
-                id="ecosystem-heading"
-                pill="Ecosystem"
-                title="Connect with partners and services"
-              />
+              <FinanzaHeading id="ecosystem-heading" pill="Ecosystem" title="Connect with partners and services" />
               <ul className="mt-8 space-y-6">
                 {ECOSYSTEM.map((item) => (
                   <li key={item.title} className="flex gap-4">

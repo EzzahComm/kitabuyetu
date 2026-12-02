@@ -15,13 +15,7 @@ import { Reveal } from '../reveal';
 export function CustomerPathsSection({ id }: { id?: string }) {
   return (
     <FinanzaSection id={id} labelledBy="paths-heading" className="bg-brand-50/60">
-      <FinanzaHeading
-        id="paths-heading"
-        align="center"
-        pill="Who It's For"
-        title="Find your setup"
-        className="mb-12"
-      />
+      <FinanzaHeading id="paths-heading" align="center" pill="Who It's For" title="Find your setup" className="mb-12" />
       <div className="grid gap-6 lg:grid-cols-2">
         {CUSTOMER_PATHS.map((path, i) => (
           <Reveal
