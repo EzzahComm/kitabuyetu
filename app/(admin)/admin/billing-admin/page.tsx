@@ -1,5 +1,9 @@
 'use client';
 
+import { BillingDocuments } from './_documents';
+import { DocumentHistory } from '@/components/billing/document-history';
+import { useAuth } from '@/lib/auth/context';
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { CreditCard, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -67,6 +71,23 @@ interface RecentPaymentRow {
 }
 
 export default function BillingAdminPage() {
+  const { user } = useAuth();
+  if (user?.platformRole !== 'super_admin') return <p>Billing Operations requires platform finance access.</p>;
+  return <BillingOperations />;
+}
+function BillingOperations() {
+  const [selected, setSelected] = useState({ reference: '', revision: 0 });
+  function invoiceLink(reference: string) {
+    return (
+      <a
+        className="text-xs underline"
+        href="#billing-documents"
+        onClick={() => setSelected((s) => ({ reference, revision: s.revision + 1 }))}
+      >
+        {reference}
+      </a>
+    );
+  }
   const { data, isLoading, isError, error } = useAdminBilling();
 
   const summary: Partial<BillingSummary> = data?.summary ?? {};
@@ -121,6 +142,9 @@ export default function BillingAdminPage() {
           iconClass="bg-red-50"
         />
       </div>
+
+      <DocumentHistory key={selected.revision} portal="admin" initialSearch={selected.reference} />
+      <BillingDocuments />
 
       {/* Plan distribution chart + outstanding invoices */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -180,7 +204,7 @@ export default function BillingAdminPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">{inv.group_name}</p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-xs text-muted-foreground">{inv.invoice_number}</span>
+                        {invoiceLink(inv.invoice_number)}
                         <span className="text-xs text-muted-foreground">·</span>
                         <span
                           className={`text-xs ${inv.is_overdue ? 'text-red-600 font-semibold' : 'text-muted-foreground'}`}
@@ -245,9 +269,7 @@ export default function BillingAdminPage() {
               {
                 key: 'invoice_number',
                 header: 'Invoice',
-                render: (p) => (
-                  <span className="text-muted-foreground text-xs font-mono">{p.invoice_number ?? '—'}</span>
-                ),
+                render: (p) => (p.invoice_number ? invoiceLink(p.invoice_number) : '—'),
               },
               {
                 key: 'amount',

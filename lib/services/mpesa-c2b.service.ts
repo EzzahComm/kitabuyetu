@@ -1,3 +1,4 @@
+import { recordInvoiceReceipt } from '@/lib/billing/record-invoice-receipt';
 /**
  * M-Pesa C2B (PayBill): registration, pre-payment validation, and
  * confirmation. Split out of mpesa.service.ts (OPTIMIZATION_CLEANUP_AUDIT.md
@@ -547,15 +548,16 @@ async function fulfilC2B(db: PoolClient, in_: C2BFulfilmentInput): Promise<void>
 
   // Direct invoice payment — flip the invoice to paid
   if (route.kind === 'invoice' && route.invoiceNumber) {
-    await db.query(
+    const invoice = await db.query(
       `UPDATE invoices
        SET    paid_amount = paid_amount + $1,
               status      = CASE WHEN paid_amount + $1 >= total_amount
                                  THEN 'completed'::payment_status
                                  ELSE status END
-       WHERE  invoice_number = $2 AND group_id = $3`,
+       WHERE  invoice_number = $2 AND group_id = $3 RETURNING id`,
       [in_.amount.toFixed(2), route.invoiceNumber, in_.groupId],
     );
+    if (invoice.rowCount) await recordInvoiceReceipt(db, invoice.rows[0].id, in_.receipt, in_.amount);
     return;
   }
 

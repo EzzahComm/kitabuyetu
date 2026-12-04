@@ -10,15 +10,15 @@ claims, and nobody pictured is presented as a Kitabu Yetu user.
 
 ## In use
 
-| File | Role | Source |
-| --- | --- | --- |
-| `kitabu-platform.webp` | Platform hero | OpenAI ImageGen, generated for Kitabu Yetu |
-| `kitabu-bookkeeper.webp` | Group bookkeeping | OpenAI ImageGen, generated for Kitabu Yetu |
-| `kitabu-reminders.webp` | SMS reminders | OpenAI ImageGen, generated for Kitabu Yetu |
-| `kitabu-group-records.webp` | Treasurer records | OpenAI ImageGen, generated for Kitabu Yetu |
-| `kitabu-record-review.webp` | Ledger review | OpenAI ImageGen, generated for Kitabu Yetu |
-| `kitabu-fundraising.webp` | Mobile contributions | OpenAI ImageGen, generated for Kitabu Yetu |
-| `kitabu-enterprise.webp` | Programme oversight | OpenAI ImageGen, generated for Kitabu Yetu |
+| File                        | Role                 | Source                                     |
+| --------------------------- | -------------------- | ------------------------------------------ |
+| `kitabu-platform.webp`      | Platform hero        | OpenAI ImageGen, generated for Kitabu Yetu |
+| `kitabu-bookkeeper.webp`    | Group bookkeeping    | OpenAI ImageGen, generated for Kitabu Yetu |
+| `kitabu-reminders.webp`     | SMS reminders        | OpenAI ImageGen, generated for Kitabu Yetu |
+| `kitabu-group-records.webp` | Treasurer records    | OpenAI ImageGen, generated for Kitabu Yetu |
+| `kitabu-record-review.webp` | Ledger review        | OpenAI ImageGen, generated for Kitabu Yetu |
+| `kitabu-fundraising.webp`   | Mobile contributions | OpenAI ImageGen, generated for Kitabu Yetu |
+| `kitabu-enterprise.webp`    | Programme oversight  | OpenAI ImageGen, generated for Kitabu Yetu |
 
 The generated people and scenes are illustrative. Team and testimonial
 portraits and partner logos have their own sources and are outside this registry.

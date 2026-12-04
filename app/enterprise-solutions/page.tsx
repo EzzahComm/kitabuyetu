@@ -51,10 +51,7 @@ const CAPABILITIES = [
 
 export default function EnterpriseSolutionsPage() {
   return (
-    <PageShell
-      title="Kitabu Yetu Enterprise"
-      description="Multi-group oversight and programme reporting."
-    >
+    <PageShell title="Kitabu Yetu Enterprise" description="Multi-group oversight and programme reporting.">
       <p className="text-lg leading-relaxed">
         NGOs, development institutions, networks and federations can coordinate programmes across locations while each
         community organisation retains control of its own records and operations.
@@ -184,8 +181,8 @@ export default function EnterpriseSolutionsPage() {
 
       <h2>Data responsibility by design</h2>
       <p>
-        Set up programme-level reports and use role-based permissions to protect personal member records in line
-        with data-protection requirements.
+        Set up programme-level reports and use role-based permissions to protect personal member records in line with
+        data-protection requirements.
       </p>
 
       <p className="pt-3 text-sm text-finanza-text">

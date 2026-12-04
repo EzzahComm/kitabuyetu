@@ -39,7 +39,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
  */
 function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
   const router = useRouter();
-  const { logout, refreshToken } = useAuth();
+  const { logout, refreshToken, user } = useAuth();
   const debouncedQuery = useDebouncedValue(query, 250);
   const { data: results } = useAdminSearch(debouncedQuery);
 
@@ -72,13 +72,17 @@ function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
             run: go('/admin/groups'),
           },
           { id: 'members', label: 'Members', icon: Users, keywords: 'users people accounts', run: go('/admin/users') },
-          {
-            id: 'billing',
-            label: 'Billing',
-            icon: CreditCard,
-            keywords: 'revenue subscriptions invoices mrr',
-            run: go('/admin/billing-admin'),
-          },
+          ...(user?.platformRole === 'super_admin'
+            ? [
+                {
+                  id: 'billing',
+                  label: 'Billing',
+                  icon: CreditCard,
+                  keywords: 'revenue subscriptions quotations invoices receipts documents pdf mrr',
+                  run: go('/admin/billing-admin'),
+                },
+              ]
+            : []),
           {
             id: 'analytics',
             label: 'Analytics',
@@ -164,7 +168,7 @@ function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
         ],
       },
     ],
-    [go, logout, refreshToken],
+    [go, logout, refreshToken, user?.platformRole],
   );
 
   const resultsGroup = React.useMemo<CommandPaletteGroup | null>(() => {

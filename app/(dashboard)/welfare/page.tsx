@@ -25,6 +25,8 @@ import { z } from 'zod/v3';
 import { useToast } from '@/hooks/use-toast';
 import { formatKES, formatDate, getErrorMessage } from '@/lib/utils';
 import { useHasPermission } from '@/lib/auth/use-permission';
+import { isTenantUser, useAuth } from '@/lib/auth/context';
+import { LastMileDialog } from './last-mile-dialog';
 
 const requestSchema = z.object({
   requestType: z.enum([
@@ -61,12 +63,16 @@ export default function WelfarePage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatus] = useState('all');
   const [openRequest, setOpenRequest] = useState(false);
+  const [lastMileGroup, setLastMileGroup] = useState<string | null>(null);
   const [reviewRow, setReviewRow] = useState<WelfareRequestRow | null>(null);
   const [approveAmount, setApproveAmount] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
   const { toast } = useToast();
   const canManage = useHasPermission('welfare.manage');
+  const canNominate = useHasPermission('welfare.request');
+  const { user } = useAuth();
+  const tenantUser = canNominate && isTenantUser(user) ? user : null;
 
   const { data, isLoading, isError, error } = useWelfareRequests({
     page,
@@ -216,12 +222,21 @@ export default function WelfarePage() {
         description="Community welfare fund and member support. Contributions are recorded automatically from provider-confirmed M-Pesa payments."
         actions={
           <>
+            {tenantUser && (
+              <Button variant="outline" onClick={() => setLastMileGroup(tenantUser.groupId)}>
+                Last Mile beneficiaries
+              </Button>
+            )}
             <Button onClick={() => setOpenRequest(true)}>
               <Plus size={16} className="mr-2" /> Submit Request
             </Button>
           </>
         }
       />
+
+      {tenantUser && lastMileGroup === tenantUser.groupId && (
+        <LastMileDialog groupId={tenantUser.groupId} memberId={tenantUser.id} onClose={() => setLastMileGroup(null)} />
+      )}
 
       {/* Summary cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

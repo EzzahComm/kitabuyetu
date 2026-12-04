@@ -1,4 +1,5 @@
 'use client';
+import { DocumentHistory } from '@/components/billing/document-history';
 
 /**
  * Organization Billing — plan + SMS credits.
@@ -15,17 +16,15 @@
 
 import { useAuth } from '@/lib/auth/context';
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageSquare, ArrowDownToLine, Sparkles } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { MessageSquare, Sparkles } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { SectionHeader } from '@/components/shared/dashboard-sections';
-import { useToast } from '@/hooks/use-toast';
 import { organizationApi } from '@/lib/api/endpoints';
 import { enterpriseKeys } from '@/lib/api/enterprise-keys';
 import { formatDate, formatKES } from '@/lib/utils';
@@ -35,6 +34,7 @@ const CAP_LABEL = (n: number | null) => (n === null ? 'Unlimited' : n.toLocaleSt
 export default function OrganizationBillingPage() {
   const { user } = useAuth();
   const organizationId = user && 'organizationId' in user ? user.organizationId : undefined;
+  const [selectedInvoice, setSelectedInvoice] = useState({ reference: '', revision: 0 });
   const [phone, setPhone] = useState('');
   const billing = useQuery({
     queryKey: enterpriseKeys.billing(organizationId),
@@ -43,7 +43,6 @@ export default function OrganizationBillingPage() {
   });
   const prompt = useMutation({ mutationFn: () => organizationApi.payInvoice(phone) });
   const account = billing.data;
-  const [topUpOpen, setTopUpOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: enterpriseKeys.smsCredits(),
@@ -61,10 +60,10 @@ export default function OrganizationBillingPage() {
     <div className="space-y-6">
       <PageHeader
         title="Billing"
-        description="This organization's plan and SMS credits — separate from the capital wallet on the Funding Portal."
+        description="Manage your subscription, billing documents and SMS credits."
         actions={
-          <Button size="sm" className="gap-1.5 h-9" disabled>
-            <ArrowDownToLine size={15} /> Top up SMS
+          <Button asChild size="sm" variant="outline">
+            <a href="#billing-documents">Billing documents</a>
           </Button>
         }
       />
@@ -75,7 +74,8 @@ export default function OrganizationBillingPage() {
           {billing.isError && 'Subscription status could not be loaded.'}
           {account?.state === 'trial' && (
             <>
-              Free trial through {formatDate(account.trial_ends_at!)}. We will email your invoice when the trial ends.
+              Free trial through {formatDate(account.trial_ends_at!)}. We will email your PDF invoice when the trial
+              ends.
             </>
           )}
           {account?.state === 'paid' && <>Paid through {formatDate(account.paid_until!)}.</>}
@@ -83,7 +83,17 @@ export default function OrganizationBillingPage() {
           {account?.state === 'unassigned' && 'Contact Kitabu Yetu to assign a plan.'}
           {account?.reference && (
             <>
-              <h2 className="font-semibold">Invoice {account.reference}</h2>
+              <h2 className="font-semibold">
+                <a
+                  href="#billing-documents"
+                  className="underline"
+                  onClick={() =>
+                    setSelectedInvoice((s) => ({ reference: account.reference!, revision: s.revision + 1 }))
+                  }
+                >
+                  Invoice {account.reference}
+                </a>
+              </h2>
               <p>
                 Pay {formatKES(account.balance!)} to M-Pesa PayBill {account.paybill} using account {account.reference}{' '}
                 to unlock access.
@@ -99,6 +109,7 @@ export default function OrganizationBillingPage() {
           )}
         </CardContent>
       </Card>
+      <DocumentHistory portal="enterprise" key={selectedInvoice.revision} initialSearch={selectedInvoice.reference} />
       <div className="space-y-3">
         <SectionHeader title="Plan" subtitle="Assigned by Kitabu Yetu staff — contact them to change your plan." />
         <Card>
@@ -186,84 +197,6 @@ export default function OrganizationBillingPage() {
           </CardContent>
         </Card>
       </div>
-
-      <SmsCreditsTopUpDialog open={topUpOpen} onClose={() => setTopUpOpen(false)} />
     </div>
-  );
-}
-
-function SmsCreditsTopUpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const [amount, setAmount] = useState('');
-  const [reference, setReference] = useState('');
-
-  const topUp = useMutation({
-    mutationFn: () =>
-      organizationApi.topUpSmsCredits({
-        amountKes: parseFloat(amount),
-        reference: reference || undefined,
-      }),
-    onSuccess: (result) => {
-      qc.invalidateQueries({ queryKey: enterpriseKeys.smsCredits() });
-      toast({
-        title: 'SMS credits added',
-        description: `${result.creditsAdded.toLocaleString()} credits — new balance ${result.newBalance.toLocaleString()}.`,
-      });
-      setAmount('');
-      setReference('');
-      onClose();
-    },
-    onError: (e: Error) => toast({ variant: 'destructive', title: 'Top-up failed', description: e.message }),
-  });
-
-  const valid = parseFloat(amount) > 0;
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
-    >
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Top up SMS credits</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label>Amount (KES)</Label>
-            <Input
-              type="number"
-              min={1}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="5000"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label>
-              Reference <span className="text-muted-foreground text-xs">(optional)</span>
-            </Label>
-            <Input
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="e.g. bank transfer ref"
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Recorded as a manual top-up — no M-Pesa payment is collected here. Bank/M-Pesa settlement is reconciled
-            separately.
-          </p>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={() => topUp.mutate()} disabled={!valid || topUp.isPending}>
-            Top up
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

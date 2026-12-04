@@ -845,10 +845,7 @@ export const IMPACT_STATS: ImpactStat[] = [
  * pages do. Rendered as FAQPage JSON-LD from this same array.
  */
 export const HOME_FAQS: [question: string, answer: string][] = [
-  [
-    'Which product should we start with?',
-    'Choose Chama Reminder for SMS or Bookkeeper for SMS and financial records.',
-  ],
+  ['Which product should we start with?', 'Choose Chama Reminder for SMS or Bookkeeper for SMS and financial records.'],
   [
     'Is M-Pesa included?',
     'Yes, on every plan. Members pay through a prompt on their phone or your PayBill, and payouts go straight to their M-Pesa.',

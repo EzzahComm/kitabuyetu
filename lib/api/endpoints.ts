@@ -225,8 +225,12 @@ export const authApi = {
   // `surface` picks which allowed-role list the server checks
   // (SURFACE_ALLOWED_ROLES in the route) — 'platform' from /admin-login,
   // 'organization' from /enterprise/login. super_admin passes either.
-  adminLogin: (body: { email: string; password: string; surface: 'platform' | 'organization' }) =>
-    api.post<AdminLoginResult>('/auth/admin/login', body),
+  adminLogin: (body: {
+    email: string;
+    password: string;
+    surface: 'platform' | 'organization';
+    otpChannel?: 'sms' | 'email';
+  }) => api.post<AdminLoginResult>('/auth/admin/login', body),
 
   // Step 2 of backoffice login: submit the 6-digit TOTP code (or a recovery
   // code) + the challenge token from step 1. On first-time enrollment the
