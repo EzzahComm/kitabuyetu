@@ -72,7 +72,7 @@ export function FinanzaSection({
   labelledBy?: string;
 }) {
   return (
-    <section id={id} aria-labelledby={labelledBy} className={cn('scroll-mt-28 py-16 lg:py-24', className)}>
+    <section id={id} tabIndex={id ? -1 : undefined} aria-labelledby={labelledBy} className={cn('scroll-mt-28 py-16 lg:py-24', className)}>
       <Container>{children}</Container>
     </section>
   );

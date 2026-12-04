@@ -1,5 +1,4 @@
 import Image from 'next/image';
-import Link from 'next/link';
 import { ArrowRight, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 import { HeroCarousel } from '@/components/hero-carousel';
 import { btnOutline, btnPrimary, FinanzaHeading, FinanzaSection } from '@/components/finanza';
@@ -8,19 +7,19 @@ import { ABOUT, CONTACT, FOCUS_AREAS, FOCUS_LINKS, ROUTES, TEAM, VISITOR_PATHS }
 
 export default function Home() {
   return (
-    <main id="main">
+    <main id="main" tabIndex={-1}>
       <HeroCarousel />
       <p className="mx-auto max-w-[82rem] px-5 pt-3 text-right text-xs text-finanza-text sm:px-8 lg:px-10">
         Hero images are AI-generated illustrations.
       </p>
-      <section id="impact" aria-labelledby="impact-heading" className="scroll-mt-24 border-b border-brand-100">
+      <section id="impact" tabIndex={-1} aria-labelledby="impact-heading" className="scroll-mt-24 border-b border-brand-100">
         <div className="mx-auto flex max-w-[82rem] flex-wrap items-center gap-x-8 gap-y-3 px-5 py-8 sm:px-8 lg:px-10">
           <h2 id="impact-heading" className="font-display text-3xl font-bold text-brand-600">50 girls supported</h2>
           <p className="max-w-xl leading-relaxed">{ABOUT.impact}</p>
           <a href="/#education" className="font-medium text-brand-600 underline underline-offset-4">Our education work</a>
         </div>
       </section>
-      <FinanzaSection labelledBy="paths-heading" className="bg-brand-50">
+      <FinanzaSection id="get-involved" labelledBy="paths-heading" className="bg-brand-50">
         <FinanzaHeading id="paths-heading" title="Get involved with Subira" align="center" />
         <div className="mt-8 grid gap-5 md:grid-cols-3">
           {VISITOR_PATHS.map(({ title, description, label, href }) => (
@@ -41,7 +40,7 @@ export default function Home() {
           title="About Subira International"
           lede={ABOUT.introduction}
         />
-        <div id="mission-vision" className="mt-10 grid scroll-mt-28 gap-5 md:grid-cols-3">
+        <div id="mission-vision" tabIndex={-1} className="mt-10 grid scroll-mt-28 gap-5 md:grid-cols-3">
           <Reveal className="rounded-lg border border-brand-100 bg-brand-50 p-6">
             <h3 className="font-display text-2xl font-semibold">Mission</h3>
             <p className="mt-3 leading-relaxed text-finanza-text">{ABOUT.mission}</p>
@@ -60,18 +59,18 @@ export default function Home() {
           </Reveal>
         </div>
         <div className="mt-10 grid gap-8 md:grid-cols-2">
-          <div id="approach" className="scroll-mt-28">
+          <div id="approach" tabIndex={-1} className="scroll-mt-28">
             <h3 className="font-display text-2xl font-semibold">Our Approach</h3>
             <p className="mt-3 leading-relaxed text-finanza-text">{ABOUT.approach}</p>
           </div>
-          <div id="careers" className="scroll-mt-28">
+          <div id="careers" tabIndex={-1} className="scroll-mt-28">
             <h3 className="font-display text-2xl font-semibold">Careers</h3>
-            <Link
+            <a
               href="/#contact"
               className="mt-3 inline-block font-medium text-brand-600 underline underline-offset-4"
             >
               Enquire about opportunities
-            </Link>
+            </a>
           </div>
         </div>
       </FinanzaSection>
@@ -203,7 +202,7 @@ export default function Home() {
           </address>
         </div>
       </FinanzaSection>
-      <FinanzaSection labelledBy="faq-heading" className="bg-brand-50">
+      <FinanzaSection id="faq" labelledBy="faq-heading" className="bg-brand-50">
         <div className="mx-auto max-w-3xl">
           <FinanzaHeading id="faq-heading" title="Frequently asked questions" />
           <div className="mt-6 divide-y divide-brand-200">

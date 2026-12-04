@@ -1,5 +1,4 @@
 import Image from 'next/image';
-import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { BackToTop } from './back-to-top';
 import { Container } from './primitives';
@@ -16,10 +15,10 @@ function LinkColumn({ column }: { column: NavGroup }) {
       <ul className="space-y-2.5">
         {column.items.map((link) => (
           <li key={link.label}>
-            <Link href={link.href} className={linkClass}>
+            <a href={link.href} className={linkClass}>
               <ChevronRight aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0" />
               {link.label}
-            </Link>
+            </a>
           </li>
         ))}
       </ul>
@@ -32,7 +31,7 @@ export function SiteFooter() {
     <>
       <footer className="mt-12 bg-finanza-dark text-brand-100/85">
         <Container className="grid gap-10 py-16 md:grid-cols-[1fr_2fr] md:py-20">
-          <Link href="/" className="w-fit self-start rounded-lg bg-white p-3">
+          <a href="/" className="w-fit self-start rounded-lg bg-white p-3">
             <Image
               src="/subira-logo-300.png"
               width={300}
@@ -40,8 +39,8 @@ export function SiteFooter() {
               alt="Subira International"
               className="h-auto w-44"
             />
-          </Link>
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+          </a>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-4">
             {FOOTER_COLUMNS.map((column) => (
               <LinkColumn key={column.label} column={column} />
             ))}

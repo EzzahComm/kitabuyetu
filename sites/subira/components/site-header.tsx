@@ -1,12 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Menu, X, ArrowRight } from 'lucide-react';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { NAV_ITEMS, ROUTES, isNavGroup, type NavGroup } from '@/lib/content';
+
+function watchLocation(notify: () => void) {
+  window.addEventListener('hashchange', notify);
+  window.addEventListener('popstate', notify);
+  return () => {
+    window.removeEventListener('hashchange', notify);
+    window.removeEventListener('popstate', notify);
+  };
+}
+
+function currentLocation() {
+  return window.location.pathname + window.location.hash;
+}
 
 interface SiteHeaderProps {
   /**
@@ -26,13 +37,13 @@ interface SiteHeaderProps {
  * a mouse, and on click for everything else — touch has no hover, and the
  * button with aria-expanded is what keyboard and screen-reader users operate.
  */
-function NavDropdown({ group, transparent, pathname }: { group: NavGroup; transparent: boolean; pathname: string }) {
+function NavDropdown({ group, transparent, locationHref }: { group: NavGroup; transparent: boolean; locationHref: string }) {
   const [open, setOpen] = useState(false);
-  const [lastPathname, setLastPathname] = useState(pathname);
+  const [lastLocation, setLastLocation] = useState(locationHref);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openedByHover = useRef(false);
-  const active = group.items.some((item) => item.href === pathname);
+  const active = group.items.some((item) => item.href === locationHref);
 
   const cancelClose = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -73,8 +84,8 @@ function NavDropdown({ group, transparent, pathname }: { group: NavGroup; transp
   // A route change closes any open dropdown. Adjusted during render — the
   // React-recommended way to derive state from a prop change — rather than
   // an effect that calls setOpen, which trips react-hooks/set-state-in-effect.
-  if (pathname !== lastPathname) {
-    setLastPathname(pathname);
+  if (locationHref !== lastLocation) {
+    setLastLocation(locationHref);
     if (open) setOpen(false);
   }
 
@@ -125,12 +136,12 @@ function NavDropdown({ group, transparent, pathname }: { group: NavGroup; transp
         <div className="absolute left-1/2 top-full z-10 w-80 -translate-x-1/2 pt-3">
           <div className="origin-top rounded-lg border border-brand-100 bg-white py-2 shadow-xl shadow-finanza-dark/8 motion-safe:animate-fade-up">
             {group.items.map((item) => {
-              const current = item.href === pathname;
+              const current = item.href === locationHref;
               return (
-                <Link
+                <a
                   key={item.href}
                   href={item.href}
-                  aria-current={current ? 'page' : undefined}
+                  aria-current={current ? 'location' : undefined}
                   onClick={() => setOpen(false)}
                   className={cn(
                     'block px-4 py-2.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500',
@@ -152,7 +163,7 @@ function NavDropdown({ group, transparent, pathname }: { group: NavGroup; transp
                       {item.description}
                     </span>
                   )}
-                </Link>
+                </a>
               );
             })}
           </div>
@@ -164,7 +175,7 @@ function NavDropdown({ group, transparent, pathname }: { group: NavGroup; transp
 
 /** The same group, rendered as a collapsible section inside the mobile sheet
  *  instead of a floating panel — there is no room for a popover at 320px. */
-function MobileNavGroup({ group, onNavigate }: { group: NavGroup; onNavigate: () => void }) {
+function MobileNavGroup({ group, locationHref, onNavigate }: { group: NavGroup; locationHref: string; onNavigate: () => void }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <li>
@@ -184,13 +195,14 @@ function MobileNavGroup({ group, onNavigate }: { group: NavGroup; onNavigate: ()
         <ul className="space-y-1 pb-3 pl-1">
           {group.items.map((item) => (
             <li key={item.href}>
-              <Link
+              <a
                 href={item.href}
+                aria-current={item.href === locationHref ? 'location' : undefined}
                 onClick={onNavigate}
-                className="block rounded-md px-3 py-2.5 text-[0.9375rem] text-finanza-text hover:bg-brand-50 hover:text-brand-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+                className="block rounded-md px-3 py-2.5 text-[0.9375rem] text-finanza-text hover:bg-brand-50 hover:text-brand-500 aria-[current=location]:font-semibold aria-[current=location]:text-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 {item.label}
-              </Link>
+              </a>
             </li>
           ))}
         </ul>
@@ -202,7 +214,7 @@ function MobileNavGroup({ group, onNavigate }: { group: NavGroup; onNavigate: ()
 export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const pathname = usePathname();
+  const locationHref = useSyncExternalStore(watchLocation, currentLocation, () => '');
   const panelRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -227,7 +239,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
 
   // The panel is closed by every control inside it (each link, both CTAs and
   // the logo call setOpen(false) on click) rather than by an effect watching
-  // `pathname`. Same result, one fewer render pass, and it does not trip
+  // `locationHref`. Same result, one fewer render pass, and it does not trip
   // react-hooks/set-state-in-effect.
 
   // Escape closes and returns focus to the toggle; the page behind stops
@@ -279,7 +291,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
       >
         <div className="mx-auto w-full max-w-[82rem] px-5 sm:px-8 lg:px-10">
           <div className="flex h-16 items-center justify-between gap-6 lg:h-20">
-            <Link
+            <a
               href="/"
               onClick={() => setOpen(false)}
               className="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-4 focus-visible:ring-offset-transparent"
@@ -294,7 +306,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                 className="h-auto w-40 lg:w-48"
                 preload
               />
-            </Link>
+            </a>
 
             {/* xl, not lg: the seven items need ~700px, so between 1024 and
                 1279px the row overflowed and pushed "Get started" off-screen. */}
@@ -304,16 +316,16 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                   if (isNavGroup(entry)) {
                     return (
                       <li key={entry.label}>
-                        <NavDropdown group={entry} transparent={transparent} pathname={pathname} />
+                        <NavDropdown group={entry} transparent={transparent} locationHref={locationHref} />
                       </li>
                     );
                   }
-                  const active = !entry.href.includes('#') && pathname === entry.href;
+                  const active = locationHref === entry.href;
                   return (
                     <li key={entry.href}>
-                      <Link
+                      <a
                         href={entry.href}
-                        aria-current={active ? 'page' : undefined}
+                        aria-current={active ? 'location' : undefined}
                         className={cn(
                           'block rounded-sm py-2 text-[0.9375rem] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-4 focus-visible:ring-offset-transparent',
                           transparent ? 'text-white/80 hover:text-white' : 'text-finanza-text hover:text-brand-500',
@@ -321,7 +333,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                         )}
                       >
                         {entry.label}
-                      </Link>
+                      </a>
                     </li>
                   );
                 })}
@@ -329,7 +341,7 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
             </nav>
 
             <div className="hidden shrink-0 items-center gap-2 xl:flex">
-              <Link
+              <a
                 href={ROUTES.signIn}
                 className={cn(
                   'rounded-lg px-4 py-2.5 text-[0.9375rem] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent',
@@ -339,14 +351,14 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                 )}
               >
                 Staff sign in
-              </Link>
-              <Link
+              </a>
+              <a
                 href={ROUTES.donate}
                 className="group inline-flex items-center gap-2 rounded-lg bg-brand-500 px-5 py-2.5 text-[0.9375rem] font-medium text-white transition-colors duration-300 hover:bg-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
                 Enquire about donating
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
+              </a>
             </div>
 
             <button
@@ -382,15 +394,15 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
             <ul className="divide-y divide-finanza-dark/[0.07]">
               {NAV_ITEMS.map((entry) => {
                 if (isNavGroup(entry)) {
-                  return <MobileNavGroup key={entry.label} group={entry} onNavigate={() => setOpen(false)} />;
+                  return <MobileNavGroup key={entry.label} group={entry} locationHref={locationHref} onNavigate={() => setOpen(false)} />;
                 }
-                const active = !entry.href.includes('#') && pathname === entry.href;
+                const active = locationHref === entry.href;
                 return (
                   <li key={entry.href}>
-                    <Link
+                    <a
                       href={entry.href}
                       onClick={() => setOpen(false)}
-                      aria-current={active ? 'page' : undefined}
+                      aria-current={active ? 'location' : undefined}
                       className={cn(
                         'flex items-center justify-between py-3.5 text-base font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500',
                         active ? 'text-brand-500' : 'text-finanza-text',
@@ -398,26 +410,26 @@ export function SiteHeader({ variant = 'solid' }: SiteHeaderProps) {
                     >
                       {entry.label}
                       <ArrowRight aria-hidden="true" className="h-4 w-4 text-brand-500/60" />
-                    </Link>
+                    </a>
                   </li>
                 );
               })}
             </ul>
             <div className="mt-6 flex flex-col gap-3">
-              <Link
+              <a
                 href={ROUTES.donate}
                 onClick={() => setOpen(false)}
                 className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-5 py-3.5 text-base font-medium text-white hover:bg-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
                 Enquire about donating
-              </Link>
-              <Link
+              </a>
+              <a
                 href={ROUTES.signIn}
                 onClick={() => setOpen(false)}
                 className="inline-flex items-center justify-center rounded-lg border border-brand-500 px-5 py-3.5 text-base font-medium text-brand-500 hover:bg-brand-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
                 Staff sign in
-              </Link>
+              </a>
             </div>
           </nav>
         </div>
