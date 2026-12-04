@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { ArrowRight, Mail, MapPin, Phone, UserRound } from 'lucide-react';
+import { ArrowRight, Mail, MapPin, Phone } from 'lucide-react';
 import { HeroCarousel } from '@/components/hero-carousel';
 import { btnOutline, btnPrimary, FinanzaHeading, FinanzaSection } from '@/components/finanza';
 import { Reveal } from '@/components/reveal';
@@ -22,8 +22,11 @@ export default function Home() {
       <FinanzaSection id="get-involved" labelledBy="paths-heading" className="bg-brand-50">
         <FinanzaHeading id="paths-heading" title="Get involved with Subira" align="center" />
         <div className="mt-8 grid gap-5 md:grid-cols-3">
-          {VISITOR_PATHS.map(({ title, description, label, href }) => (
+          {VISITOR_PATHS.map(({ title, description, label, href, icon: Icon }) => (
             <article key={title} className="flex flex-col rounded-lg border border-brand-100 bg-white p-6">
+              <div className="mb-4 grid size-12 place-items-center rounded-xl bg-brand-50 text-brand-600">
+                <Icon aria-hidden="true" strokeWidth={1.75} className="size-7" />
+              </div>
               <h3 className="font-display text-2xl font-semibold">{title}</h3>
               <p className="my-4 flex-1 leading-relaxed text-finanza-text">{description}</p>
               <a href={href} className="inline-flex items-center gap-2 font-medium text-brand-600 underline underline-offset-4">
@@ -135,25 +138,35 @@ export default function Home() {
         </div>
       </FinanzaSection>
       <FinanzaSection id="programs" labelledBy="programs-heading">
-        <div className="grid items-start gap-8 lg:grid-cols-2">
-          <FinanzaHeading id="programs-heading" title="Youth mentorship, wellness and empowerment"
-            lede="Subira proposes a 12-month pilot for secondary schools, TVET institutions, colleges and universities." />
+        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
           <div>
-            <p className="leading-relaxed text-finanza-text">Teachers and trainers would learn to mentor students in practical life skills, personal wellbeing and finding support. Schools, technical partners and sponsors can contact the team to discuss participation. Timing depends on consultation, safeguarding readiness and funding.</p>
+            <FinanzaHeading id="programs-heading" title="Youth mentorship, wellness and empowerment"
+              lede="Subira proposes a 12-month pilot for secondary schools, TVET institutions, colleges and universities." />
+            <p className="mt-4 leading-relaxed text-finanza-text">Teachers and trainers would learn to mentor students in practical life skills, personal wellbeing and finding support. Schools, technical partners and sponsors can contact the team to discuss participation. Timing depends on consultation, safeguarding readiness and funding.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <a href={ROUTES.pilot} className={btnPrimary}>Discuss the pilot</a>
               <a href={ROUTES.youthMentorship} className={btnOutline}>Read the pilot proposal</a>
             </div>
           </div>
+          <figure className="lg:order-first">
+            <Image
+              src="/images/mentorship-discussion.webp"
+              width={900}
+              height={600}
+              alt="A mentor listens as a student speaks during a small group discussion."
+              className="h-auto w-full rounded-xl"
+            />
+            <figcaption className="mt-2 text-sm text-finanza-text">AI-generated illustration of a mentorship discussion.</figcaption>
+          </figure>
         </div>
       </FinanzaSection>
       <FinanzaSection id="team" labelledBy="team-heading">
         <FinanzaHeading id="team-heading" title="Our Team" align="center" />
         <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {TEAM.map(({ role, name }) => (
+          {TEAM.map(({ role, name, icon: Icon }) => (
             <Reveal key={role} as="li" className="flex items-center gap-4 rounded-lg p-5 border border-brand-100 bg-white">
               <div className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-50">
-                <UserRound aria-hidden="true" className="size-6 text-brand-600" />
+                <Icon aria-hidden="true" strokeWidth={1.75} className="size-6 text-brand-600" />
               </div>
               <div>
                 <h3 className="font-display text-xl font-semibold">{name ?? role}</h3>
