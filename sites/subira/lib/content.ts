@@ -1,3 +1,4 @@
+import { BookOpen, Compass, GraduationCap, HandHeart, Handshake, Laptop, ListChecks, Presentation, UsersRound, type LucideIcon } from 'lucide-react';
 import hero from '../public/images/hero-community.webp';
 import focus from '../public/images/hero-education.webp';
 import programs from '../public/images/hero-programs.webp';
@@ -45,13 +46,13 @@ export const ABOUT = {
     'Between 2020 and 2022, Subira enrolled 50 girls at Bethesda Girls High School and supported their tuition, accommodation, meals, books and uniforms.',
 };
 
-export const TEAM: { role: string; name?: string }[] = [
-  { role: 'Executive Director', name: 'Bsp Christine Macheusi Mbani' },
-  { role: 'Head of Programs', name: 'Abel Simiyu' },
-  { role: 'Director of Training & Learning' },
-  { role: 'Head of SELI Program', name: 'Monica Nelima' },
-  { role: 'Head of IT & Digital', name: 'Polycap Wanyonyi' },
-  { role: 'Trainer, SELI Program', name: 'Christel Kamonya' },
+export const TEAM: { role: string; name?: string; icon: LucideIcon }[] = [
+  { icon: Compass, role: 'Executive Director', name: 'Bsp Christine Macheusi Mbani' },
+  { icon: ListChecks, role: 'Head of Programs', name: 'Abel Simiyu' },
+  { icon: BookOpen, role: 'Director of Training & Learning' },
+  { icon: UsersRound, role: 'Head of SELI Program', name: 'Monica Nelima' },
+  { icon: Laptop, role: 'Head of IT & Digital', name: 'Polycap Wanyonyi' },
+  { icon: Presentation, role: 'Trainer, SELI Program', name: 'Christel Kamonya' },
 ];
 
 export const CONTACT = {
@@ -161,13 +162,13 @@ export const FOOTER_COLUMNS: NavGroup[] = [
 ];
 
 export const SLIDES = [
-  { id: 'community', label: 'Community development', image: hero },
-  { id: 'education', label: 'Education', image: focus },
-  { id: 'programmes', label: 'Programmes', image: programs },
+  { id: 'community', label: 'Community development', image: hero, asset: 'hero-community', alt: 'Community members talking around an outdoor table.' },
+  { id: 'education', label: 'Education', image: focus, asset: 'hero-education', alt: 'A teacher guiding students through an exercise in a classroom.' },
+  { id: 'programmes', label: 'Programmes', image: programs, asset: 'hero-programs', alt: 'A group examining young vegetables on a farm.' },
 ];
 
 export const VISITOR_PATHS = [
-  { title: 'Schools and colleges', description: 'Explore the proposed youth mentorship pilot and discuss participation.', label: 'Explore the mentorship pilot', href: programmesLink.href },
-  { title: 'Community partners', description: 'Talk to the Bungoma team about a local need or an idea for working together.', label: 'Discuss a partnership', href: ROUTES.partner },
-  { title: 'Donors and supporters', description: 'Ask how you can help with school essentials, water projects or another area of work.', label: 'Enquire about donating', href: ROUTES.donate },
+  { icon: GraduationCap, title: 'Schools and colleges', description: 'Explore the proposed youth mentorship pilot and discuss participation.', label: 'Explore the mentorship pilot', href: programmesLink.href },
+  { icon: Handshake, title: 'Community partners', description: 'Talk to the Bungoma team about a local need or an idea for working together.', label: 'Discuss a partnership', href: ROUTES.partner },
+  { icon: HandHeart, title: 'Donors and supporters', description: 'Ask how you can help with school essentials, water projects or another area of work.', label: 'Enquire about donating', href: ROUTES.donate },
 ];

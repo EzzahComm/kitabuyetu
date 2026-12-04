@@ -80,8 +80,21 @@ export function HeroCarousel() {
               aria-hidden={i !== index}
               className={cn('absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none', i === index ? 'opacity-100' : 'opacity-0')}
             >
-              <Image src={slide.image} alt="" fill sizes="(max-width: 1023px) 100vw, 50vw"
-                className="object-cover" placeholder="blur" preload={i === 0} fetchPriority={i === 0 ? 'high' : 'low'} />
+              <picture>
+                <source
+                  type="image/webp"
+                  srcSet={`/images/${slide.asset}-640.webp 640w, /images/${slide.asset}-960.webp 960w, ${slide.image.src} ${slide.image.width}w`}
+                  sizes="(min-width: 1440px) 720px, (min-width: 1024px) 50vw, 100vw"
+                />
+                <Image
+                  src={slide.image}
+                  alt={slide.alt}
+                  fill
+                  className="object-cover"
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={i === 0 ? 'high' : 'low'}
+                />
+              </picture>
             </div>
           ))}
           <button type="button" onClick={() => go(-1)} className={cn(edgeControl, 'left-0 rounded-r-full pr-1')}>
