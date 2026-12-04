@@ -53,7 +53,7 @@ function StatusRow({ label, value, color }: { label: string; value: string | num
 
 export default function AdminDashboardPage() {
   const router = useRouter();
-  const { data: stats, isLoading } = useAdminDashboard();
+  const { data: stats, isLoading, isError, isFetching, refetch } = useAdminDashboard();
   const { data: trend } = useAdminRevenueTrend();
 
   const g = stats?.groups ?? {};
@@ -68,32 +68,56 @@ export default function AdminDashboardPage() {
   const hasFinanceAccess = stats?.revenue !== undefined;
   const mrr = parseFloat(s.mrr ?? '0');
 
+  const header = (
+    <PageHeader
+      title="Platform Overview"
+      description="Real-time operational intelligence across all organizations"
+      actions={
+        <>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/admin/organizations">
+              Organizations <ArrowRight size={14} />
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/admin/groups">
+              Groups <ArrowRight size={14} />
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href="/admin/support">Support Center</Link>
+          </Button>
+        </>
+      }
+    />
+  );
+
+  const loadError = (
+    <Alert variant="destructive">
+      <AlertTriangle size={16} />
+      <AlertTitle>Platform overview could not refresh</AlertTitle>
+      <AlertDescription>
+        <p>{stats ? 'Showing the last figures loaded.' : 'Platform figures are temporarily unavailable.'}</p>
+        <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+          {isFetching ? 'Retrying…' : 'Retry'}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+
+  if (isError && !stats) {
+    return (
+      <div className="space-y-6">
+        {header}
+        {loadError}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <PageHeader
-        title="Platform Overview"
-        description="Real-time operational intelligence across all organizations"
-        actions={
-          <>
-            <Link href="/admin/organizations">
-              <Button variant="outline" size="sm" className="text-xs">
-                Organizations <ArrowRight size={12} className="ml-1" />
-              </Button>
-            </Link>
-            <Link href="/admin/groups">
-              <Button variant="outline" size="sm" className="text-xs">
-                Groups <ArrowRight size={12} className="ml-1" />
-              </Button>
-            </Link>
-            <Link href="/admin/support">
-              <Button size="sm" className="text-xs">
-                Support Center
-              </Button>
-            </Link>
-          </>
-        }
-      />
+      {header}
+      {isError && loadError}
 
       {/* Primary KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

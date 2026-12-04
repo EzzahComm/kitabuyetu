@@ -2,7 +2,17 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Users2, PiggyBank, Landmark, Layers, Network, Download, ArrowRight, Clock, AlertCircle } from 'lucide-react';
+import {
+  Users2,
+  PiggyBank,
+  Landmark,
+  Layers,
+  Network,
+  FileBarChart,
+  ArrowRight,
+  Clock,
+  AlertCircle,
+} from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusPill } from '@/components/shared/status-pill';
@@ -148,9 +158,18 @@ export default function EnterpriseDashboardPage() {
         title="Portfolio Overview"
         description="Performance across all your linked groups"
         actions={
-          <Button variant="outline" size="sm">
-            <Download className="h-4 w-4" /> Export
-          </Button>
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/enterprise/groups">
+                <Network size={16} /> Linked groups
+              </Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link href="/enterprise/reports">
+                <FileBarChart size={16} /> Reports and exports
+              </Link>
+            </Button>
+          </>
         }
       />
 

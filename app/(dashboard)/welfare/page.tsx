@@ -223,7 +223,11 @@ export default function WelfarePage() {
         actions={
           <>
             {tenantUser && (
-              <Button variant="outline" onClick={() => setLastMileGroup(tenantUser.groupId)}>
+              <Button
+                id="last-mile-beneficiaries"
+                variant="outline"
+                onClick={() => setLastMileGroup(tenantUser.groupId)}
+              >
                 Last Mile beneficiaries
               </Button>
             )}
