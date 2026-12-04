@@ -18,6 +18,8 @@ export const ROUTES = {
   youthMentorship: 'https://bethesda.co.ke/youth-mentorship.html',
 };
 
+const programmesLink = { label: 'Programmes', href: '/#programs' };
+
 export const isNavGroup = (item: NavItem): item is NavGroup => 'items' in item;
 
 export const ABOUT_ITEMS: NavLink[] = [
@@ -98,8 +100,8 @@ export const FOCUS_AREAS: FocusArea[] = [
       'Subira identified music and film as starting points for youth talent development. The proposed youth programme would combine creative activities with wellness education, career awareness and sustained mentorship.',
     ],
     link: {
-      label: 'Read the youth programme overview',
-      href: ROUTES.youthMentorship,
+      label: 'Explore the mentorship pilot',
+      href: programmesLink.href,
     },
   },
   {
@@ -125,36 +127,35 @@ export const FOCUS_AREAS: FocusArea[] = [
 
 export const FOCUS_LINKS = FOCUS_AREAS.map(({ id, title }) => ({ label: title, href: `/#${id}` }));
 
-export const NAV_ITEMS: NavItem[] = [
-  { label: 'About', items: ABOUT_ITEMS },
-  {
-    label: 'Focus Areas',
-    items: [
-      { label: 'Focus Areas Overview', href: '/#focus-areas' },
-      ...FOCUS_LINKS,
-    ],
-  },
-  { label: 'Programmes', href: '/#programs' },
-  { label: 'Media enquiries', href: '/#media-gallery' },
-  { label: 'Contact', href: '/#contact' },
-];
+const aboutMenu: NavGroup = { label: 'About', items: ABOUT_ITEMS };
+const focusMenu: NavGroup = {
+  label: 'Focus Areas',
+  items: [{ label: 'Focus Areas overview', href: '/#focus-areas' }, ...FOCUS_LINKS],
+};
+const contactLink = { label: 'Contact', href: '/#contact' };
+const involvementMenu: NavGroup = {
+  label: 'Get involved',
+  items: [
+    { label: 'Ways to get involved', href: '/#get-involved' },
+    { label: 'Media enquiries', href: '/#media-gallery' },
+    { label: 'Support a community project', href: '/#donate' },
+    { label: 'Frequently asked questions', href: '/#faq' },
+  ],
+};
+
+export const NAV_ITEMS: NavItem[] = [aboutMenu, focusMenu, programmesLink, involvementMenu, contactLink];
 
 export const FOOTER_COLUMNS: NavGroup[] = [
-  { label: 'About', items: ABOUT_ITEMS },
+  aboutMenu,
+  focusMenu,
+  involvementMenu,
   {
-    label: 'Explore',
+    label: 'Quick links',
     items: [
-      { label: 'Focus Areas', href: '/#focus-areas' },
-      { label: 'Programmes', href: '/#programs' },
-      { label: 'Media enquiries', href: '/#media-gallery' },
-    ],
-  },
-  {
-    label: 'Get involved',
-    items: [
-      { label: 'Contact', href: '/#contact' },
-      { label: 'Enquire about donating', href: ROUTES.donate },
+      programmesLink,
+      contactLink,
       { label: 'Staff sign in', href: ROUTES.signIn },
+      { label: 'Enquire about donating', href: ROUTES.donate },
     ],
   },
 ];
@@ -166,7 +167,7 @@ export const SLIDES = [
 ];
 
 export const VISITOR_PATHS = [
-  { title: 'Schools and colleges', description: 'Explore the proposed youth mentorship pilot and discuss participation.', label: 'Explore the pilot', href: '/#programs' },
+  { title: 'Schools and colleges', description: 'Explore the proposed youth mentorship pilot and discuss participation.', label: 'Explore the mentorship pilot', href: programmesLink.href },
   { title: 'Community partners', description: 'Talk to the Bungoma team about a local need or an idea for working together.', label: 'Discuss a partnership', href: ROUTES.partner },
   { title: 'Donors and supporters', description: 'Ask how you can help with school essentials, water projects or another area of work.', label: 'Enquire about donating', href: ROUTES.donate },
 ];

@@ -15,15 +15,9 @@ export function BackToTop() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const toTop = () => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-  };
-
   return (
-    <button
-      type="button"
-      onClick={toTop}
+    <a
+      href="#main"
       aria-label="Back to top"
       tabIndex={visible ? 0 : -1}
       className={cn(
@@ -32,6 +26,6 @@ export function BackToTop() {
       )}
     >
       <ArrowUp aria-hidden="true" className="h-5 w-5" />
-    </button>
+    </a>
   );
 }
