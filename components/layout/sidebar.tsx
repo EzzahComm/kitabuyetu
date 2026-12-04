@@ -1,5 +1,6 @@
 'use client';
 
+import { canUseWorkspacePage, type WorkspaceModules } from '@/lib/groups/workspace';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -18,6 +19,7 @@ import {
   Heart,
   Landmark,
   LayoutDashboard,
+  FolderKanban,
   Mail,
   Megaphone,
   MessageSquare,
@@ -64,6 +66,7 @@ const NAV: ConfigNavSection[] = [
       { href: '/members', label: 'Members', icon: Users },
       { href: '/contributions', label: 'Contributions', icon: CreditCard },
       { href: '/loans', label: 'Loans', icon: Landmark },
+      { href: '/projects', label: 'Projects', icon: FolderKanban },
       {
         href: '#',
         label: 'Finance',
@@ -122,6 +125,7 @@ const NAV: ConfigNavSection[] = [
         children: [
           { href: '/billing', label: 'Billing', icon: Receipt },
           { href: '/settings', label: 'Settings', icon: Settings },
+          { href: '/settings/workspace', label: 'Workspace modules', icon: LayoutDashboard },
           { href: '/settings/organization', label: 'Organization', icon: Building },
         ],
       },
@@ -132,6 +136,7 @@ const NAV: ConfigNavSection[] = [
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  workspaceModules: WorkspaceModules;
 }
 
 // Every `requires` value used in NAV above needs its own hook call (rules of
@@ -145,16 +150,27 @@ function usePermissionMap(): Record<string, boolean> {
   };
 }
 
-function resolveNav(sections: ConfigNavSection[], granted: Record<string, boolean>): PortalNavSection[] {
+function resolveNav(
+  sections: ConfigNavSection[],
+  granted: Record<string, boolean>,
+  modules: WorkspaceModules,
+): PortalNavSection[] {
+  const allowed = (item: ConfigNavItem) => canUseWorkspacePage(modules, item.href);
   const resolveItem = (item: ConfigNavItem): PortalNavItem => ({
     ...item,
     disabled: item.disabled || (item.requires ? !granted[item.requires] : false),
-    children: item.children?.map(resolveItem),
+    children: item.children?.filter(allowed).map(resolveItem),
   });
-  return sections.map((s) => ({ ...s, items: s.items.map(resolveItem) }));
+  return sections.map((s) => ({
+    ...s,
+    items: s.items
+      .filter(allowed)
+      .map(resolveItem)
+      .filter((item) => !item.children || item.children.length > 0),
+  }));
 }
 
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function Sidebar({ open, onClose, workspaceModules }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const granted = usePermissionMap();
@@ -166,7 +182,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   // portal at /enterprise/funding, where the rest of the organization surface
   // lives — this is the GROUP portal, and a funder's view of their programs
   // was never a group-scoped screen.
-  const sections = resolveNav(NAV, granted);
+  const sections = resolveNav(NAV, granted, workspaceModules);
 
   return (
     <PortalSidebar

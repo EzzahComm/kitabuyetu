@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/shared/page-header';
 import { reportsApi } from '@/lib/api/endpoints';
@@ -74,7 +75,15 @@ export default function ReportsPage() {
   }).format(new Date());
   const [from, setFrom] = useState(() => `${today.slice(0, 4)}-01-01`);
   const [to, setTo] = useState(today);
-  const [tab, setTab] = useState<ReportTab>('contributions');
+  const { workspaceModules } = useEntitlements();
+  const available = (['contributions', 'loans', 'financial'] as const).filter(
+    (report) =>
+      !workspaceModules ||
+      report === 'financial' ||
+      workspaceModules.includes(report === 'contributions' ? 'savings' : 'loans'),
+  );
+  const [selectedTab, setTab] = useState<ReportTab>('contributions');
+  const tab = available.includes(selectedTab) ? selectedTab : available[0];
   const datesValid = !!from && !!to && from <= to;
 
   const contributions = useQuery({
@@ -102,11 +111,11 @@ export default function ReportsPage() {
       <PageHeader title="Reports" description="Generate financial reports for your group" />
       <Tabs value={tab} onValueChange={(value) => setTab(value as ReportTab)}>
         <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="contributions">Contributions</TabsTrigger>
-          <TabsTrigger value="loans">Loans</TabsTrigger>
+          {available.includes('contributions') && <TabsTrigger value="contributions">Contributions</TabsTrigger>}
+          {available.includes('loans') && <TabsTrigger value="loans">Loans</TabsTrigger>}
           <TabsTrigger value="financial">Financial</TabsTrigger>
         </TabsList>
-        {(['contributions', 'loans', 'financial'] as const).map((report) => (
+        {available.map((report) => (
           <TabsContent key={report} value={report} className="mt-4 space-y-4">
             <form onSubmit={run} className="flex flex-wrap items-end gap-4">
               {tab !== 'loans' && (

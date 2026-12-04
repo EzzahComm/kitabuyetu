@@ -1,3 +1,4 @@
+import type { WorkspaceModules } from '@/lib/groups/workspace';
 import type { ExportRow, ScheduleRow } from '@/lib/services/report-export.service';
 import type { reportsService } from '@/lib/services/reports.service';
 import { api, adminApi } from './client';
@@ -633,6 +634,7 @@ export interface BillingPlanRow {
 export interface EntitlementsResponse {
   products: SubscriptionProduct[];
   signupProduct: SubscriptionProduct;
+  workspaceModules: WorkspaceModules;
 }
 
 export const billingApi = {

@@ -84,40 +84,47 @@ export function GroupFinanceFields<T extends SignupExtrasFields>({
   register: hostRegister,
   errors,
   titleClassName,
-}: SectionProps<T> & { errors: FieldErrors<SignupExtrasFields> }) {
+  showSavings = true,
+  showWelfare = true,
+}: SectionProps<T> & { errors: FieldErrors<SignupExtrasFields>; showSavings?: boolean; showWelfare?: boolean }) {
   const register = narrowRegister(hostRegister);
+  if (!showSavings && !showWelfare) return null;
   return (
     <>
       <p className={titleClassName}>Group finances</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="monthlyContribution">Monthly contribution (KES)</Label>
-          <Input
-            id="monthlyContribution"
-            type="number"
-            min="0"
-            step="1"
-            placeholder="e.g. 500"
-            required
-            {...register('monthlyContribution')}
-          />
-          {errors.monthlyContribution && (
-            <p className="text-xs text-destructive">{errors.monthlyContribution.message}</p>
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="welfareAmount">Welfare amount (KES)</Label>
-          <Input
-            id="welfareAmount"
-            type="number"
-            min="0"
-            step="1"
-            placeholder="e.g. 200"
-            required
-            {...register('welfareAmount')}
-          />
-          {errors.welfareAmount && <p className="text-xs text-destructive">{errors.welfareAmount.message}</p>}
-        </div>
+        {showSavings && (
+          <div className="space-y-1.5">
+            <Label htmlFor="monthlyContribution">Monthly contribution (KES)</Label>
+            <Input
+              id="monthlyContribution"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="e.g. 500"
+              required
+              {...register('monthlyContribution')}
+            />
+            {errors.monthlyContribution && (
+              <p className="text-xs text-destructive">{errors.monthlyContribution.message}</p>
+            )}
+          </div>
+        )}
+        {showWelfare && (
+          <div className="space-y-1.5">
+            <Label htmlFor="welfareAmount">Welfare amount (KES)</Label>
+            <Input
+              id="welfareAmount"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="e.g. 200"
+              required
+              {...register('welfareAmount')}
+            />
+            {errors.welfareAmount && <p className="text-xs text-destructive">{errors.welfareAmount.message}</p>}
+          </div>
+        )}
         <p className="text-xs text-muted-foreground sm:col-span-2">
           What each member owes your group every month. Members who fall behind get a monthly SMS showing their balance
           and where to pay — you can change these anytime in Settings.

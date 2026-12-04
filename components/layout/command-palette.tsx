@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
+  FolderKanban,
   Users,
   CreditCard,
   Landmark,
@@ -26,6 +27,8 @@ import {
   Inbox,
   RefreshCw,
 } from 'lucide-react';
+import { canUseWorkspacePage } from '@/lib/groups/workspace';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import { useAuth } from '@/lib/auth/context';
 import { authApi } from '@/lib/api/endpoints';
 import { createCommandPalette, type CommandPaletteGroup } from '@/components/shared/command-palette';
@@ -40,6 +43,7 @@ import { createCommandPalette, type CommandPaletteGroup } from '@/components/sha
 function useDashboardCommandGroups(): CommandPaletteGroup[] {
   const router = useRouter();
   const { logout, refreshToken } = useAuth();
+  const { workspaceModules } = useEntitlements();
 
   const go = React.useCallback((href: string) => () => router.push(href), [router]);
 
@@ -56,6 +60,13 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
           run: go('/contributions'),
         },
         { id: 'loans', label: 'Loans', icon: Landmark, keywords: 'lending disbursement repayment', run: go('/loans') },
+        {
+          id: 'projects',
+          label: 'Projects',
+          icon: FolderKanban,
+          keywords: 'budget status deadline',
+          run: go('/projects'),
+        },
         { id: 'mpesa', label: 'M-Pesa', icon: Smartphone, keywords: 'stk paybill b2c transactions', run: go('/mpesa') },
         { id: 'members', label: 'Members', icon: Users, keywords: 'people accounts', run: go('/members') },
         { id: 'welfare', label: 'Welfare', icon: Heart, keywords: 'welfare fund', run: go('/welfare') },
@@ -147,8 +158,11 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
       ],
     };
 
-    return [goTo, actions];
-  }, [go, logout, refreshToken]);
+    return [
+      { ...goTo, commands: goTo.commands.filter(({ id }) => canUseWorkspacePage(workspaceModules, `/${id}`)) },
+      actions,
+    ];
+  }, [go, logout, refreshToken, workspaceModules]);
 }
 
 export const { CommandPalette, openCommandPalette } = createCommandPalette(

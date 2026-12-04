@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkspaceFields } from '@/components/groups/workspace-fields';
+import type { WorkspaceModules } from '@/lib/groups/workspace';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -198,6 +200,7 @@ function RegisterForm() {
   });
 
   const isGovernmentRegistered = useWatch({ control, name: 'isGovernmentRegistered' });
+  const [workspaceModules, setWorkspaceModules] = useState<WorkspaceModules>(null);
 
   useEffect(() => {
     configureApiClient({ getToken: () => null, onUnauthorized: () => {} });
@@ -218,9 +221,13 @@ function RegisterForm() {
   }, [toast]);
 
   const onSubmit = async (values: FormValues) => {
+    if (product === 'kitabu_yetu' && workspaceModules?.length === 0) {
+      toast({ variant: 'destructive', title: 'Choose at least one module.' });
+      return;
+    }
     try {
       const { confirm: _unused, agreeToTerms: _terms, ...body } = values;
-      const payload = { ...body, product };
+      const payload = { ...body, product, workspaceModules: product === 'kitabu_yetu' ? workspaceModules : null };
       // The certificate travels WITH the sign-up request (multipart) rather than
       // as a follow-up call: a brand-new group cannot call any other tenant route
       // yet — pending verification, then unsubscribed. It is only sent when the
@@ -354,6 +361,8 @@ function RegisterForm() {
             </div>
           </div>
 
+          {product === 'kitabu_yetu' && <WorkspaceFields onChange={setWorkspaceModules} value={workspaceModules} />}
+
           {/* ─── Government registration (optional — never blocks sign-up) ─── */}
           <GroupRegistrationFields
             register={register}
@@ -437,7 +446,13 @@ function RegisterForm() {
               no sense there, so this section (and the values it collects)
               simply doesn't exist for that product. */}
           {product === 'kitabu_yetu' && (
-            <GroupFinanceFields register={register} errors={errors} titleClassName={sectionTitle} />
+            <GroupFinanceFields
+              register={register}
+              errors={errors}
+              titleClassName={sectionTitle}
+              showSavings={!workspaceModules || workspaceModules.includes('savings')}
+              showWelfare={!workspaceModules || workspaceModules.includes('welfare')}
+            />
           )}
 
           {/* ─── About you ─── */}

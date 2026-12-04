@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceLabel } from '@/lib/groups/workspace';
 import { use, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -267,7 +268,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
       {/* Header */}
       <PageHeader
         title={grp.name}
-        description={`${TYPE_LABELS[grp.group_type] ?? grp.group_type}${grp.registration_number ? ` · ${grp.registration_number}` : ''}`}
+        description={`${TYPE_LABELS[grp.group_type] ?? grp.group_type} · ${grp.signup_product === 'chama_reminder' && !grp.workspace_modules ? 'Chama Reminder signup' : workspaceLabel(grp.workspace_modules)}${grp.registration_number ? ` · ${grp.registration_number}` : ''}`}
         breadcrumbs={[{ label: 'Groups', href: '/admin/groups' }, { label: grp.name }]}
         actions={
           <div className="flex items-center gap-2">

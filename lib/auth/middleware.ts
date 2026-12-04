@@ -8,6 +8,7 @@ import { requireRole, requireOneOf } from './rbac';
 import { requirePermission, requireAnyPermission } from './permissions';
 import { requireOrganizationPermission, type OrganizationPermission } from './organization-permissions';
 import { assertSubscriptionActive } from './subscription-gate';
+import { assertWorkspaceAccess } from './workspace-gate';
 
 // ─── Tenant (consumer) context ─────────────────────────────────────────
 
@@ -69,6 +70,7 @@ export function withAuth<T extends unknown[]>(
     // surface. The gate carves out the routes a locked group needs in order to
     // pay; see lib/auth/subscription-gate.ts.
     return assertSubscriptionActive(req, auth)
+      .then(() => assertWorkspaceAccess(req, auth))
       .then(() => handler(auth, ...args))
       .catch(handleError);
   } catch (err) {

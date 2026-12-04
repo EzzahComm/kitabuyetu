@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceLabel } from '@/lib/groups/workspace';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -104,6 +105,9 @@ function GroupLinkList({ title, items, empty }: { title: string; items: OrgGroup
             <CardContent className="flex items-center justify-between gap-3 p-4">
               <div>
                 <p className="font-medium">{l.groupName}</p>
+                {l.status === 'approved' && (
+                  <p className="text-sm text-muted-foreground">{workspaceLabel(l.workspaceModules)}</p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   requested {formatDate(l.requestedAt)}
                   {l.status === 'rejected' && l.rejectionReason ? ` · ${l.rejectionReason}` : ''}

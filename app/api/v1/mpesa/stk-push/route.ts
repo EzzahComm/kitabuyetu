@@ -1,5 +1,6 @@
 ﻿export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
+import { assertGroupModule } from '@/lib/auth/workspace-gate';
 import { withAuth } from '@/lib/auth/middleware';
 import { initiateSTKPush } from '@/lib/services/mpesa.service';
 import { withIdempotencyKey } from '@/lib/utils/idempotency';
@@ -13,6 +14,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     withIdempotencyKey(req, auth.userId, 'stk-push', async () => {
       const body = await req.json();
       const input = StkPushSchema.parse(body);
+      if (input.purpose === 'contribution') await assertGroupModule(auth, 'savings');
 
       const result = await initiateSTKPush({
         ...input,

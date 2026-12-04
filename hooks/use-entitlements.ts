@@ -1,3 +1,4 @@
+import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { useQuery } from '@tanstack/react-query';
 import { billingApi } from '@/lib/api/endpoints';
 import { billingKeys } from './use-billing';
@@ -20,8 +21,11 @@ import type { SubscriptionProduct } from '@/types/enums';
  * another tab or by support.
  */
 export function useEntitlements() {
+  const { user } = useAuth();
+  const groupId = isTenantUser(user) ? user.groupId : undefined;
   const query = useQuery({
-    queryKey: billingKeys.entitlements,
+    queryKey: [...billingKeys.entitlements, groupId],
+    enabled: Boolean(groupId),
     queryFn: billingApi.entitlements,
     staleTime: 30_000,
   });
@@ -31,6 +35,7 @@ export function useEntitlements() {
   return {
     ...query,
     products,
+    workspaceModules: query.data?.workspaceModules ?? null,
     signupProduct: query.data?.signupProduct,
     has: (product: SubscriptionProduct) => products.includes(product),
     /**

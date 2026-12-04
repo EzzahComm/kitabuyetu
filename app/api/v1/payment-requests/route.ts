@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
+import { assertGroupModule } from '@/lib/auth/workspace-gate';
+import type { WorkspaceModule } from '@/lib/groups/workspace';
 import { withAuth, withPermission } from '@/lib/auth/middleware';
 import { paymentRequestsService } from '@/lib/services/payment-requests.service';
 import { ok, created, handleError } from '@/lib/utils/response';
@@ -15,6 +17,15 @@ const PRODUCTS = [
   'registration',
   'subscription',
 ] as const;
+
+const paymentModules: Partial<Record<(typeof PRODUCTS)[number], WorkspaceModule>> = {
+  savings: 'savings',
+  loan_repayment: 'loans',
+  welfare: 'welfare',
+  share: 'savings',
+  investment: 'investments',
+  fine: 'savings',
+};
 
 const CreateSchema = z.object({
   memberId: z.string().uuid(),
@@ -57,6 +68,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   return withPermission(req, 'payments.request', async (auth) => {
     try {
       const input = CreateSchema.parse(await req.json());
+      const requiredModule = paymentModules[input.product];
+      if (requiredModule) await assertGroupModule(auth, requiredModule);
       const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role };
       return created(await paymentRequestsService.create(ctx, input));
     } catch (err) {

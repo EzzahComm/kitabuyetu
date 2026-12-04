@@ -1,3 +1,4 @@
+import type { WorkspaceModules } from '@/lib/groups/workspace';
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
 import { withAuth } from '@/lib/auth/middleware';
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       organizationId: auth.organizationId,
     };
 
-    const { products, signupProduct } = await withDb(ctx, async (db) => {
+    const { products, signupProduct, workspaceModules } = await withDb(ctx, async (db) => {
       const [subs, group] = await Promise.all([
         db.query<{ product: SubscriptionProduct }>(
           `SELECT DISTINCT product FROM subscriptions
@@ -46,16 +47,18 @@ export async function GET(req: NextRequest): Promise<Response> {
            ORDER BY product`,
           [auth.groupId],
         ),
-        db.query<{ signup_product: SubscriptionProduct }>(`SELECT signup_product FROM groups WHERE id = $1`, [
-          auth.groupId,
-        ]),
+        db.query<{ signup_product: SubscriptionProduct; workspace_modules: WorkspaceModules }>(
+          `SELECT signup_product, workspace_modules FROM groups WHERE id = $1`,
+          [auth.groupId],
+        ),
       ]);
       return {
         products: subs.rows.map((r) => r.product),
         signupProduct: group.rows[0]?.signup_product ?? 'kitabu_yetu',
+        workspaceModules: group.rows[0]?.workspace_modules ?? null,
       };
     });
 
-    return ok({ products, signupProduct });
+    return ok({ products, signupProduct, workspaceModules });
   });
 }

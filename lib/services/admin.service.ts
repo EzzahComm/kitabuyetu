@@ -704,7 +704,7 @@ export async function listGroups(params: GroupListParams) {
       db.query(
         `
         SELECT
-          g.id, g.name, g.type AS group_type, g.onboarding_status,
+          g.id, g.name, g.type AS group_type, g.onboarding_status, g.workspace_modules,
           hs.score AS health_score, hs.category AS health_rag, g.created_at,
           g.suspended_at, g.suspended_reason,
           -- No COALESCE fallback: since the 2026-08-13 paid-only cutover

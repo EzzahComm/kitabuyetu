@@ -1,7 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import { FocusedDashboard } from '@/components/groups/focused-dashboard';
+import { canUseWorkspacePage } from '@/lib/groups/workspace';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopBar } from '@/components/layout/topbar';
 import { CommandPalette } from '@/components/layout/command-palette';
@@ -11,6 +15,7 @@ import { useApiClientAuth, useTenantShellGuard } from '@/hooks/use-shell-auth';
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
   const entitlements = useEntitlements();
 
   // Read as values, not as the object: useEntitlements returns a fresh object
@@ -34,7 +39,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     !entitlementsLoading && reminderOnly ? '/reminder' : null,
   );
 
-  if (isLoading) {
+  if (isLoading || (user && !isBackoffice && entitlementsLoading)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500" />
@@ -44,12 +49,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (!user || isBackoffice) return null;
 
+  const { workspaceModules } = entitlements;
+  const workspaceUnavailable = entitlements.isError && !entitlements.data;
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} workspaceModules={workspaceModules} />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+          {workspaceUnavailable ? (
+            <div role="alert" className="space-y-3">
+              <p>Could not load this group’s workspace.</p>
+              <Button variant="outline" onClick={() => void entitlements.refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : !canUseWorkspacePage(workspaceModules, pathname) ? (
+            <div className="space-y-3">
+              <h1 className="text-xl font-semibold">This module is unavailable for your group</h1>
+              <Button asChild variant="outline">
+                <Link href="/dashboard">Back to dashboard</Link>
+              </Button>
+            </div>
+          ) : pathname === '/dashboard' && workspaceModules ? (
+            <FocusedDashboard modules={workspaceModules} />
+          ) : (
+            children
+          )}
+        </main>
       </div>
       <CommandPalette />
     </div>
