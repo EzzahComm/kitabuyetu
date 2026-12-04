@@ -129,7 +129,7 @@ describe('POST /api/v1/auth/create-group', () => {
     expect(firstStillActive.status).toBe('active');
   });
 
-  it('founds a Kitabu Yetu group for an existing Chama Reminder member, seeding a real chart of accounts', async () => {
+  it('founds a welfare-only Kitabu Yetu group for an existing Chama Reminder member', async () => {
     await resetDatabase();
     const { groupId: firstGroupId, officerId } = await createTestGroup('treasurer', { product: 'chama_reminder' });
     const treasurerPerms = await permissionsFor('treasurer');
@@ -146,7 +146,8 @@ describe('POST /api/v1/auth/create-group', () => {
         }),
         body: {
           product: 'kitabu_yetu',
-          groupName: 'Full Books Group',
+          groupName: 'Welfare Group',
+          workspaceModules: ['welfare'],
           groupType: 'sacco',
           creatorRole: 'treasurer',
           countyId: county,
@@ -158,6 +159,16 @@ describe('POST /api/v1/auth/create-group', () => {
     const body = await res.json();
     const newGroupId = body.data.member.groupId;
     expect(body.data.signupProduct).toBe('kitabu_yetu');
+    const [workspace] = await rawQuery<{ workspace_modules: string[] }>(
+      'SELECT workspace_modules FROM groups WHERE id = $1',
+      [newGroupId],
+    );
+    expect(workspace.workspace_modules).toEqual(['welfare']);
+    const [original] = await rawQuery<{ workspace_modules: null }>(
+      'SELECT workspace_modules FROM groups WHERE id = $1',
+      [firstGroupId],
+    );
+    expect(original.workspace_modules).toBeNull();
 
     const [accounts] = await rawQuery<{ count: string }>(`SELECT count(*) AS count FROM accounts WHERE group_id = $1`, [
       newGroupId,

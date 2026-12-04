@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
+import { assertGroupModule } from '@/lib/auth/workspace-gate';
 import { withOneOf } from '@/lib/auth/middleware';
 import { analyticsService, EXPORT_KINDS, type ExportKind } from '@/lib/services/analytics.service';
 import { errorResponse } from '@/lib/utils/response';
@@ -23,6 +24,9 @@ export async function GET(req: NextRequest): Promise<Response> {
         'VALIDATION_ERROR',
         422,
       );
+    }
+    if (type !== 'members') {
+      await assertGroupModule(auth, type === 'loans' || type === 'credit_scores' ? 'loans' : 'savings');
     }
     const { csv, filename } = await analyticsService.exportCsv(ctx, type);
     return new Response(csv, {

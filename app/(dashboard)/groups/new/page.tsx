@@ -10,6 +10,8 @@
  * Group-only fields, no password re-entry: the current session already
  * proves identity, same trust model /auth/switch-group uses.
  */
+import { WorkspaceFields } from '@/components/groups/workspace-fields';
+import type { WorkspaceModules } from '@/lib/groups/workspace';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, useWatch } from 'react-hook-form';
@@ -129,6 +131,7 @@ export default function CreateAdditionalGroupPage() {
 
   const product = useWatch({ control, name: 'product' });
   const isGovernmentRegistered = useWatch({ control, name: 'isGovernmentRegistered' });
+  const [workspaceModules, setWorkspaceModules] = useState<WorkspaceModules>(null);
 
   useEffect(() => {
     api
@@ -140,8 +143,15 @@ export default function CreateAdditionalGroupPage() {
   }, [toast]);
 
   const onSubmit = async (values: FormValues) => {
+    if (product === 'kitabu_yetu' && workspaceModules?.length === 0) {
+      toast({ variant: 'destructive', title: 'Choose at least one module.' });
+      return;
+    }
     try {
-      const payload = values as CreateAdditionalGroupPayload;
+      const payload: CreateAdditionalGroupPayload = {
+        ...values,
+        workspaceModules: values.product === 'kitabu_yetu' ? workspaceModules : null,
+      };
       // The certificate travels WITH the request (multipart): the new group cannot
       // call any other tenant route yet. Only sent when the group is marked
       // registered, since the input is hidden otherwise.
@@ -192,6 +202,8 @@ export default function CreateAdditionalGroupPage() {
                 ))}
               </select>
             </div>
+
+            {product === 'kitabu_yetu' && <WorkspaceFields onChange={setWorkspaceModules} value={workspaceModules} />}
 
             <div>
               <Label htmlFor="groupName">Group name</Label>
@@ -256,7 +268,13 @@ export default function CreateAdditionalGroupPage() {
 
             {/* Kitabu Yetu only — Chama Reminder has no ledger to track contributions against. */}
             {product === 'kitabu_yetu' && (
-              <GroupFinanceFields register={register} errors={errors} titleClassName={sectionTitle} />
+              <GroupFinanceFields
+                register={register}
+                errors={errors}
+                titleClassName={sectionTitle}
+                showSavings={!workspaceModules || workspaceModules.includes('savings')}
+                showWelfare={!workspaceModules || workspaceModules.includes('welfare')}
+              />
             )}
 
             {/* Optional, never blocks creating the group. */}

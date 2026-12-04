@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceLabel, type WorkspaceModules } from '@/lib/groups/workspace';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -35,6 +36,7 @@ import { formatKES, formatDate, getErrorMessage } from '@/lib/utils';
 import type { SubscriptionProduct } from '@/types/enums';
 
 interface AdminGroupRow {
+  workspace_modules?: WorkspaceModules;
   id: string;
   name: string;
   group_type: string;
@@ -265,6 +267,9 @@ export default function GroupsPage() {
                 <div>
                   <p className="font-medium text-foreground">{grp.name}</p>
                   <p className="text-xs text-muted-foreground capitalize">{grp.group_type?.replace('_', ' ')}</p>
+                  {product === 'kitabu_yetu' && (
+                    <p className="text-xs text-muted-foreground">{workspaceLabel(grp.workspace_modules)}</p>
+                  )}
                 </div>
               </div>
             ),

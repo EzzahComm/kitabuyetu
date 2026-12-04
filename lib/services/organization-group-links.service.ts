@@ -13,6 +13,7 @@
  * this is a simpler non-financial decision, closer to how
  * ecosystem.service.ts's updateApplicationStatus works.
  */
+import type { WorkspaceModules } from '@/lib/groups/workspace';
 import type { PoolClient } from 'pg';
 import { withDb, withAdminDb, type TenantContext } from '@/lib/db';
 import { organizationService } from './organization.service';
@@ -26,6 +27,7 @@ export interface OrgGroupLinkRow {
   organizationName: string;
   groupId: string;
   groupName: string;
+  workspaceModules?: WorkspaceModules;
   status: 'pending' | 'approved' | 'rejected';
   requestedBy: string;
   requestedAt: string;
@@ -37,6 +39,7 @@ export interface OrgGroupLinkRow {
 const ROW_SELECT = `
   SELECT oga.id, oga.organization_id AS "organizationId", o.name AS "organizationName",
          oga.group_id AS "groupId", g.name AS "groupName",
+         CASE WHEN oga.status = 'approved' THEN g.workspace_modules END AS "workspaceModules",
          oga.status, oga.requested_by AS "requestedBy", oga.requested_at AS "requestedAt",
          oga.reviewed_by AS "reviewedBy", oga.reviewed_at AS "reviewedAt",
          oga.rejection_reason AS "rejectionReason"

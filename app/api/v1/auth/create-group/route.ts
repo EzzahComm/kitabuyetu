@@ -77,6 +77,12 @@ export async function POST(req: NextRequest): Promise<Response> {
           [auth.userId, JSON.stringify(rpcPayload)],
         );
         const rpc = rows[0].create_additional_group;
+        if (input.product === 'kitabu_yetu' && input.workspaceModules) {
+          await client.query('UPDATE groups SET workspace_modules = $2 WHERE id = $1', [
+            rpc.group_id,
+            input.workspaceModules,
+          ]);
+        }
         // Permissions resolved here too (RBAC activation, same lookup as
         // login) — signAccessToken doesn't derive them itself, and omitting
         // them leaves every withPermission check failing until the member's
@@ -98,8 +104,12 @@ export async function POST(req: NextRequest): Promise<Response> {
           groupId: result.group_id,
           memberId: result.member_id,
           role: result.group_role,
-          monthlyContribution: input.monthlyContribution,
-          welfareAmount: input.welfareAmount,
+          monthlyContribution:
+            input.workspaceModules && !input.workspaceModules.includes('savings')
+              ? undefined
+              : input.monthlyContribution,
+          welfareAmount:
+            input.workspaceModules && !input.workspaceModules.includes('welfare') ? undefined : input.welfareAmount,
           isGovernmentRegistered: input.isGovernmentRegistered,
           registrationNumber: input.registrationNumber,
           certificate: attached.certificate,

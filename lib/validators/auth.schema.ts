@@ -1,3 +1,4 @@
+import { WorkspaceModuleListSchema } from '@/lib/groups/workspace.schema';
 import { z } from 'zod/v3';
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { GROUP_TYPES, ORGANIZATION_TYPES } from '@/types/enums';
@@ -41,6 +42,7 @@ const groupDetailsFields = {
   // pay for whatever it wants to use, and buying Kitabu Yetu later seeds the
   // ledger it skipped.
   product: z.enum(['kitabu_yetu', 'chama_reminder']).default('kitabu_yetu'),
+  workspaceModules: WorkspaceModuleListSchema.nullable().optional(),
 
   // Group identity
   groupName: z.string().min(3, 'Group name must be at least 3 characters').max(255),

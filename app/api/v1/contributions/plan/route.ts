@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
+import { assertGroupModule } from '@/lib/auth/workspace-gate';
 import { withAuth, withPermission } from '@/lib/auth/middleware';
 import { contributionPlanService } from '@/lib/services/contribution-plan.service';
 import { SetContributionPlanSchema } from '@/lib/validators/contribution.schema';
@@ -27,6 +28,8 @@ export async function PUT(req: NextRequest): Promise<Response> {
   return withPermission(req, 'treasury.manage', async (auth) => {
     const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role, organizationId: auth.organizationId };
     const input = SetContributionPlanSchema.parse(await req.json());
+    if (input.monthlyContribution > 0) await assertGroupModule(auth, 'savings');
+    if (input.welfareAmount > 0) await assertGroupModule(auth, 'welfare');
     await contributionPlanService.setGroupPlanOverride(ctx, input);
     return ok(await contributionPlanService.getGroupPlan(ctx));
   });

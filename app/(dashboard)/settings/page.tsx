@@ -13,6 +13,7 @@ import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { useCertificateFile } from '@/components/groups/signup-extras-fields';
 import { membersApi, authApi, contributionsApi, groupRegistrationApi } from '@/lib/api/endpoints';
 import type { GroupRegistrationStatus } from '@/lib/services/group-registration.service';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import { useToast } from '@/hooks/use-toast';
 import { formatMembershipNo, normalizeAccountRef } from '@/lib/utils/membership-no';
 import { getErrorMessage } from '@/lib/utils';
@@ -57,6 +58,10 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const isTenant = isTenantUser(user);
+  const { workspaceModules } = useEntitlements();
+  const showSavings = !workspaceModules || workspaceModules.includes('savings');
+  const showWelfare = !workspaceModules || workspaceModules.includes('welfare');
+  const showPlan = showSavings || showWelfare;
   // Only the chairperson may change the group's registration details: it is the
   // one role the database lets update the group record, and the routes enforce
   // the same. Everyone else sees the details read-only.
@@ -109,12 +114,13 @@ export default function SettingsPage() {
   // above which only ever read from the already-loaded auth context.
   useEffect(() => {
     if (!isTenant) return;
-    contributionsApi
-      .plan()
-      .then((res) => resetPlan(res.plan))
-      .catch(() => {
-        /* non-fatal — the form just keeps its 0/0 defaults */
-      });
+    if (showPlan)
+      contributionsApi
+        .plan()
+        .then((res) => resetPlan(res.plan))
+        .catch(() => {
+          /* non-fatal — the form just keeps its 0/0 defaults */
+        });
     groupRegistrationApi
       .get()
       .then((res: GroupRegistrationStatus) => {
@@ -128,11 +134,14 @@ export default function SettingsPage() {
         /* non-fatal — the form just keeps its "not registered" defaults */
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isTenant]);
+  }, [isTenant, showPlan]);
 
   const onPlanSave = async (values: PlanForm) => {
     try {
-      await contributionsApi.setPlan(values);
+      await contributionsApi.setPlan({
+        monthlyContribution: showSavings ? values.monthlyContribution : 0,
+        welfareAmount: showWelfare ? values.welfareAmount : 0,
+      });
       toast({ title: 'Contribution & welfare plan saved' });
     } catch (err) {
       toast({ variant: 'destructive', title: 'Save failed', description: getErrorMessage(err) });
@@ -231,10 +240,16 @@ export default function SettingsPage() {
         </Card>
       )}
 
-      {isTenant && (
+      {isTenant && showPlan && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Contribution & welfare plan</CardTitle>
+            <CardTitle className="text-base">
+              {showSavings && showWelfare
+                ? 'Contribution & welfare plan'
+                : showWelfare
+                  ? 'Welfare plan'
+                  : 'Contribution plan'}
+            </CardTitle>
             <CardDescription>
               What each member owes every month. Members who fall behind get a monthly SMS showing their balance and
               where to pay.
@@ -243,20 +258,24 @@ export default function SettingsPage() {
           <CardContent>
             <form onSubmit={handlePlan(onPlanSave)} className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label>Monthly contribution (KES)</Label>
-                  <Input type="number" min="0" step="1" {...regPlan('monthlyContribution')} />
-                  {planErrors.monthlyContribution && (
-                    <p className="text-xs text-destructive">{planErrors.monthlyContribution.message}</p>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label>Welfare amount (KES)</Label>
-                  <Input type="number" min="0" step="1" {...regPlan('welfareAmount')} />
-                  {planErrors.welfareAmount && (
-                    <p className="text-xs text-destructive">{planErrors.welfareAmount.message}</p>
-                  )}
-                </div>
+                {showSavings && (
+                  <div className="space-y-1">
+                    <Label>Monthly contribution (KES)</Label>
+                    <Input type="number" min="0" step="1" {...regPlan('monthlyContribution')} />
+                    {planErrors.monthlyContribution && (
+                      <p className="text-xs text-destructive">{planErrors.monthlyContribution.message}</p>
+                    )}
+                  </div>
+                )}
+                {showWelfare && (
+                  <div className="space-y-1">
+                    <Label>Welfare amount (KES)</Label>
+                    <Input type="number" min="0" step="1" {...regPlan('welfareAmount')} />
+                    {planErrors.welfareAmount && (
+                      <p className="text-xs text-destructive">{planErrors.welfareAmount.message}</p>
+                    )}
+                  </div>
+                )}
               </div>
               <Button type="submit" loading={planSubmitting}>
                 Save plan
