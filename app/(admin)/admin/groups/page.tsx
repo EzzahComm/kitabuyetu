@@ -110,7 +110,7 @@ export default function GroupsPage() {
   } | null>(null);
   const [reason, setReason] = useState('');
 
-  const { data, isLoading, isError, error } = useAdminGroups({
+  const { data, isLoading, isError, isFetching, error, refetch } = useAdminGroups({
     page,
     limit: 25,
     search: debouncedSearch,
@@ -142,7 +142,7 @@ export default function GroupsPage() {
       {/* Header */}
       <PageHeader
         title="Groups"
-        description={`${total.toLocaleString()} total · savings groups on the platform — lifecycle, KYC, subscriptions`}
+        description="Review registration, status, and subscriptions for groups on the platform."
       />
 
       {/* Filters */}
@@ -152,6 +152,7 @@ export default function GroupsPage() {
             <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Search groups"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -163,6 +164,7 @@ export default function GroupsPage() {
             </div>
 
             <select
+              aria-label="Group status"
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value);
@@ -191,6 +193,7 @@ export default function GroupsPage() {
             </select>
 
             <select
+              aria-label="Subscription plan"
               value={plan}
               onChange={(e) => {
                 setPlan(e.target.value);
@@ -222,9 +225,21 @@ export default function GroupsPage() {
               </Button>
             )}
 
-            <div className="ml-auto text-xs text-muted-foreground">
-              {total} result{total !== 1 ? 's' : ''}
-            </div>
+            {isError ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                {isFetching ? 'Retrying…' : 'Retry loading groups'}
+              </Button>
+            ) : (
+              <p className="ml-auto text-xs text-muted-foreground" aria-live="polite">
+                {isFetching ? 'Loading groups…' : `${total.toLocaleString()} result${total === 1 ? '' : 's'}`}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

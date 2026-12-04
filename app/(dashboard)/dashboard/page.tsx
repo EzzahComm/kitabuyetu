@@ -149,6 +149,7 @@ export default function DashboardPage() {
   const canViewReports = useHasPermission('reports.view');
   const canViewContributions = useHasPermission('contributions.view');
   const canViewWelfare = useHasPermission('welfare.view');
+  const canNominate = useHasPermission('welfare.request');
 
   const {
     data: membersData,
@@ -309,7 +310,7 @@ export default function DashboardPage() {
     { label: 'Receive repayment', icon: HandCoins, href: '/loans', tint: 'bg-blue-50 text-blue-600' },
     { label: 'Send money', icon: Smartphone, onClick: () => setStkOpen(true), tint: 'bg-purple-50 text-purple-600' },
     { label: 'Add member', icon: UserPlus, href: '/members', tint: 'bg-amber-50 text-amber-600' },
-    { label: 'Record welfare', icon: Heart, href: '/welfare', tint: 'bg-red-50 text-red-600' },
+    ...(canViewWelfare ? [{ label: 'Welfare', icon: Heart, href: '/welfare', tint: 'bg-red-50 text-red-600' }] : []),
   ];
 
   if (isDashboardLoading) {
@@ -367,6 +368,25 @@ export default function DashboardPage() {
             Your role doesn&apos;t have access to {hiddenSections.join(', ')} — related figures aren&apos;t shown below.
           </AlertDescription>
         </Alert>
+      )}
+
+      {canViewWelfare && canNominate && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-5">
+            <div className="flex items-start gap-3">
+              <Heart aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+              <div>
+                <h2 className="font-semibold">Last Mile beneficiaries</h2>
+                <p className="text-sm text-muted-foreground">
+                  Choose the relative who should receive your Last Mile benefit.
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/welfare#last-mile-beneficiaries">Manage nomination</Link>
+            </Button>
+          </CardContent>
+        </Card>
       )}
 
       {/* Quick Actions */}
