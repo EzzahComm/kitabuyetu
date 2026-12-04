@@ -165,7 +165,7 @@ export function refreshTtlSeconds(audience: TokenAudience = 'tenant'): number {
 
 const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
 
-export type MfaChallengeKind = 'enrollment' | 'verify' | 'sms';
+export type MfaChallengeKind = 'enrollment' | 'verify' | 'sms' | 'email';
 
 interface MfaChallengePayload {
   sub: string;
@@ -173,6 +173,7 @@ interface MfaChallengePayload {
   kind: MfaChallengeKind;
   lockedOrganizationId?: string;
   smsNonce?: string;
+  emailNonce?: string;
   secret?: string; // only present when kind === 'enrollment'
 }
 

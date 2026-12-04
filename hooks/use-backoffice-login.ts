@@ -28,6 +28,7 @@ import {
 const passwordSchema = z.object({
   email: z.string().email('Enter a valid work email'),
   password: z.string().min(1, 'Password is required'),
+  otpChannel: z.enum(['sms', 'email']).optional(),
 });
 export type PasswordValues = z.infer<typeof passwordSchema>;
 
@@ -39,7 +40,7 @@ export type CodeValues = z.infer<typeof codeSchema>;
 export type LoginPhase =
   | { kind: 'password' }
   | { kind: 'enroll'; data: AdminLoginEnrollmentChallenge }
-  | { kind: 'verify'; challenge: string; method?: 'sms' }
+  | { kind: 'verify'; challenge: string; method?: 'sms' | 'email' }
   | { kind: 'chooseOrg'; challenge: string; code: string; organizations: NeedsOrgSelection['organizations'] };
 
 export interface BackofficeLoginState {
@@ -48,6 +49,7 @@ export interface BackofficeLoginState {
   pwdForm: UseFormReturn<PasswordValues>;
   codeForm: UseFormReturn<CodeValues>;
   onSubmitPassword: (v: PasswordValues) => Promise<void>;
+  onResendCode: () => Promise<void>;
   onSubmitCode: (v: CodeValues) => Promise<void>;
   onPickOrg: (organizationId: string) => Promise<void>;
   backToPassword: () => void;
@@ -99,14 +101,16 @@ export function useBackofficeLogin(surface: 'platform' | 'organization', redirec
       .catch(failure);
   }, [surface, toast]);
 
-  const onSubmitPassword = async (values: PasswordValues) => {
+  const startSignIn = async (values: PasswordValues, resend = false) => {
     setSubmitting(true);
     try {
       const res = await authApi.adminLogin({ ...values, surface });
       if (isAdminEnrollment(res)) {
         setPhase({ kind: 'enroll', data: res });
       } else if (isAdminMfaChallenge(res)) {
+        codeForm.reset();
         setPhase({ kind: 'verify', challenge: res.challenge, method: res.method });
+        if (resend) toast({ title: 'New sign-in code sent' });
       } else {
         // Legacy / MFA-disabled path: token is already in the response.
         loginAdmin(res);
@@ -121,6 +125,13 @@ export function useBackofficeLogin(surface: 'platform' | 'organization', redirec
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const onSubmitPassword = (values: PasswordValues) => startSignIn(values);
+
+  const onResendCode = async () => {
+    if (submitting || phase.kind !== 'verify' || !phase.method) return;
+    await startSignIn({ ...pwdForm.getValues(), otpChannel: phase.method }, true);
   };
 
   const onSubmitCode = async (values: CodeValues) => {
@@ -176,5 +187,15 @@ export function useBackofficeLogin(surface: 'platform' | 'organization', redirec
 
   const backToPassword = () => setPhase({ kind: 'password' });
 
-  return { phase, submitting, pwdForm, codeForm, onSubmitPassword, onSubmitCode, onPickOrg, backToPassword };
+  return {
+    phase,
+    submitting,
+    pwdForm,
+    codeForm,
+    onSubmitPassword,
+    onResendCode,
+    onSubmitCode,
+    onPickOrg,
+    backToPassword,
+  };
 }
