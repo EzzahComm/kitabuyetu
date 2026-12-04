@@ -201,6 +201,7 @@ export const AdminLoginSchema = z.object({
   email: z.string().email('Enter a valid work email'),
   password: z.string().min(1, 'Password is required'),
   surface: z.enum(['platform', 'organization']).optional().default('platform'),
+  otpChannel: z.enum(['sms', 'email']).optional(),
 });
 
 // Step 2 of the backoffice login flow (Phase 2 — MFA). The `challenge`
@@ -210,7 +211,7 @@ export const AdminLoginSchema = z.object({
 // persisted as the authenticator nickname.
 export const AdminLoginMfaVerifySchema = z.object({
   challenge: z.string().min(1, 'MFA challenge token is required'),
-  code: z.string().min(6, 'Enter the 6-digit code from your authenticator').max(20),
+  code: z.string().min(6, 'Enter the 6-digit code').max(20),
   label: z.string().max(80).optional(),
   // Disambiguates which organization to sign into when the member is
   // active staff at more than one (multi-staff organizations, migration 101).

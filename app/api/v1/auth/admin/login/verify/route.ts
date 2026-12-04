@@ -29,7 +29,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
 import { withAdminDb } from '@/lib/db';
 import { env } from '@/lib/env';
-import { verifyStaffSmsCode } from '@/lib/auth/staff-sms-mfa';
+import { verifyStaffEmailCode, verifyStaffSmsCode } from '@/lib/auth/staff-sms-mfa';
 import {
   signBackofficeAccessToken,
   signRefreshToken,
@@ -66,6 +66,7 @@ interface MemberRow {
   is_active: boolean;
   phone: string;
   phone_verified: boolean;
+  email_verified: boolean;
 }
 
 export async function POST(req: NextRequest): Promise<Response> {
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     const memberLookup = await withAdminDb(async (client) => {
       const { rows } = await client.query<MemberRow>(
-        `SELECT id, first_name, last_name, email, platform_role, is_active, phone, phone_verified
+        `SELECT id, first_name, last_name, email, platform_role, is_active, phone, phone_verified, email_verified
            FROM members WHERE id = $1 LIMIT 1`,
         [memberId],
       );
@@ -148,18 +149,26 @@ export async function POST(req: NextRequest): Promise<Response> {
       );
     }
 
-    if (challenge.kind === 'sms') {
+    if (challenge.kind === 'sms' || challenge.kind === 'email') {
+      const emailCode = challenge.kind === 'email';
+      const nonce = emailCode ? challenge.emailNonce : challenge.smsNonce;
+      const verifyCode = emailCode ? verifyStaffEmailCode : verifyStaffSmsCode;
       if (
         process.env.ENTERPRISE_SMS_MFA_ENABLED === 'false' ||
         member.platform_role !== 'organization_coordinator' ||
         (!organizationId && !orgChoices) ||
-        !challenge.smsNonce ||
-        !(await verifyStaffSmsCode(member, challenge.smsNonce, input.code, !orgChoices))
+        (emailCode && !member.email_verified) ||
+        !nonce ||
+        !(await verifyCode(member, nonce, input.code, !orgChoices))
       ) {
-        return errorResponse('Invalid or expired SMS code. Start again to request a new one.', 'MFA_INVALID_CODE', 401);
+        return errorResponse(
+          'Invalid or expired sign-in code. Request a new code or try again.',
+          'MFA_INVALID_CODE',
+          401,
+        );
       }
       if (orgChoices) return ok<NeedsOrgSelection>({ needsOrgSelection: true, organizations: orgChoices });
-      if (!member.phone_verified) {
+      if (!emailCode && !member.phone_verified) {
         const verified = await withAdminDb((db) =>
           db.query(
             `UPDATE members SET phone_verified = TRUE

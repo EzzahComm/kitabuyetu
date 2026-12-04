@@ -35,7 +35,7 @@ import bcrypt from 'bcryptjs';
 import { withAdminDb } from '@/lib/db';
 import { env } from '@/lib/env';
 import { signMfaChallenge } from '@/lib/auth/jwt';
-import { issueStaffSmsCode } from '@/lib/auth/staff-sms-mfa';
+import { issueStaffEmailCode, issueStaffSmsCode } from '@/lib/auth/staff-sms-mfa';
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { generateTotpSecret, buildOtpAuthQrCode, generateRecoveryCodes } from '@/lib/auth/mfa';
 import { incrementLoginAttempts, clearLoginAttempts, isAccountLocked, lockAccount } from '@/lib/redis';
@@ -72,6 +72,7 @@ interface AdminMemberRow {
   platform_role: string;
   is_active: boolean;
   phone: string;
+  email_verified: boolean;
 }
 
 export async function POST(req: NextRequest): Promise<Response> {
@@ -92,7 +93,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     const result = await withAdminDb(async (client) => {
       const { rows } = await client.query<AdminMemberRow>(
         `SELECT id, password_hash, first_name, last_name, email,
-                platform_role, is_active, phone
+                platform_role, is_active, phone, email_verified
            FROM members
           WHERE lower(email) = $1
           LIMIT 1`,
@@ -163,9 +164,17 @@ export async function POST(req: NextRequest): Promise<Response> {
       input.surface === 'organization' &&
       member.platform_role === 'organization_coordinator'
     ) {
-      if (!isValidKenyanPhone(member.phone)) {
+      const channel = input.otpChannel ?? 'sms';
+      if (channel === 'email' && !member.email_verified) {
         return errorResponse(
-          'Ask your administrator to check the phone number on your account.',
+          'Use SMS or ask your administrator to verify your work email.',
+          'OTP_EMAIL_UNVERIFIED',
+          422,
+        );
+      }
+      if (channel === 'sms' && !isValidKenyanPhone(member.phone)) {
+        return errorResponse(
+          'Choose email or ask your administrator to check the phone number on your account.',
           'SMS_PHONE_REQUIRED',
           422,
         );
@@ -180,15 +189,19 @@ export async function POST(req: NextRequest): Promise<Response> {
         return Boolean(rows.rowCount);
       });
       if (!activeStaff) return errorResponse('No active organization membership.', 'NO_ACTIVE_ORG', 403);
-      const result = await issueStaffSmsCode(member);
+      const result = await (channel === 'email' ? issueStaffEmailCode(member) : issueStaffSmsCode(member));
       if (result.status === 'cooldown') {
-        return errorResponse('Wait one minute before requesting another SMS code.', 'SMS_CODE_COOLDOWN', 429);
+        return errorResponse('Wait one minute before requesting another sign-in code.', 'SMS_CODE_COOLDOWN', 429);
       }
       if (result.status === 'failed') {
         return errorResponse('We could not send the sign-in code. Try again in a minute.', 'SMS_DELIVERY_FAILED', 503);
       }
-      const challenge = signMfaChallenge({ sub: member.id, kind: 'sms', smsNonce: result.nonce });
-      return ok<AdminLoginMfaChallenge>({ needsMfaCode: true, challenge, method: 'sms' });
+      const challenge = signMfaChallenge(
+        channel === 'email'
+          ? { sub: member.id, kind: 'email', emailNonce: result.nonce }
+          : { sub: member.id, kind: 'sms', smsNonce: result.nonce },
+      );
+      return ok<AdminLoginMfaChallenge>({ needsMfaCode: true, challenge, method: channel });
     }
 
     if (enrolled) {

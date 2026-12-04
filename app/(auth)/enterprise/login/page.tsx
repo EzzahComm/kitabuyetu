@@ -27,8 +27,17 @@ import { PasswordForm, EnrollForm, VerifyForm, OrgChooser } from '@/components/a
  * would redirect an unauthenticated visitor away from this very login page.
  */
 export default function EnterpriseLoginPage() {
-  const { phase, submitting, pwdForm, codeForm, onSubmitPassword, onSubmitCode, onPickOrg, backToPassword } =
-    useBackofficeLogin('organization', '/enterprise');
+  const {
+    phase,
+    submitting,
+    pwdForm,
+    codeForm,
+    onSubmitPassword,
+    onResendCode,
+    onSubmitCode,
+    onPickOrg,
+    backToPassword,
+  } = useBackofficeLogin('organization', '/enterprise');
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-white to-brand-50 px-4">
@@ -48,7 +57,9 @@ export default function EnterpriseLoginPage() {
                 {phase.kind === 'password' && 'Enterprise sign-in'}
                 {phase.kind === 'enroll' && 'Set up two-factor authentication'}
                 {phase.kind === 'verify' &&
-                  (phase.method === 'sms' ? 'Enter your SMS code' : 'Enter your authenticator code')}
+                  (phase.method
+                    ? `Enter your ${phase.method === 'sms' ? 'SMS' : 'email'} code`
+                    : 'Enter your authenticator code')}
                 {phase.kind === 'chooseOrg' && 'Choose an organization'}
               </CardTitle>
             </div>
@@ -75,7 +86,9 @@ export default function EnterpriseLoginPage() {
               {phase.kind === 'verify' &&
                 (phase.method === 'sms'
                   ? 'Enter the six-digit code sent to the phone number on your account. It expires after five minutes.'
-                  : 'Open your authenticator app and enter the current six-digit code, or use a recovery code.')}
+                  : phase.method === 'email'
+                    ? 'Enter the six-digit code sent to your work email. It expires after five minutes.'
+                    : 'Open your authenticator app and enter the current six-digit code, or use a recovery code.')}
               {phase.kind === 'chooseOrg' && (
                 <>You&apos;re staff at more than one organization. Pick the one you want to sign into.</>
               )}
@@ -90,6 +103,7 @@ export default function EnterpriseLoginPage() {
                 submitting={submitting}
                 onSubmit={onSubmitPassword}
                 forgotPasswordHref="/admin-login/forgot-password"
+                chooseOtpChannel
               />
             )}
             {phase.kind === 'enroll' && (
@@ -105,6 +119,7 @@ export default function EnterpriseLoginPage() {
             {phase.kind === 'verify' && (
               <VerifyForm
                 method={phase.method}
+                onResend={onResendCode}
                 variant="light"
                 form={codeForm}
                 submitting={submitting}

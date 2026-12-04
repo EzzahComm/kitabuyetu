@@ -68,12 +68,14 @@ export function PasswordForm({
   submitting,
   onSubmit,
   forgotPasswordHref,
+  chooseOtpChannel = false,
 }: {
   variant: LoginVariant;
   form: UseFormReturn<PasswordValues>;
   submitting: boolean;
   onSubmit: (v: PasswordValues) => void;
   forgotPasswordHref: string;
+  chooseOtpChannel?: boolean;
 }) {
   const t = THEME[variant];
   const {
@@ -123,6 +125,22 @@ export function PasswordForm({
         </div>
         {errors.password && <p className={cn('text-xs', t.error)}>{errors.password.message}</p>}
       </div>
+
+      {chooseOtpChannel && (
+        <fieldset className="space-y-2" disabled={submitting}>
+          <legend className={cn('mb-2 text-sm font-medium', t.label)}>Send my sign-in code by</legend>
+          <div className="flex gap-4">
+            <label className={cn('flex items-center gap-2 text-sm', t.label)}>
+              <input type="radio" value="sms" defaultChecked {...register('otpChannel')} />
+              SMS
+            </label>
+            <label className={cn('flex items-center gap-2 text-sm', t.label)}>
+              <input type="radio" value="email" {...register('otpChannel')} />
+              Email
+            </label>
+          </div>
+        </fieldset>
+      )}
 
       <Button type="submit" disabled={submitting} className={cn('w-full', t.button)}>
         {submitting ? 'Signing in…' : 'Continue'}
@@ -249,13 +267,15 @@ export function VerifyForm({
   onSubmit,
   onBack,
   method,
+  onResend,
 }: {
   variant: LoginVariant;
   form: UseFormReturn<CodeValues>;
   submitting: boolean;
   onSubmit: (v: CodeValues) => void;
   onBack: () => void;
-  method?: 'sms';
+  method?: 'sms' | 'email';
+  onResend?: () => void;
 }) {
   const t = THEME[variant];
   const {
@@ -271,11 +291,11 @@ export function VerifyForm({
         </Label>
         <Input
           id="code"
-          inputMode={method === 'sms' ? 'numeric' : 'text'}
+          inputMode={method ? 'numeric' : 'text'}
           autoComplete="one-time-code"
           autoFocus
-          maxLength={method === 'sms' ? 6 : 20}
-          placeholder={method === 'sms' ? '123456' : '123456 or recovery code'}
+          maxLength={method ? 6 : 20}
+          placeholder={method ? '123456' : '123456 or recovery code'}
           className={cn(t.input, 'text-center font-mono text-lg tracking-widest')}
           {...register('code')}
         />
@@ -287,9 +307,14 @@ export function VerifyForm({
           Back
         </Button>
         <Button type="submit" disabled={submitting} className={cn('flex-2', t.button)}>
-          {submitting ? 'Verifying…' : 'Sign in'}
+          {submitting ? 'Please wait…' : 'Sign in'}
         </Button>
       </div>
+      {method && onResend && (
+        <Button type="button" variant="link" disabled={submitting} onClick={onResend} className="w-full">
+          Resend code
+        </Button>
+      )}
     </form>
   );
 }
