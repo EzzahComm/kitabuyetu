@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/auth/context';
 import {
   OUTREACH_ELIGIBILITY,
   OUTREACH_SIGNATURE,
+  OUTREACH_SENDER,
   type OutreachDraft,
   type OutreachEligibility,
 } from '@/lib/enterprise-outreach';
@@ -278,6 +279,9 @@ export default function EnterpriseOutreachPage() {
         title="Kenya NGO Enterprise Acquisition"
         description="Review introductory emails for the pilot. Approval records a review decision only."
       />
+      <p className="text-sm text-muted-foreground">
+        From and Reply-To: {OUTREACH_SENDER.name} &lt;{OUTREACH_SENDER.address}&gt;
+      </p>
       {isPending && <p>Loading drafts…</p>}
       {isError && <p role="alert">Could not load outreach drafts.</p>}
       {data && <AddProspect />}

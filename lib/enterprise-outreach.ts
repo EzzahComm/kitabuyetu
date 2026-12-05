@@ -1,3 +1,10 @@
+import { DEPARTMENTS } from './departments';
+
+export const OUTREACH_SENDER = {
+  name: 'Kitabu Yetu Enterprise',
+  address: DEPARTMENTS.enterprise.email,
+} as const;
+
 export const OUTREACH_SIGNATURE = [
   'Polycap A. Wanyonyi',
   'Kitabu Yetu | Enterprise Solutions',
