@@ -1,0 +1,207 @@
+import type { NextRequest } from 'next/server';
+import { z } from 'zod';
+import { withPlatformRole } from '@/lib/auth/middleware';
+import { withAdminDb } from '@/lib/db';
+import { OUTREACH_ELIGIBILITY, type OutreachDraft } from '@/lib/enterprise-outreach';
+import { badRequest, created, errorResponse, ok } from '@/lib/utils/response';
+
+const messageFields = {
+  subject: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .regex(/^[^\r\n]+$/),
+  body: z.string().trim().min(1).max(10000),
+};
+const contactSchema = z.object({
+  organization: z.string().trim().min(1).max(200),
+  email: z.string().trim().email().max(254).toLowerCase(),
+  source_url: z.url({ protocol: /^https?$/ }).max(2048),
+  source_checked_on: z.iso.date(),
+});
+const intakeSchema = z.union([
+  contactSchema.extend(messageFields),
+  z.object({
+    prospects: z
+      .array(
+        contactSchema.extend({
+          focus: z.enum(['savings_groups', 'enterprise_development', 'community_programmes']),
+        }),
+      )
+      .min(1)
+      .max(100),
+  }),
+]);
+
+const introductionTopics = {
+  savings_groups: 'savings group records, contributions and reporting',
+  enterprise_development: 'group enrolment and reporting for enterprise development programmes',
+  community_programmes: 'group records and programme reporting across locations',
+};
+
+function generateIntroduction(prospect: z.infer<typeof contactSchema> & { focus: keyof typeof introductionTopics }) {
+  const topic = introductionTopics[prospect.focus];
+  return {
+    subject: 'An introduction to Kitabu Yetu Enterprise',
+    body: `Hello ${prospect.organization} team,
+
+I’m reaching out to introduce Kitabu Yetu Enterprise. Our platform helps programme teams coordinate participating groups and consolidate reporting while each group manages its own records.
+
+Would your team be open to a 20-minute demonstration focused on ${topic}?
+
+If you prefer that we do not follow up, please reply to let us know.`,
+  };
+}
+const revision = { id: z.string().uuid(), revision: z.number().int().nonnegative() };
+const changeSchema = z.discriminatedUnion('action', [
+  z.object({ ...revision, action: z.literal('edit'), ...messageFields }),
+  z.object({
+    ...revision,
+    action: z.literal('eligibility'),
+    eligibility: z.enum(OUTREACH_ELIGIBILITY),
+    reason: z.string().trim().min(1).max(2000),
+  }),
+  z.object({ ...revision, action: z.literal('submit') }),
+  z.object({ ...revision, action: z.literal('approve') }),
+  z.object({ ...revision, action: z.literal('return') }),
+]);
+
+const transitions = {
+  edit: ['draft', 'draft'],
+  submit: ['draft', 'pending_review'],
+  approve: ['pending_review', 'approved'],
+  return: ['pending_review', 'draft'],
+} as const;
+
+export async function GET(request: NextRequest) {
+  return withPlatformRole(request, 'super_admin', async () => {
+    const drafts = await withAdminDb(async (db) => {
+      const { rows } = await db.query<OutreachDraft>(
+        'SELECT *, source_checked_on::text FROM public.enterprise_outreach_drafts ORDER BY organization, id',
+      );
+      return rows;
+    });
+    return ok(drafts);
+  });
+}
+
+export async function POST(request: NextRequest) {
+  return withPlatformRole(request, 'super_admin', async ({ userId }) => {
+    const parsed = intakeSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return badRequest('Enter a valid organization, email, source, date and message or focus.');
+
+    const batch = 'prospects' in parsed.data;
+    const prospects =
+      'prospects' in parsed.data
+        ? parsed.data.prospects.map((prospect) => ({ ...prospect, ...generateIntroduction(prospect) }))
+        : [parsed.data];
+
+    const drafts = await withAdminDb(async (db) => {
+      const inserted = [];
+      for (const { organization, email, source_url, source_checked_on, subject, body } of prospects) {
+        const {
+          rows: [draft],
+        } = await db.query<OutreachDraft>(
+          `INSERT INTO public.enterprise_outreach_drafts
+             (organization, email, source_url, source_checked_on, subject, body, status, submitted_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (email) DO NOTHING
+           RETURNING *, source_checked_on::text`,
+          [
+            organization,
+            email,
+            source_url,
+            source_checked_on,
+            subject,
+            body,
+            batch ? 'pending_review' : 'draft',
+            batch ? userId : null,
+          ],
+        );
+        if (!draft) continue;
+        await db.query(
+          `INSERT INTO public.enterprise_outreach_review_events (draft_id, actor_id, revision, action)
+           VALUES ($1, $2, $3, $4)`,
+          [draft.id, userId, draft.revision, batch ? 'submit' : 'create'],
+        );
+        inserted.push(draft);
+      }
+      return inserted;
+    });
+
+    if (batch) return created({ drafts, duplicates: prospects.length - drafts.length });
+    return drafts[0] ? created(drafts[0]) : errorResponse('This email already has a prospect draft.', 'CONFLICT', 409);
+  });
+}
+
+export async function PATCH(request: NextRequest) {
+  return withPlatformRole(request, 'super_admin', async ({ userId }) => {
+    const parsed = changeSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return badRequest('Invalid draft change');
+
+    const change = parsed.data;
+    if (change.action === 'eligibility') {
+      const draft = await withAdminDb(async (db) => {
+        const {
+          rows: [updated],
+        } = await db.query<OutreachDraft>(
+          `UPDATE public.enterprise_outreach_drafts
+              SET eligibility = $3, eligibility_reason = $4, revision = revision + 1
+            WHERE id = $1 AND revision = $2
+            RETURNING *, source_checked_on::text`,
+          [change.id, change.revision, change.eligibility, change.reason],
+        );
+        if (!updated) return null;
+        await db.query(
+          `INSERT INTO public.enterprise_outreach_review_events
+             (draft_id, actor_id, revision, action, eligibility, eligibility_reason)
+           VALUES ($1, $2, $3, 'eligibility', $4, $5)`,
+          [updated.id, userId, updated.revision, change.eligibility, change.reason],
+        );
+        return updated;
+      });
+      return draft ? ok(draft) : errorResponse('Prospect changed. Refresh and try again.', 'CONFLICT', 409);
+    }
+
+    const [previous, next] = transitions[change.action];
+    const updated = await withAdminDb(async (db) => {
+      const {
+        rows: [draft],
+      } = await db.query<OutreachDraft>(
+        `UPDATE public.enterprise_outreach_drafts
+            SET status = $4,
+                revision = revision + 1,
+                subject = COALESCE($6, subject),
+                body = COALESCE($7, body),
+                submitted_by = CASE WHEN $4 = 'draft' THEN NULL
+                                    WHEN $8 = 'submit' THEN $5::uuid
+                                    ELSE submitted_by END
+          WHERE id = $1 AND revision = $2 AND status = $3
+            AND ($8 <> 'approve' OR submitted_by <> $5::uuid)
+          RETURNING *, source_checked_on::text`,
+        [
+          change.id,
+          change.revision,
+          previous,
+          next,
+          userId,
+          change.action === 'edit' ? change.subject : null,
+          change.action === 'edit' ? change.body : null,
+          change.action,
+        ],
+      );
+      if (!draft) return null;
+
+      await db.query(
+        `INSERT INTO public.enterprise_outreach_review_events (draft_id, actor_id, revision, action)
+         VALUES ($1, $2, $3, $4)`,
+        [draft.id, userId, draft.revision, change.action],
+      );
+      return draft;
+    });
+    return updated
+      ? ok(updated)
+      : errorResponse('Draft changed or this review action is unavailable. Refresh and try again.', 'CONFLICT', 409);
+  });
+}
