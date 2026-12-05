@@ -51,7 +51,14 @@ export async function openVacancies() {
       'SELECT job_slug FROM hr_vacancy_rules WHERE job_slug=ANY($1::text[]) AND NOT intake_open',
       [jobs.map((j) => j.slug)],
     ),
-  );
-  const blocked = new Set(closed.rows.map((r) => r.job_slug));
+  )
+    .then((result) => result.rows)
+    .catch((error: unknown) => {
+      // Vercel can build a preview against the previous schema. Sanity remains
+      // authoritative for the public listing. Apply still requires the new schema.
+      if (error && typeof error === 'object' && 'code' in error && error.code === '42P01') return [];
+      throw error;
+    });
+  const blocked = new Set(closed.map((r) => r.job_slug));
   return jobs.filter((j) => !blocked.has(j.slug));
 }
