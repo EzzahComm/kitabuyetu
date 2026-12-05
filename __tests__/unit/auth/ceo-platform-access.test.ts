@@ -3,7 +3,7 @@ import { withPlatformRole, withSuperAdminRole } from '@/lib/auth/middleware';
 
 const query = jest.fn();
 jest.mock('@/lib/db', () => ({
-  withAdminDb: (run: (client: { query: typeof query }) => Promise<unknown>) => run({ query }),
+  pool: { query: (...args: unknown[]) => query(...args) },
 }));
 
 const userId = '00000000-0000-4000-8000-000000000001';

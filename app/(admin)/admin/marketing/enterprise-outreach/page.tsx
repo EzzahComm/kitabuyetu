@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useDeferredValue, useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, Mail, Search } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/shared/page-header';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { ApiError } from '@/lib/api/client';
 import { adminFetch } from '@/hooks/use-admin';
 import { useAuth } from '@/lib/auth/context';
 import {
@@ -99,9 +100,15 @@ const eligibilityLabels = {
 };
 
 function DraftCard({ draft }: { draft: OutreachDraft }) {
+  const [wasOpened, setWasOpened] = useState(false);
   return (
     <Card>
-      <details className="group">
+      <details
+        className="group"
+        onToggle={(event) => {
+          if (event.currentTarget.open) setWasOpened(true);
+        }}
+      >
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 rounded-lg p-4 focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1">
             <h2 className="break-words font-semibold">{draft.organization}</h2>
@@ -113,7 +120,7 @@ function DraftCard({ draft }: { draft: OutreachDraft }) {
           </div>
           <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" />
         </summary>
-        <DraftEditor key={draft.revision} draft={draft} />
+        {wasOpened && <DraftEditor key={draft.revision} draft={draft} />}
       </details>
     </Card>
   );
@@ -294,9 +301,16 @@ function DraftEditor({ draft }: { draft: OutreachDraft }) {
         )}
       </form>
       {update.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {update.error.message}
-        </p>
+        <div className="space-y-2">
+          <p role="alert" className="text-sm text-destructive">
+            {update.error.message}
+          </p>
+          {update.error instanceof ApiError && update.error.status === 409 && (
+            <Button type="button" variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey })}>
+              Reload saved version
+            </Button>
+          )}
+        </div>
       )}
     </CardContent>
   );
@@ -313,19 +327,23 @@ export default function EnterpriseOutreachPage() {
     enabled: allowed,
   });
 
-  if (!allowed) return <p>Enterprise outreach requires platform administrator access.</p>;
+  const searchTerm = useDeferredValue(search.trim().toLowerCase());
+  const { counts, matches } = useMemo(() => {
+    const counts = { draft: 0, pending_review: 0, approved: 0 };
+    const matches = new Set<string>();
+    for (const draft of data ?? []) {
+      counts[draft.status]++;
+      if (
+        (!status || status === draft.status) &&
+        [draft.organization, draft.email, draft.subject].some((value) => value.toLowerCase().includes(searchTerm))
+      ) {
+        matches.add(draft.id);
+      }
+    }
+    return { counts, matches };
+  }, [data, searchTerm, status]);
 
-  const searchTerm = search.trim().toLowerCase();
-  const drafts = data ?? [];
-  const matches = new Set(
-    drafts
-      .filter(
-        (draft) =>
-          (!status || status === draft.status) &&
-          [draft.organization, draft.email, draft.subject].some((value) => value.toLowerCase().includes(searchTerm)),
-      )
-      .map((draft) => draft.id),
-  );
+  if (!allowed) return <p>Enterprise outreach requires platform administrator access.</p>;
 
   return (
     <div className="space-y-6">
@@ -357,11 +375,11 @@ export default function EnterpriseOutreachPage() {
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { key: '', label: 'All prospects', count: drafts.length },
-              ...Object.entries(labels).map(([key, label]) => ({
+              { key: '', label: 'All prospects', count: data.length },
+              ...(Object.keys(labels) as (keyof typeof labels)[]).map((key) => ({
                 key,
-                label,
-                count: drafts.filter((draft) => draft.status === key).length,
+                label: labels[key],
+                count: counts[key],
               })),
             ].map(({ key, label, count }) => (
               <Button
@@ -391,9 +409,9 @@ export default function EnterpriseOutreachPage() {
           <p className="text-sm text-muted-foreground" role="status">
             {matches.size === 0
               ? 'No prospect drafts match the current filters.'
-              : `${matches.size} of ${drafts.length} prospects`}
+              : `${matches.size} of ${data.length} prospects`}
           </p>
-          {drafts.map((draft) => (
+          {data.map((draft) => (
             <div key={draft.id} hidden={!matches.has(draft.id)}>
               <DraftCard draft={draft} />
             </div>

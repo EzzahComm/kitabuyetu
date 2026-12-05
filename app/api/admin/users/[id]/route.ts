@@ -11,13 +11,13 @@ const schema = z.object({
 });
 
 export function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return withSuperAdminRole(req, async () => {
+  return withSuperAdminRole(req, async ({ userId }) => {
     const { id } = await params;
     const body = await req.json();
     const parsed = schema.safeParse(body);
     if (!parsed.success) return badRequest(parsed.error.errors[0].message);
 
-    const result = await updatePlatformUserRole(id, parsed.data.platformRole);
+    const result = await updatePlatformUserRole(id, parsed.data.platformRole, userId);
     return ok(result);
   });
 }

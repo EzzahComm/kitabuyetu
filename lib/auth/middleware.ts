@@ -221,15 +221,12 @@ export function withPlatformRole(
 }
 
 async function requireCurrentPlatformRole(userId: string, role: 'ceo' | 'super_admin'): Promise<void> {
-  const { withAdminDb } = await import('@/lib/db');
-  const active = await withAdminDb(async (db) => {
-    const result = await db.query('SELECT 1 FROM public.members WHERE id = $1 AND platform_role = $2 AND is_active', [
-      userId,
-      role,
-    ]);
-    return Boolean(result.rowCount);
-  });
-  if (!active) throw new ForbiddenError('Your platform role changed. Sign in again.');
+  const { pool } = await import('@/lib/db');
+  const active = await pool.query('SELECT 1 FROM public.members WHERE id = $1 AND platform_role = $2 AND is_active', [
+    userId,
+    role,
+  ]);
+  if (!active.rowCount) throw new ForbiddenError('Your platform role changed. Sign in again.');
 }
 
 /** Account administration requires an actual super-admin session. */

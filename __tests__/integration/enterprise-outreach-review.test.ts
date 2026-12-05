@@ -1,0 +1,87 @@
+import { PATCH, POST } from '@/app/api/admin/enterprise-outreach/route';
+import { PATCH as changePlatformRole } from '@/app/api/admin/users/[id]/route';
+import type { OutreachDraft } from '@/lib/enterprise-outreach';
+import { resetDatabase } from './helpers/cleanup';
+import { rawQuery } from './helpers/db';
+import { createTestGroup } from './helpers/fixtures';
+import { backofficeHeaders, buildRequest } from './helpers/request';
+
+const route = '/api/admin/enterprise-outreach';
+
+beforeEach(resetDatabase);
+afterAll(resetDatabase);
+
+it('imports unique prospects in input order and requires a different reviewer', async () => {
+  const { officerId: ceoId } = await createTestGroup('chairperson');
+  const { officerId: administratorId } = await createTestGroup('chairperson');
+  await rawQuery("UPDATE members SET platform_role = 'ceo' WHERE id = $1", [ceoId]);
+  await rawQuery("UPDATE members SET platform_role = 'super_admin' WHERE id = $1", [administratorId]);
+
+  const ceoHeaders = backofficeHeaders({ userId: ceoId, platformRole: 'ceo' });
+  const adminHeaders = backofficeHeaders({ userId: administratorId, platformRole: 'super_admin' });
+  const source = {
+    source_url: 'https://example.org/about',
+    source_checked_on: '2026-12-05',
+    focus: 'savings_groups',
+  };
+  const body = {
+    prospects: [
+      { ...source, email: 'Zulu@example.org', organization: 'Zulu' },
+      { ...source, email: 'alpha@example.org', organization: 'Alpha' },
+      { ...source, email: 'zulu@example.org', organization: 'Duplicate entry' },
+    ],
+  };
+
+  const upload = () => POST(buildRequest(route, { method: 'POST', body, headers: adminHeaders }));
+  const response = await upload();
+  expect(response.status).toBe(201);
+  const { data } = (await response.json()) as { data: { drafts: OutreachDraft[]; duplicates: number } };
+  expect(data.duplicates).toBe(1);
+  expect(data.drafts.map((draft) => draft.organization)).toEqual(['Zulu', 'Alpha']);
+  expect(data.drafts[0]).toMatchObject({ submitted_by: administratorId, status: 'pending_review' });
+  expect((await (await upload()).json()).data).toEqual({ drafts: [], duplicates: 3 });
+
+  const { id, revision } = data.drafts[0];
+  const approve = (headers: Record<string, string>) =>
+    PATCH(buildRequest(route, { method: 'PATCH', body: { id, revision, action: 'approve' }, headers }));
+  expect((await approve(adminHeaders)).status).toBe(409);
+  expect((await approve(ceoHeaders)).status).toBe(200);
+  expect((await approve(ceoHeaders)).status).toBe(409);
+  expect(
+    await rawQuery(
+      'SELECT action, actor_id FROM enterprise_outreach_review_events WHERE draft_id = $1 ORDER BY revision',
+      [id],
+    ),
+  ).toEqual([
+    { action: 'submit', actor_id: administratorId },
+    { action: 'approve', actor_id: ceoId },
+  ]);
+});
+
+it('audits CEO assignment and blocks the CEO from modifying the Super Admin role', async () => {
+  const { officerId: administratorId } = await createTestGroup('chairperson');
+  const { officerId: ceoId } = await createTestGroup('chairperson');
+  await rawQuery("UPDATE members SET platform_role = 'super_admin' WHERE id = $1", [administratorId]);
+
+  const assign = (id: string, actorId: string, actorRole: 'super_admin' | 'ceo', platformRole: string) =>
+    changePlatformRole(
+      buildRequest(`/api/admin/users/${id}`, {
+        method: 'PATCH',
+        body: { platformRole },
+        headers: backofficeHeaders({ userId: actorId, platformRole: actorRole }),
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+
+  expect((await assign(ceoId, administratorId, 'super_admin', 'ceo')).status).toBe(200);
+  expect((await assign(administratorId, ceoId, 'ceo', 'member')).status).toBe(403);
+  expect(await rawQuery('SELECT platform_role FROM members WHERE id = $1', [administratorId])).toEqual([
+    { platform_role: 'super_admin' },
+  ]);
+  expect(
+    await rawQuery(
+      "SELECT actor_id FROM audit_logs WHERE resource_id = $1 AND action = 'member.platform_role_update'",
+      [ceoId],
+    ),
+  ).toEqual([{ actor_id: administratorId }]);
+});

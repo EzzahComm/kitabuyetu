@@ -1423,9 +1423,24 @@ export async function getAdminMemberDetail(memberId: string, groupId?: string) {
   });
 }
 
-export async function updatePlatformUserRole(memberId: string, platformRole: string) {
+export async function updatePlatformUserRole(memberId: string, platformRole: string, actorId?: string) {
   return withAdminDb(async (db: PoolClient) => {
-    await db.query(`UPDATE public.members SET platform_role = $1 WHERE id = $2`, [platformRole, memberId]);
+    const {
+      rows: [member],
+    } = await db.query<{ platform_role: string }>('SELECT platform_role FROM public.members WHERE id = $1 FOR UPDATE', [
+      memberId,
+    ]);
+    if (!member) throw new NotFoundError('Member', memberId);
+    if (member.platform_role === platformRole) return { success: true };
+
+    await db.query('UPDATE public.members SET platform_role = $1 WHERE id = $2', [platformRole, memberId]);
+    if (actorId) {
+      await db.query(
+        `INSERT INTO public.audit_logs (actor_id, action, resource_type, resource_id, old_values, new_values)
+         VALUES ($1, 'member.platform_role_update', 'member', $2, $3::jsonb, $4::jsonb)`,
+        [actorId, memberId, JSON.stringify(member), JSON.stringify({ platform_role: platformRole })],
+      );
+    }
     return { success: true };
   });
 }
