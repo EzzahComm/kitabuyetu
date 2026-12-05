@@ -10,17 +10,25 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/client';
 import { adminFetch } from '@/hooks/use-admin';
+import { MarketingNav } from '@/components/admin/marketing-nav';
 import { useAuth } from '@/lib/auth/context';
 import {
   OUTREACH_ELIGIBILITY,
   OUTREACH_SIGNATURE,
   OUTREACH_SENDER,
   type OutreachDraft,
+  type OutreachDraftSummary,
   type OutreachEligibility,
 } from '@/lib/enterprise-outreach';
 
 const endpoint = '/api/admin/enterprise-outreach';
-const queryKey = ['admin', 'enterprise-outreach'] as const;
+const queryKey = ['admin', 'enterprise-outreach', 'summaries'] as const;
+const detailKey = (id: string, revision: number) => ['admin', 'enterprise-outreach', 'draft', id, revision] as const;
+
+function summarizeDraft(draft: OutreachDraft): OutreachDraftSummary {
+  const { id, organization, email, subject, status, eligibility, revision, submitted_by } = draft;
+  return { id, organization, email, subject, status, eligibility, revision, submitted_by };
+}
 const labels = { draft: 'Draft', pending_review: 'Pending review', approved: 'Approved' };
 
 type DraftChange =
@@ -99,7 +107,7 @@ const eligibilityLabels = {
   ineligible: 'Ineligible',
 };
 
-function DraftCard({ draft }: { draft: OutreachDraft }) {
+function DraftCard({ draft }: { draft: OutreachDraftSummary }) {
   const [wasOpened, setWasOpened] = useState(false);
   return (
     <Card>
@@ -120,10 +128,37 @@ function DraftCard({ draft }: { draft: OutreachDraft }) {
           </div>
           <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" />
         </summary>
-        {wasOpened && <DraftEditor key={draft.revision} draft={draft} />}
+        {wasOpened && <DraftDetails id={draft.id} revision={draft.revision} />}
       </details>
     </Card>
   );
+}
+
+function DraftDetails({ id, revision }: { id: string; revision: number }) {
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: detailKey(id, revision),
+    queryFn: () => adminFetch<OutreachDraft>(`${endpoint}?id=${encodeURIComponent(id)}`),
+  });
+
+  if (isPending)
+    return (
+      <CardContent>
+        <p role="status">Loading email draft…</p>
+      </CardContent>
+    );
+  if (isError && !data) {
+    return (
+      <CardContent className="flex flex-wrap items-center gap-3">
+        <p role="alert">Could not load this draft.</p>
+        <Button type="button" variant="outline" onClick={() => void refetch()}>
+          Retry
+        </Button>
+      </CardContent>
+    );
+  }
+  if (!data) return null;
+
+  return <DraftEditor key={data.revision} draft={data} />;
 }
 
 function DraftEditor({ draft }: { draft: OutreachDraft }) {
@@ -143,12 +178,20 @@ function DraftEditor({ draft }: { draft: OutreachDraft }) {
         method: 'PATCH',
         json: { id: draft.id, revision: draft.revision, ...change },
       }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData<OutreachDraft[]>(queryKey, (drafts) =>
-        drafts?.map((item) => (item.id === updated.id ? updated : item)),
+    onSuccess: async (updated) => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      const summary = summarizeDraft(updated);
+      queryClient.setQueryData(detailKey(updated.id, updated.revision), updated);
+      queryClient.setQueryData<OutreachDraftSummary[]>(queryKey, (drafts) =>
+        drafts?.map((item) => (item.id === updated.id && item.revision < updated.revision ? summary : item)),
       );
     },
   });
+
+  async function reloadDraft() {
+    await queryClient.invalidateQueries({ queryKey });
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'enterprise-outreach', 'draft', draft.id] });
+  }
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -306,7 +349,7 @@ function DraftEditor({ draft }: { draft: OutreachDraft }) {
             {update.error.message}
           </p>
           {update.error instanceof ApiError && update.error.status === 409 && (
-            <Button type="button" variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey })}>
+            <Button type="button" variant="outline" onClick={() => void reloadDraft()}>
               Reload saved version
             </Button>
           )}
@@ -321,9 +364,11 @@ export default function EnterpriseOutreachPage() {
   const allowed = user?.platformRole === 'super_admin' || user?.platformRole === 'ceo';
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [eligibilityFilter, setEligibilityFilter] = useState('');
+  const [readyForMe, setReadyForMe] = useState(false);
   const { data, isPending, isError, refetch } = useQuery({
     queryKey,
-    queryFn: () => adminFetch<OutreachDraft[]>(endpoint),
+    queryFn: () => adminFetch<OutreachDraftSummary[]>(`${endpoint}?view=summary`),
     enabled: allowed,
   });
 
@@ -335,13 +380,16 @@ export default function EnterpriseOutreachPage() {
       counts[draft.status]++;
       if (
         (!status || status === draft.status) &&
+        (!eligibilityFilter || eligibilityFilter === draft.eligibility) &&
+        (!readyForMe ||
+          (draft.status === 'pending_review' && draft.eligibility === 'eligible' && draft.submitted_by !== user?.id)) &&
         [draft.organization, draft.email, draft.subject].some((value) => value.toLowerCase().includes(searchTerm))
       ) {
         matches.add(draft.id);
       }
     }
     return { counts, matches };
-  }, [data, searchTerm, status]);
+  }, [data, searchTerm, status, eligibilityFilter, readyForMe, user?.id]);
 
   if (!allowed) return <p>Enterprise outreach requires platform administrator access.</p>;
 
@@ -352,6 +400,7 @@ export default function EnterpriseOutreachPage() {
         breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Marketing' }, { label: 'Enterprise Outreach' }]}
         description="Kenya NGO Enterprise Acquisition"
       />
+      <MarketingNav active="outreach" />
       <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
         <Mail aria-hidden className="mt-0.5 size-4 shrink-0" />
         <div>
@@ -387,7 +436,10 @@ export default function EnterpriseOutreachPage() {
                 variant={status === key ? 'secondary' : 'outline'}
                 className="h-auto justify-between gap-2 whitespace-normal px-3 py-3 text-left"
                 aria-pressed={status === key}
-                onClick={() => setStatus(key)}
+                onClick={() => {
+                  setStatus(key);
+                  setReadyForMe(false);
+                }}
               >
                 <span>{label}</span>
                 <span className="font-semibold tabular-nums">{count}</span>
@@ -405,6 +457,52 @@ export default function EnterpriseOutreachPage() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              Eligibility
+              <select
+                value={eligibilityFilter}
+                onChange={(event) => {
+                  setEligibilityFilter(event.target.value);
+                  setReadyForMe(false);
+                }}
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+              >
+                <option value="">All eligibility decisions</option>
+                {OUTREACH_ELIGIBILITY.map((value) => (
+                  <option key={value} value={value}>
+                    {eligibilityLabels[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              type="button"
+              variant={readyForMe ? 'secondary' : 'outline'}
+              aria-pressed={readyForMe}
+              onClick={() => {
+                setStatus('');
+                setEligibilityFilter('');
+                setReadyForMe(!readyForMe);
+              }}
+            >
+              Ready for my review
+            </Button>
+            {(status || eligibilityFilter || readyForMe || search) && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setStatus('');
+                  setEligibilityFilter('');
+                  setReadyForMe(false);
+                  setSearch('');
+                }}
+              >
+                Clear filters
+              </Button>
+            )}
           </div>
           <p className="text-sm text-muted-foreground" role="status">
             {matches.size === 0

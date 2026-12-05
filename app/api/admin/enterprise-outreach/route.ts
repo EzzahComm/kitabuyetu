@@ -2,8 +2,8 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
-import { OUTREACH_ELIGIBILITY, type OutreachDraft } from '@/lib/enterprise-outreach';
-import { badRequest, created, errorResponse, ok } from '@/lib/utils/response';
+import { OUTREACH_ELIGIBILITY, type OutreachDraft, type OutreachDraftSummary } from '@/lib/enterprise-outreach';
+import { badRequest, created, errorResponse, notFound, ok } from '@/lib/utils/response';
 
 const messageFields = {
   subject: z
@@ -76,6 +76,32 @@ const transitions = {
 
 export async function GET(request: NextRequest) {
   return withPlatformRole(request, 'super_admin', async () => {
+    const id = request.nextUrl.searchParams.get('id');
+    if (id !== null) {
+      if (!z.string().uuid().safeParse(id).success) return badRequest('Invalid draft ID');
+      const draft = await withAdminDb(async (db) => {
+        const {
+          rows: [row],
+        } = await db.query<OutreachDraft>(
+          'SELECT *, source_checked_on::text FROM public.enterprise_outreach_drafts WHERE id = $1',
+          [id],
+        );
+        return row;
+      });
+      return draft ? ok(draft) : notFound('Prospect draft not found');
+    }
+
+    if (request.nextUrl.searchParams.get('view') === 'summary') {
+      const drafts = await withAdminDb(async (db) => {
+        const { rows } = await db.query<OutreachDraftSummary>(
+          `SELECT id, organization, email, subject, status, eligibility, revision, submitted_by
+             FROM public.enterprise_outreach_drafts ORDER BY organization, id`,
+        );
+        return rows;
+      });
+      return ok(drafts);
+    }
+
     const drafts = await withAdminDb(async (db) => {
       const { rows } = await db.query<OutreachDraft>(
         'SELECT *, source_checked_on::text FROM public.enterprise_outreach_drafts ORDER BY organization, id',

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
+import { MarketingNav } from '@/components/admin/marketing-nav';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import {
@@ -247,6 +248,7 @@ export default function NewsletterAdminPage() {
     <div className="space-y-5">
       <PageHeader
         title="Newsletter"
+        breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Marketing' }, { label: 'Newsletter' }]}
         description="Public marketing-site subscribers — captured from the site footer and content pages."
         actions={
           <Button variant="outline" size="sm" onClick={onExport} disabled={exporting || !subscribers.length}>
@@ -255,6 +257,8 @@ export default function NewsletterAdminPage() {
           </Button>
         }
       />
+
+      <MarketingNav active="newsletter" />
 
       {!isLoading && data && (
         <div className="grid gap-3 sm:grid-cols-3">

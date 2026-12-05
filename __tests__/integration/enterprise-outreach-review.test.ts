@@ -1,4 +1,4 @@
-import { PATCH, POST } from '@/app/api/admin/enterprise-outreach/route';
+import { GET, PATCH, POST } from '@/app/api/admin/enterprise-outreach/route';
 import { PATCH as changePlatformRole } from '@/app/api/admin/users/[id]/route';
 import type { OutreachDraft } from '@/lib/enterprise-outreach';
 import { resetDatabase } from './helpers/cleanup';
@@ -42,6 +42,26 @@ it('imports unique prospects in input order and requires a different reviewer', 
   expect((await (await upload()).json()).data).toEqual({ drafts: [], duplicates: 3 });
 
   const { id, revision } = data.drafts[0];
+  const summary = await GET(buildRequest(`${route}?view=summary`, { headers: ceoHeaders }));
+  expect(summary.status).toBe(200);
+  const listed = (await summary.json()).data.find((draft: OutreachDraft) => draft.id === id);
+  expect(listed).toMatchObject({ id, organization: 'Zulu', status: 'pending_review' });
+  expect(listed).not.toHaveProperty('body');
+  expect(listed).not.toHaveProperty('eligibility_reason');
+
+  const detailUrl = `${route}?id=${id}`;
+  const detail = await GET(buildRequest(detailUrl, { headers: ceoHeaders }));
+  expect(detail.status).toBe(200);
+  expect((await detail.json()).data).toMatchObject({ id, body: expect.stringContaining('Zulu') });
+  const support = backofficeHeaders({ userId: ceoId, platformRole: 'support' });
+  expect((await GET(buildRequest(detailUrl, { headers: support }))).status).toBe(403);
+  expect((await GET(buildRequest(`${route}?id=malformed`, { headers: ceoHeaders }))).status).toBe(400);
+  expect(
+    (await GET(buildRequest(`${route}?id=00000000-0000-4000-8000-000000000001`, { headers: ceoHeaders }))).status,
+  ).toBe(404);
+  const legacyList = await GET(buildRequest(route, { headers: ceoHeaders }));
+  expect((await legacyList.json()).data.find((draft: OutreachDraft) => draft.id === id)).toHaveProperty('body');
+
   const approve = (headers: Record<string, string>) =>
     PATCH(buildRequest(route, { method: 'PATCH', body: { id, revision, action: 'approve' }, headers }));
   expect((await approve(adminHeaders)).status).toBe(409);

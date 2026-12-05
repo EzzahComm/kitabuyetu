@@ -11,7 +11,14 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatusPill } from '@/components/shared/status-pill';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
   DropdownMenu,
@@ -90,7 +97,7 @@ export default function UsersPage() {
   const totalPages = Math.ceil(total / 25);
 
   const handleRoleUpdate = async () => {
-    if (!editUser || !newRole) return;
+    if (!editUser || !newRole || newRole === editUser.role || updateRole.isPending) return;
     try {
       await updateRole.mutateAsync({ id: editUser.id, platformRole: newRole });
       toast({ title: `Role updated to ${ROLE_LABELS[newRole] ?? newRole}` });
@@ -293,8 +300,13 @@ export default function UsersPage() {
                 <div onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                        <MoreHorizontal size={14} />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0"
+                        aria-label={`Actions for ${u.first_name} ${u.last_name}`}
+                      >
+                        <MoreHorizontal size={14} aria-hidden />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -324,7 +336,8 @@ export default function UsersPage() {
       {/* Role change dialog */}
       <Dialog
         open={!!editUser}
-        onOpenChange={() => {
+        onOpenChange={(open) => {
+          if (open || updateRole.isPending) return;
           setEditUser(null);
           setNewRole('');
         }}
@@ -332,13 +345,16 @@ export default function UsersPage() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Change Platform Role</DialogTitle>
+            <DialogDescription>
+              <strong>{editUser?.name}</strong> currently has the {ROLE_LABELS[editUser?.role ?? ''] ?? 'Member'} role.
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Updating platform role for <strong>{editUser?.name}</strong>
-          </p>
           <div className="space-y-1">
-            <Label>Platform Role</Label>
+            <Label htmlFor="edit-platform-role">New platform role</Label>
             <select
+              id="edit-platform-role"
+              aria-describedby={newRole === 'ceo' ? 'ceo-role-description' : undefined}
+              disabled={updateRole.isPending}
               value={newRole}
               onChange={(e) => setNewRole(e.target.value)}
               className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -349,10 +365,17 @@ export default function UsersPage() {
               <option value="super_admin">Super Admin</option>
               <option value="ceo">CEO</option>
             </select>
+            {newRole === 'ceo' && (
+              <p id="ceo-role-description" className="text-sm text-muted-foreground">
+                Can review campaigns and run platform operations. A Super Admin manages staff accounts and role
+                assignments.
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button
               variant="outline"
+              disabled={updateRole.isPending}
               onClick={() => {
                 setEditUser(null);
                 setNewRole('');
@@ -360,7 +383,11 @@ export default function UsersPage() {
             >
               Cancel
             </Button>
-            <Button onClick={handleRoleUpdate} loading={updateRole.isPending}>
+            <Button
+              onClick={handleRoleUpdate}
+              loading={updateRole.isPending}
+              disabled={!newRole || newRole === editUser?.role}
+            >
               Update Role
             </Button>
           </DialogFooter>

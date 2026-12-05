@@ -86,11 +86,18 @@ function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
                   id: 'enterprise-outreach',
                   label: 'Enterprise Outreach',
                   icon: Mail,
-                  keywords: 'crm sales prospects campaigns draft approval',
+                  keywords: 'marketing crm sales prospects campaigns draft approval',
                   run: go('/admin/marketing/enterprise-outreach'),
                 },
               ]
             : []),
+          {
+            id: 'newsletter',
+            label: 'Newsletter',
+            icon: Mail,
+            keywords: 'marketing subscribers digest',
+            run: go('/admin/newsletter'),
+          },
           {
             id: 'analytics',
             label: 'Analytics',
