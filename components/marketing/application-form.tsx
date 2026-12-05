@@ -11,9 +11,10 @@ import { getErrorMessage } from '@/lib/utils';
 interface ApplicationFormProps {
   jobSlug: string;
   jobTitle: string;
+  cvRequired?: boolean;
 }
 
-export function ApplicationForm({ jobSlug, jobTitle }: ApplicationFormProps) {
+export function ApplicationForm({ jobSlug, jobTitle, cvRequired }: ApplicationFormProps) {
   const submit = useSubmitApplication();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -26,6 +27,7 @@ export function ApplicationForm({ jobSlug, jobTitle }: ApplicationFormProps) {
     e.preventDefault();
     setError(null);
     try {
+      if (resume && resume.size > 4 * 1024 * 1024) throw new Error('Upload a PDF of up to 4 MB.');
       await submit.mutateAsync({
         jobSlug,
         jobTitle,
@@ -43,9 +45,9 @@ export function ApplicationForm({ jobSlug, jobTitle }: ApplicationFormProps) {
   if (submit.isSuccess) {
     return (
       <div role="status" className="rounded-lg border border-brand-500 bg-brand-50 p-6">
-        <p className="font-display text-xl font-semibold text-finanza-dark">Application received</p>
+        <p className="font-display text-xl font-semibold text-finanza-dark">Application submitted</p>
         <p className="mt-1 text-finanza-text">
-          Thanks for applying for {jobTitle} — our team will be in touch if there&rsquo;s a fit.
+          Thank you for your interest in {jobTitle}. Our Careers team will contact shortlisted applicants.
         </p>
       </div>
     );
@@ -72,11 +74,12 @@ export function ApplicationForm({ jobSlug, jobTitle }: ApplicationFormProps) {
         <Input id="app_phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="app_resume">Resume (PDF or Word, max 5MB)</Label>
+        <Label htmlFor="app_resume">CV (PDF, up to 4 MB){cvRequired ? ' *' : ' · Optional'}</Label>
         <Input
           id="app_resume"
           type="file"
-          accept=".pdf,.doc,.docx"
+          accept=".pdf,application/pdf"
+          required={cvRequired}
           onChange={(e) => setResume(e.target.files?.[0] ?? null)}
         />
       </div>

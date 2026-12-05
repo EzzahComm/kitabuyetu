@@ -127,6 +127,6 @@ describe('terminateEmployee', () => {
 
     expect(result.employment_status).toBe('terminated');
     expect(String(mockQuery.mock.calls[1][0])).toContain('SET manager_id = NULL WHERE manager_id = $1');
-    expect(mockQuery.mock.calls[3][1][1]).toBe('hr_employee.terminate');
+    expect(mockQuery.mock.calls.at(-1)?.[1][1]).toBe('hr_employee.terminate');
   });
 });

@@ -16,11 +16,12 @@ import { withAdminDb } from '@/lib/db';
 import { NotFoundError } from '@/lib/utils/errors';
 import type { AddOnboardingTaskInput, UpdateOnboardingTaskInput } from '@/lib/validators/hr-onboarding.schema';
 
-export type OnboardingTaskStatus = 'pending' | 'in_progress' | 'done' | 'skipped';
+export type OnboardingTaskStatus = 'pending' | 'in_progress' | 'done' | 'skipped' | 'cancelled';
 
 export interface OnboardingTask {
   id: string;
   employee_id: string;
+  owner_employee_id: string | null;
   category: string;
   title: string;
   description: string | null;
@@ -51,14 +52,6 @@ const DEFAULT_CHECKLIST: { category: string; title: string; description?: string
   { category: 'Payroll', title: 'Add to payroll', dueOffsetDays: 7 },
 ];
 
-/** hireDate arrives as whatever `pg` hands back for a DATE column — normalize both shapes. */
-function offsetDate(hireDate: string | Date, days: number): string {
-  const base = typeof hireDate === 'string' ? new Date(`${hireDate}T00:00:00Z`) : hireDate;
-  const d = new Date(base.getTime());
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 async function logOnboardingAudit(
   db: PoolClient,
   actorId: string,
@@ -81,17 +74,46 @@ async function logOnboardingAudit(
 }
 
 /** Takes the caller's own transaction client — see this file's header. */
-export async function seedOnboardingTasks(db: PoolClient, employeeId: string, hireDate: string | Date): Promise<void> {
-  for (let i = 0; i < DEFAULT_CHECKLIST.length; i++) {
-    const t = DEFAULT_CHECKLIST[i];
-    await db.query(
-      `INSERT INTO hr_onboarding_tasks (employee_id, category, title, description, due_date, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [employeeId, t.category, t.title, t.description ?? null, offsetDate(hireDate, t.dueOffsetDays), i],
-    );
-  }
+export async function seedOnboardingTasks(
+  db: PoolClient,
+  employeeId: string,
+  hireDate: string | Date,
+  managerId?: string,
+  role?: string,
+): Promise<void> {
+  const training = /engineer|developer|technical/i.test(role ?? '')
+    ? 'Review secure development and release procedures'
+    : /sales|marketing|outreach/i.test(role ?? '')
+      ? 'Review prospect consent and CRM procedures'
+      : /finance|account|payroll/i.test(role ?? '')
+        ? 'Review payment authorization and reconciliation procedures'
+        : `Complete supervised induction for ${role || 'the assigned role'}`;
+  const tasks = [
+    ...DEFAULT_CHECKLIST,
+    { category: 'Training', title: training, dueOffsetDays: 7 },
+    { category: 'Probation', title: 'Review probation with manager', dueOffsetDays: 90 },
+  ];
+  await db.query(
+    `INSERT INTO hr_onboarding_tasks (employee_id, category, title, description, due_date, sort_order, owner_employee_id)
+     SELECT $1, value->>'category', value->>'title', value->>'description', $2::date + (value->>'dueOffsetDays')::int,
+            ordinality::int, COALESCE($3::uuid,$1::uuid)
+       FROM jsonb_array_elements($4::jsonb) WITH ORDINALITY`,
+    [employeeId, hireDate, managerId ?? null, JSON.stringify(tasks)],
+  );
 }
 
+// Only employees enrolled by Confirm hire receive reminders. A due-date group shares one check-in.
+export async function scheduleOnboardingReminders(db: PoolClient, employeeId: string) {
+  await db.query(
+    `INSERT INTO hr_mail_outbox(kind,dedup_key,employee_id,task_id,reminder_for,available_at)
+    SELECT DISTINCT ON(t.due_date) 'onboarding_reminder','reminder:'||t.employee_id||':'||t.due_date,
+      t.employee_id,t.id,t.due_date,greatest(now(),(t.due_date + time '09:00') AT TIME ZONE 'Africa/Nairobi')
+    FROM hr_onboarding_tasks t JOIN hr_mail_outbox welcome ON welcome.employee_id=t.employee_id AND welcome.kind='employee_welcome'
+    WHERE t.employee_id=$1 AND t.due_date IS NOT NULL AND t.status IN ('pending','in_progress') AND t.category<>'Offboarding'
+    ORDER BY t.due_date,t.sort_order ON CONFLICT(dedup_key) DO NOTHING`,
+    [employeeId],
+  );
+}
 export async function listOnboardingTasks(employeeId: string): Promise<OnboardingTask[]> {
   return withAdminDb(async (db) => {
     const { rows } = await db.query<OnboardingTask>(
@@ -108,7 +130,9 @@ export async function addOnboardingTask(
   data: AddOnboardingTaskInput,
 ): Promise<OnboardingTask> {
   return withAdminDb(async (db) => {
-    const { rows: employeeRows } = await db.query(`SELECT 1 FROM hr_employees WHERE id = $1`, [employeeId]);
+    const { rows: employeeRows } = await db.query(`SELECT manager_id FROM hr_employees WHERE id = $1 FOR UPDATE`, [
+      employeeId,
+    ]);
     if (!employeeRows.length) throw new NotFoundError('Employee', employeeId);
 
     const { rows: maxRows } = await db.query<{ max: number | null }>(
@@ -118,13 +142,22 @@ export async function addOnboardingTask(
     const nextSort = (maxRows[0].max ?? -1) + 1;
 
     const { rows } = await db.query<OnboardingTask>(
-      `INSERT INTO hr_onboarding_tasks (employee_id, category, title, description, due_date, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO hr_onboarding_tasks (employee_id, category, title, description, due_date, sort_order,owner_employee_id)
+       VALUES ($1, $2, $3, $4, $5, $6,$7)
        RETURNING *`,
-      [employeeId, data.category, data.title, data.description ?? null, data.dueDate ?? null, nextSort],
+      [
+        employeeId,
+        data.category,
+        data.title,
+        data.description ?? null,
+        data.dueDate ?? null,
+        nextSort,
+        employeeRows[0].manager_id ?? employeeId,
+      ],
     );
     const task = rows[0];
-    await logOnboardingAudit(db, actorId, 'hr_onboarding_task.add', task.id, null, task);
+    if (task.due_date) await scheduleOnboardingReminders(db, employeeId);
+    await logOnboardingAudit(db, actorId, 'hr_onboarding_task.add', task.id, null, { status: task.status });
     return task;
   });
 }
@@ -139,11 +172,13 @@ export async function updateOnboardingTask(
   actorId: string,
   taskId: string,
   data: UpdateOnboardingTaskInput,
+  employeeId: string,
 ): Promise<OnboardingTask> {
   return withAdminDb(async (db) => {
-    const { rows: existingRows } = await db.query<OnboardingTask>(`SELECT * FROM hr_onboarding_tasks WHERE id = $1`, [
-      taskId,
-    ]);
+    const { rows: existingRows } = await db.query<OnboardingTask>(
+      `SELECT * FROM hr_onboarding_tasks WHERE id = $1 AND employee_id=$2 FOR UPDATE`,
+      [taskId, employeeId],
+    );
     if (!existingRows.length) throw new NotFoundError('Onboarding task', taskId);
     const before = existingRows[0];
 
@@ -175,7 +210,15 @@ export async function updateOnboardingTask(
       ],
     );
     const task = rows[0];
-    await logOnboardingAudit(db, actorId, 'hr_onboarding_task.update', taskId, before, task);
+    if (dueDateProvided || wasDone) await scheduleOnboardingReminders(db, employeeId);
+    await logOnboardingAudit(
+      db,
+      actorId,
+      'hr_onboarding_task.update',
+      taskId,
+      { status: before.status },
+      { status: task.status },
+    );
     return task;
   });
 }

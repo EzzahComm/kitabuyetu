@@ -9,7 +9,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 
-let client: SupabaseClient | null | undefined;
+const clients = new Map<number, SupabaseClient | null>();
 
 /**
  * Lazily built singleton. Returns null (rather than throwing) when Storage
@@ -19,8 +19,8 @@ let client: SupabaseClient | null | undefined;
  * everything except Storage-backed features. Callers surface that as a
  * clear, feature-specific error rather than a null-pointer crash.
  */
-export function getSupabaseAdminClient(): SupabaseClient | null {
-  if (client !== undefined) return client;
+export function getSupabaseAdminClient(timeoutMs = 0): SupabaseClient | null {
+  if (clients.has(timeoutMs)) return clients.get(timeoutMs) ?? null;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -28,12 +28,21 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
     logger.warn(
       '[supabase/admin-client] NEXT_PUBLIC_SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY not set — Storage-backed features are unavailable',
     );
-    client = null;
-    return client;
+    clients.set(timeoutMs, null);
+    return null;
   }
 
-  client = createClient(url, key, {
+  const client = createClient(url, key, {
+    global: timeoutMs
+      ? {
+          fetch: (input, init) => {
+            const timeout = AbortSignal.timeout(timeoutMs);
+            return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+          },
+        }
+      : undefined,
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  clients.set(timeoutMs, client);
   return client;
 }

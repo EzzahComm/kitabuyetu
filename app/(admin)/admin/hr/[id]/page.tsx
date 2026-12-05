@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { PageHeader } from '@/components/shared/page-header';
+import { EmployeeDocuments } from '@/components/hr/employee-documents';
 import { OnboardingChecklist } from '@/components/hr/onboarding-checklist';
 import { useEmployee, useEmployees, useUpdateEmployee, useTerminateEmployee } from '@/hooks/use-admin';
 import { useToast } from '@/hooks/use-toast';
@@ -282,6 +283,7 @@ export default function HrEmployeeDetailPage() {
         </div>
       </div>
 
+      <EmployeeDocuments employeeId={employee.id} />
       <OnboardingChecklist employeeId={employee.id} />
     </div>
   );

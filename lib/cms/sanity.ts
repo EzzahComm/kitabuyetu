@@ -144,6 +144,8 @@ export interface Job {
   summary: string;
   description: PortableTextBlock[];
   postedAt: string | null;
+  isOpen?: boolean;
+  cvRequired?: boolean;
 }
 
 const JOB_FIELDS = `
@@ -154,7 +156,9 @@ const JOB_FIELDS = `
   employmentType,
   summary,
   description,
-  postedAt
+  postedAt,
+  isOpen,
+  cvRequired
 `;
 
 export async function getOpenJobs(): Promise<Job[]> {
@@ -166,4 +170,16 @@ export async function getOpenJobs(): Promise<Job[]> {
 
 export async function getJobBySlug(slug: string): Promise<Job | null> {
   return sanityFetch<Job | null>(`*[_type == "job" && slug.current == $slug][0] { ${JOB_FIELDS} }`, { slug });
+}
+
+/** Intake uses the authoritative content API so a recently closed vacancy cannot accept a new application. */
+export async function getApplicationVacancy(slug: string): Promise<Pick<Job, 'title' | 'cvRequired'> | null> {
+  if (!client) throw new Error('Vacancy configuration unavailable');
+  return client
+    .withConfig({ useCdn: false, timeout: 3500 })
+    .fetch(
+      '*[_type == "job" && slug.current == $slug && isOpen != false][0] { title, cvRequired }',
+      { slug },
+      { cache: 'no-store' },
+    );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { hrTemplates } from '@/lib/email/hr-templates';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -15,6 +16,8 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { PageHeader } from '@/components/shared/page-header';
 import {
   useApplication,
+  useCareersOverview,
+  useHrAction,
   useResumeUrl,
   useUpdateApplicationStage,
   useHireApplicant,
@@ -44,6 +47,11 @@ export default function CareersApplicationDetailPage() {
   const hireApplicant = useHireApplicant(params.id);
   const { data: activeEmployees } = useEmployees({ status: 'active' });
 
+  const action = useHrAction(params.id);
+  const { data: overview } = useCareersOverview();
+  const [owner, setOwner] = useState<string>();
+  const [nextAction, setNextAction] = useState<string>();
+  const [selectedReplay, setSelectedReplay] = useState('');
   const [notes, setNotes] = useState('');
   const [hireOpen, setHireOpen] = useState(false);
   const [hireForm, setHireForm] = useState({
@@ -52,6 +60,8 @@ export default function CareersApplicationDetailPage() {
     employmentType: 'full_time',
     hireDate: '',
     managerId: '',
+    acceptanceEvidence: '',
+    existingEmployeeId: '',
   });
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -59,6 +69,15 @@ export default function CareersApplicationDetailPage() {
 
   const isTerminal = application.stage === 'hired' || application.stage === 'rejected';
 
+  const mailKind = application.stage === 'applied' || application.stage === 'screening' ? 'backlog' : application.stage;
+  const save = async (input: import('@/lib/validators/hr-workflow').HrActionInput) => {
+    try {
+      await action.mutateAsync(input);
+      toast({ title: 'Saved' });
+    } catch (e) {
+      toast({ variant: 'destructive', title: getErrorMessage(e) });
+    }
+  };
   const onViewResume = async () => {
     const result = await resumeQuery.refetch();
     if (result.data?.url) window.open(result.data.url, '_blank', 'noopener,noreferrer');
@@ -82,7 +101,9 @@ export default function CareersApplicationDetailPage() {
         jobTitle: hireForm.jobTitle || undefined,
         employmentType: hireForm.employmentType as (typeof HR_EMPLOYMENT_TYPES)[number],
         hireDate: hireForm.hireDate,
-        managerId: hireForm.managerId || undefined,
+        managerId: hireForm.managerId,
+        existingEmployeeId: hireForm.existingEmployeeId || undefined,
+        acceptanceEvidence: hireForm.acceptanceEvidence.trim(),
       });
       toast({ title: `${application.applicant_name} hired as ${result.employee.employee_number}` });
       setHireOpen(false);
@@ -104,7 +125,7 @@ export default function CareersApplicationDetailPage() {
         title={application.applicant_name}
         description={`Applied for ${application.job_title} · ${formatDateTime(application.created_at)}`}
         actions={
-          !isTerminal && (
+          application.stage === 'offer' && (
             <Dialog
               open={hireOpen}
               onOpenChange={(v) => {
@@ -113,7 +134,7 @@ export default function CareersApplicationDetailPage() {
               }}
             >
               <DialogTrigger asChild>
-                <Button>Hire</Button>
+                <Button>Confirm hire</Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
@@ -172,13 +193,36 @@ export default function CareersApplicationDetailPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="hireManager">Manager</Label>
+                    <Label htmlFor="employeeLink">Employee record</Label>
+                    <select
+                      id="employeeLink"
+                      className="block rounded border p-2"
+                      value={hireForm.existingEmployeeId}
+                      onChange={(e) => setHireForm((f) => ({ ...f, existingEmployeeId: e.target.value }))}
+                    >
+                      <option value="">Create employee</option>
+                      {activeEmployees
+                        ?.filter((e) => e.email.toLowerCase() === application.applicant_email.toLowerCase())
+                        .map((e) => (
+                          <option key={e.id} value={e.id}>
+                            Link {e.employee_number}
+                          </option>
+                        ))}
+                    </select>
+                    <Label htmlFor="acceptance">Offer acceptance reference *</Label>
+                    <Input
+                      id="acceptance"
+                      maxLength={1000}
+                      value={hireForm.acceptanceEvidence}
+                      onChange={(e) => setHireForm((f) => ({ ...f, acceptanceEvidence: e.target.value }))}
+                    />
+                    <Label htmlFor="hireManager">Manager *</Label>
                     <Select
                       value={hireForm.managerId}
                       onValueChange={(v) => setHireForm((f) => ({ ...f, managerId: v }))}
                     >
                       <SelectTrigger id="hireManager">
-                        <SelectValue placeholder="No manager" />
+                        <SelectValue placeholder="Select manager" />
                       </SelectTrigger>
                       <SelectContent>
                         {(activeEmployees ?? []).map((m) => (
@@ -191,7 +235,15 @@ export default function CareersApplicationDetailPage() {
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button onClick={onHire} disabled={!hireForm.hireDate || hireApplicant.isPending}>
+                  <Button
+                    onClick={onHire}
+                    disabled={
+                      !hireForm.hireDate ||
+                      !hireForm.managerId ||
+                      !hireForm.acceptanceEvidence.trim() ||
+                      hireApplicant.isPending
+                    }
+                  >
                     {hireApplicant.isPending ? 'Hiring…' : 'Confirm hire'}
                   </Button>
                 </DialogFooter>
@@ -232,14 +284,117 @@ export default function CareersApplicationDetailPage() {
                 variant="outline"
                 size="sm"
                 onClick={onViewResume}
-                disabled={!application.resume_path || resumeQuery.isFetching}
+                disabled={application.resume_review_status !== 'cleared' || resumeQuery.isFetching}
               >
                 <FileText className="mr-2 h-4 w-4" />
-                {application.resume_path ? (resumeQuery.isFetching ? 'Loading…' : 'View resume') : 'No resume on file'}
+                {application.resume_path
+                  ? resumeQuery.isFetching
+                    ? 'Loading…'
+                    : application.resume_review_status === 'cleared'
+                      ? 'View CV'
+                      : 'CV awaiting clearance'
+                  : 'No resume on file'}
               </Button>
             </CardContent>
           </Card>
 
+          <Card>
+            <CardContent className="space-y-3 p-5">
+              <h2 className="font-medium">Review assignment</h2>
+              <Label htmlFor="reviewer">Assigned reviewer</Label>
+              <select
+                className="block rounded border p-2"
+                id="reviewer"
+                value={owner ?? application.owner_id ?? ''}
+                onChange={(e) => setOwner(e.target.value)}
+              >
+                <option value="">Unassigned</option>
+                {overview?.reviewers.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <Label htmlFor="nextAction">Next action</Label>
+              <Input
+                id="nextAction"
+                maxLength={300}
+                value={nextAction ?? application.next_action ?? ''}
+                onChange={(e) => setNextAction(e.target.value)}
+              />
+              <Button
+                variant="outline"
+                disabled={action.isPending}
+                onClick={() =>
+                  save({
+                    action: 'assign',
+                    ownerId: (owner ?? application.owner_id) || null,
+                    nextAction: nextAction ?? application.next_action ?? '',
+                  })
+                }
+              >
+                Save assignment
+              </Button>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="space-y-3 p-5">
+              <h2 className="font-medium">Communications</h2>
+              <p className="text-sm">
+                Shared inbox reference <code>{application.id}</code>
+              </p>
+              {mailKind !== 'hired' && (
+                <div className="rounded border p-3 text-sm">
+                  <strong>{hrTemplates[mailKind][0]}</strong>
+                  <p>{hrTemplates[mailKind][1]}</p>
+                </div>
+              )}
+              {mailKind !== 'hired' && (
+                <Button
+                  variant="outline"
+                  disabled={action.isPending || application.mail.some((m) => m.kind === mailKind)}
+                  onClick={() => save({ action: 'approve', kind: mailKind })}
+                >
+                  Approve {mailKind} email
+                </Button>
+              )}
+              <Button variant="outline" disabled={action.isPending} onClick={() => save({ action: 'reply' })}>
+                Record shared inbox reply
+              </Button>
+              {application.mail.map((m) => (
+                <div className="space-y-1 text-sm" key={m.id}>
+                  <strong>{m.kind.replaceAll('_', ' ')}</strong> · {m.status.replaceAll('_', ' ')} ·{' '}
+                  {formatDateTime(m.updated_at)}
+                  {m.failure_code && <span> · {m.failure_code.replaceAll('_', ' ')}</span>}
+                  {['failed', 'needs_review'].includes(m.status) &&
+                    m.failure_code !== 'suppressed' &&
+                    (selectedReplay === m.id ? (
+                      <Button
+                        disabled={action.isPending}
+                        size="sm"
+                        onClick={() => {
+                          void save({ action: 'replay', mailId: m.id, confirmedUnsent: true });
+                          setSelectedReplay('');
+                        }}
+                      >
+                        I verified the provider did not accept it. Queue again
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={() => setSelectedReplay(m.id)}>
+                        Review replay
+                      </Button>
+                    ))}
+                </div>
+              ))}
+              <h3 className="font-medium">Application history</h3>
+              {application.history.map((h, i) => (
+                <p className="text-sm" key={i}>
+                  {formatDateTime(h.created_at)} · {h.action.replace('job_application.', '').replaceAll('_', ' ')}{' '}
+                  {h.stage} · {h.actor || 'System'}
+                </p>
+              ))}
+            </CardContent>
+          </Card>
           {!isTerminal && (
             <Card>
               <CardContent className="space-y-3 p-5">

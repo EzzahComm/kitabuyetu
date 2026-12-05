@@ -1,3 +1,4 @@
+import { vacancyRules } from '@/lib/services/hr-vacancies';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -74,6 +75,8 @@ export default async function JobPage({ params }: JobPageProps) {
   if (!job) notFound();
   const url = `${SITE_URL}/careers/${job.slug}`;
 
+  const rule = await vacancyRules(slug).catch(() => undefined);
+  const open = job.isOpen !== false && rule?.intake_open !== false;
   const facts = [
     { icon: Briefcase, label: 'Department', value: departmentLabel(job.department) },
     { icon: MapPin, label: 'Location', value: job.location },
@@ -87,7 +90,7 @@ export default async function JobPage({ params }: JobPageProps) {
       crumbs={[{ label: 'Careers', href: ROUTES.careers }]}
       layout="sections"
     >
-      <StructuredData job={job} url={url} />
+      {open && <StructuredData job={job} url={url} />}
       <Container className="pb-16 pt-4 md:pb-24">
         <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div>
@@ -104,7 +107,15 @@ export default async function JobPage({ params }: JobPageProps) {
             </div>
 
             <div id="apply" className="mt-12 max-w-3xl scroll-mt-28">
-              <ApplicationForm jobSlug={job.slug} jobTitle={job.title} />
+              {!open ? (
+                <p>Applications for this role have closed.</p>
+              ) : (
+                <ApplicationForm
+                  jobSlug={job.slug}
+                  jobTitle={job.title}
+                  cvRequired={job.cvRequired || rule?.cv_required}
+                />
+              )}
             </div>
           </div>
 
@@ -128,7 +139,7 @@ export default async function JobPage({ params }: JobPageProps) {
                 href="#apply"
                 className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-brand-500 px-6 py-3 font-medium text-white transition-colors duration-500 hover:bg-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
-                Apply for this role
+                {!open ? 'Applications closed' : 'Apply for this role'}
               </a>
             </div>
             <div className="mt-6 rounded-lg bg-brand-50 p-6 text-[0.9375rem] text-finanza-text">

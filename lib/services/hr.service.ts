@@ -67,7 +67,9 @@ async function logHrAudit(
 
 async function assertManagerExists(db: PoolClient, managerId: string, excludeId?: string): Promise<void> {
   if (excludeId && managerId === excludeId) throw new ValidationError('An employee cannot be their own manager');
-  const { rows } = await db.query(`SELECT 1 FROM hr_employees WHERE id = $1`, [managerId]);
+  const { rows } = await db.query(`SELECT 1 FROM hr_employees WHERE id = $1 AND employment_status='active' FOR SHARE`, [
+    managerId,
+  ]);
   if (!rows.length) throw new ValidationError('manager not found');
 }
 
@@ -107,8 +109,8 @@ async function createEmployeeWith(db: PoolClient, actorId: string, data: CreateE
     ],
   );
   const employee = rows[0];
-  await seedOnboardingTasks(db, employee.id, employee.hire_date);
-  await logHrAudit(db, actorId, 'hr_employee.create', employee.id, null, employee);
+  await seedOnboardingTasks(db, employee.id, employee.hire_date, data.managerId, data.jobTitle);
+  await logHrAudit(db, actorId, 'hr_employee.create', employee.id, null, { status: employee.employment_status });
   return employee;
 }
 
@@ -175,7 +177,9 @@ export async function updateEmployee(actorId: string, id: string, updates: Updat
   if (!keys.length) throw new ValidationError('No fields to update');
 
   return withAdminDb(async (db) => {
-    const { rows: existingRows } = await db.query<Employee>(`SELECT * FROM hr_employees WHERE id = $1`, [id]);
+    const { rows: existingRows } = await db.query<Employee>(`SELECT * FROM hr_employees WHERE id = $1 FOR UPDATE`, [
+      id,
+    ]);
     if (!existingRows.length) throw new NotFoundError('Employee', id);
     const before = existingRows[0];
 
@@ -190,14 +194,23 @@ export async function updateEmployee(actorId: string, id: string, updates: Updat
       ...values,
     ]);
     const employee = rows[0];
-    await logHrAudit(db, actorId, 'hr_employee.update', id, before, employee);
+    await logHrAudit(
+      db,
+      actorId,
+      'hr_employee.update',
+      id,
+      { manager_id: before.manager_id },
+      { manager_id: employee.manager_id, changed_fields: keys },
+    );
     return employee;
   });
 }
 
 export async function terminateEmployee(actorId: string, id: string, data: TerminateEmployeeInput): Promise<Employee> {
   return withAdminDb(async (db) => {
-    const { rows: existingRows } = await db.query<Employee>(`SELECT * FROM hr_employees WHERE id = $1`, [id]);
+    const { rows: existingRows } = await db.query<Employee>(`SELECT * FROM hr_employees WHERE id = $1 FOR UPDATE`, [
+      id,
+    ]);
     if (!existingRows.length) throw new NotFoundError('Employee', id);
     const before = existingRows[0];
     if (before.employment_status === 'terminated') {
@@ -220,7 +233,21 @@ export async function terminateEmployee(actorId: string, id: string, data: Termi
       [id, data.terminationDate, data.reason ?? null],
     );
     const employee = rows[0];
-    await logHrAudit(db, actorId, 'hr_employee.terminate', id, before, employee);
+    await db.query(
+      `INSERT INTO hr_onboarding_tasks (employee_id, owner_employee_id, category, title, due_date, sort_order)
+       VALUES ($1,$2,'Offboarding','Review and revoke company accounts and document access',$3,100)`,
+      [id, before.manager_id, data.terminationDate],
+    );
+    await db.query('DELETE FROM hr_vacancy_managers WHERE employee_id=$1', [id]);
+    if (before.member_id) await db.query('DELETE FROM hr_reviewer_grants WHERE member_id=$1', [before.member_id]);
+    await logHrAudit(
+      db,
+      actorId,
+      'hr_employee.terminate',
+      id,
+      { status: before.employment_status },
+      { status: employee.employment_status },
+    );
     return employee;
   });
 }

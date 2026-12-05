@@ -68,6 +68,7 @@ const NAV: PortalNavSection[] = [
   {
     title: 'People',
     items: [
+      { href: '/admin/hr/work', label: 'My staff work', icon: ClipboardList },
       { href: '/admin/hr', label: 'HR', icon: Briefcase },
       { href: '/admin/careers', label: 'Careers', icon: UserPlus },
     ],

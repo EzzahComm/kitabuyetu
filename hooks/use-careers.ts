@@ -24,7 +24,7 @@ export function useSubmitApplication() {
       if (data.applicantPhone) formData.set('applicantPhone', data.applicantPhone);
       if (data.coverNote) formData.set('coverNote', data.coverNote);
       if (data.resume) formData.set('resume', data.resume);
-      return api.upload<{ id: string; status: string }>('/careers/apply', formData);
+      return api.upload<{ status: 'submitted' }>('/careers/apply', formData);
     },
   });
 }

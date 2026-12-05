@@ -1260,8 +1260,9 @@ export function useUpdateOnboardingTask(employeeId: string, taskId: string) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Careers (Phase 12 groundwork — job applications)
 // ─────────────────────────────────────────────────────────────────────────────
-export function useApplications(filters?: { jobSlug?: string; stage?: string }) {
+export function useApplications(filters?: { jobSlug?: string; stage?: string; page?: number }) {
   const params = new URLSearchParams();
+  if (filters?.page) params.set('page', String(filters.page));
   if (filters?.jobSlug) params.set('jobSlug', filters.jobSlug);
   if (filters?.stage) params.set('stage', filters.stage);
   const qs = params.toString();
@@ -1310,5 +1311,23 @@ export function useHireApplicant(id: string) {
       qc.invalidateQueries({ queryKey: ['admin', 'careers', 'applications'] });
       qc.invalidateQueries({ queryKey: ['admin', 'hr', 'employees'] });
     },
+  });
+}
+
+export function useCareersOverview() {
+  return useQuery({
+    queryKey: ['admin', 'careers', 'overview'],
+    queryFn: () =>
+      adminFetch<Awaited<ReturnType<typeof import('@/lib/services/hr-workflow').workflowOverview>>>(
+        '/api/admin/careers/overview',
+      ),
+  });
+}
+export function useHrAction(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (json: import('@/lib/validators/hr-workflow').HrActionInput) =>
+      adminFetch('/api/admin/careers/applications/' + id, { method: 'POST', json }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'careers'] }),
   });
 }

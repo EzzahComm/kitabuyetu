@@ -10,7 +10,7 @@ import { getSupabaseAdminClient } from './admin-client';
 export const RESUMES_BUCKET = 'resumes';
 
 /** Signed URL TTL for an admin viewing a resume from the applications pipeline. */
-export const RESUME_SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour
+export const RESUME_SIGNED_URL_TTL_SECONDS = 300;
 
 export class ResumeStorageUnavailableError extends Error {
   constructor() {
@@ -21,7 +21,7 @@ export class ResumeStorageUnavailableError extends Error {
 
 /** Upload one candidate's resume. Path should be unique per application (see careers.service.ts). */
 export async function uploadResume(path: string, body: Buffer, contentType: string): Promise<void> {
-  const sb = getSupabaseAdminClient();
+  const sb = getSupabaseAdminClient(10000);
   if (!sb) throw new ResumeStorageUnavailableError();
 
   const { error } = await sb.storage.from(RESUMES_BUCKET).upload(path, body, { contentType, upsert: false });
@@ -33,10 +33,10 @@ export async function createResumeSignedUrl(
   path: string,
   ttlSeconds: number = RESUME_SIGNED_URL_TTL_SECONDS,
 ): Promise<string> {
-  const sb = getSupabaseAdminClient();
+  const sb = getSupabaseAdminClient(10000);
   if (!sb) throw new ResumeStorageUnavailableError();
 
-  const { data, error } = await sb.storage.from(RESUMES_BUCKET).createSignedUrl(path, ttlSeconds);
+  const { data, error } = await sb.storage.from(RESUMES_BUCKET).createSignedUrl(path, ttlSeconds, { download: true });
   if (error || !data?.signedUrl) {
     throw new Error(`[supabase/resume-storage] createSignedUrl failed: ${error?.message ?? 'no URL returned'}`);
   }
