@@ -110,6 +110,78 @@ describe('C2B confirmation with a hashed MSISDN', () => {
     expect(Number(tx[0].amount)).toBe(500);
   });
 
+  it('routes a bare membership number to welfare and queues disabled loan references exactly once', async () => {
+    const { groupId, officerId } = await createTestGroup('chairperson');
+    await rawQuery("UPDATE groups SET workspace_modules = ARRAY['welfare'] WHERE id = $1", [groupId]);
+    const [membership] = await rawQuery<{ membership_no: string }>(
+      'SELECT membership_no FROM group_members WHERE group_id = $1 AND member_id = $2',
+      [groupId, officerId],
+    );
+    const welfare = c2bBody('TESTFOCUS1', membership.membership_no, 250, HASHED_MSISDN);
+    const disabled = c2bBody('TESTFOCUS2', `${membership.membership_no}-L`, 500, HASHED_MSISDN);
+    for (const callback of [welfare, disabled, welfare, disabled]) {
+      await handleC2BConfirmation(callback, '196.201.214.200', { skipIpCheck: true });
+    }
+
+    expect(
+      await rawQuery('SELECT amount::text FROM welfare_pool_contributions WHERE mpesa_receipt_number = $1', [
+        welfare.TransID,
+      ]),
+    ).toEqual([{ amount: '250.00' }]);
+    expect(await rawQuery('SELECT amount::text FROM mpesa_unrouted WHERE receipt = $1', [disabled.TransID])).toEqual([
+      { amount: '500.00' },
+    ]);
+    expect(
+      await rawQuery('SELECT id FROM contributions WHERE mpesa_receipt_number = ANY($1::text[])', [
+        [welfare.TransID, disabled.TransID],
+      ]),
+    ).toHaveLength(0);
+  });
+
+  it('applies the loan amount and sends only the excess to review for a loans-only group', async () => {
+    const { groupId, officerId } = await createTestGroup('chairperson');
+    await rawQuery("UPDATE groups SET workspace_modules = ARRAY['loans'] WHERE id = $1", [groupId]);
+    const [membership] = await rawQuery<{ id: string; membership_no: string }>(
+      'SELECT id, membership_no FROM group_members WHERE group_id = $1 AND member_id = $2',
+      [groupId, officerId],
+    );
+    const [loan] = await rawQuery<{ id: string }>(
+      `WITH new_loan AS (
+         INSERT INTO loans (group_id, member_id, group_membership_id, principal_amount, interest_rate,
+                            loan_term_months, status, outstanding_balance, total_repayable)
+         VALUES ($1,$2,$3,500,0,1,'active',500,500) RETURNING id
+       )
+       INSERT INTO loan_funding_splits (group_id, loan_id, funding_source_id, amount)
+       SELECT $1, id, (SELECT id FROM group_funding_sources WHERE group_id=$1 AND source_type='internal_savings'), 500
+       FROM new_loan RETURNING loan_id AS id`,
+      [groupId, officerId, membership.id],
+    );
+    await rawQuery(
+      `INSERT INTO loan_repayments (group_id, loan_id, member_id, group_membership_id, installment_number,
+                                    due_date, opening_balance, principal_component, interest_component,
+                                    total_due, closing_balance, status)
+       VALUES ($1,$2,$3,$4,1,CURRENT_DATE,500,500,0,500,0,'pending')`,
+      [groupId, loan.id, officerId, membership.id],
+    );
+
+    const payment = c2bBody('TESTFOCUS3', `${membership.membership_no}-L`, 700, HASHED_MSISDN);
+    await handleC2BConfirmation(payment, '196.201.214.200', { skipIpCheck: true });
+    await handleC2BConfirmation(payment, '196.201.214.200', { skipIpCheck: true });
+
+    expect(await rawQuery('SELECT status FROM loan_repayments WHERE loan_id = $1', [loan.id])).toEqual([
+      { status: 'completed' },
+    ]);
+    expect(await rawQuery('SELECT amount::text FROM mpesa_unrouted WHERE receipt = $1', [payment.TransID])).toEqual([
+      { amount: '200.00' },
+    ]);
+    expect(
+      await rawQuery('SELECT allocation_status FROM payments WHERE mpesa_receipt_number = $1', [payment.TransID]),
+    ).toEqual([{ allocation_status: 'unrouted' }]);
+    expect(
+      await rawQuery('SELECT id FROM contributions WHERE mpesa_receipt_number = $1', [payment.TransID]),
+    ).toHaveLength(0);
+  });
+
   it(
     'never files to unrouted when this exact receipt already has a completed payment ' +
       '(found 2026-08-26: a race between the STK success callback and a separate C2B ' +

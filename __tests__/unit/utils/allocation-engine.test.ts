@@ -3,7 +3,7 @@
  * account-suffix parser (A1/A3 inputs). The engine must be deterministic and
  * never guess — every branch here is an acceptance criterion from §20.
  */
-import { resolveProduct, type OpenPaymentRequest } from '@/lib/utils/allocation-engine';
+import { resolveProduct, resolveWorkspacePayment, type OpenPaymentRequest } from '@/lib/utils/allocation-engine';
 import { parseAccountRef } from '@/lib/utils/membership-no';
 
 const req = (over: Partial<OpenPaymentRequest>): OpenPaymentRequest => ({
@@ -137,5 +137,38 @@ describe('parseAccountRef — suffix handling (A1/A3 inputs)', () => {
     expect(parseAccountRef('BG 10253 4')).toEqual({ account: 'BG102534', suffix: null, invalidSuffix: false });
     expect(parseAccountRef('KYT-CONTR-KY1234567')).toMatchObject({ suffix: null, invalidSuffix: false });
     expect(parseAccountRef('INV-2026-000123')).toMatchObject({ suffix: null, invalidSuffix: false });
+  });
+});
+
+describe('focused workspace payment routing', () => {
+  it('uses the sole enabled destination when the stored default is disabled', () => {
+    expect(resolveWorkspacePayment(base, ['welfare'])).toMatchObject({ product: 'welfare', tier: 'A8' });
+    expect(resolveWorkspacePayment(base, ['loans'])).toMatchObject({ product: 'loan_repayment', tier: 'A8' });
+    expect(resolveWorkspacePayment(base, ['projects'])).toBeNull();
+    expect(resolveWorkspacePayment(base, ['loans', 'welfare'])).toBeNull();
+    expect(resolveWorkspacePayment(base, null)).toEqual(resolveProduct(base));
+  });
+
+  it('honours explicit destinations and queues disabled or ambiguous instructions', () => {
+    expect(resolveWorkspacePayment({ ...base, suffix: 'W' }, ['welfare'])).toMatchObject({ tier: 'A3' });
+    expect(resolveWorkspacePayment({ ...base, suffix: 'L' }, ['welfare'])).toBeNull();
+    const exact = req({ product: 'welfare' });
+    expect(resolveWorkspacePayment({ ...base, suffix: 'L', openRequests: [exact] }, ['welfare'])).toMatchObject({
+      requestId: exact.id,
+      tier: 'A2',
+    });
+    expect(resolveWorkspacePayment({ ...base, openRequests: [req({})] }, ['welfare'])).toBeNull();
+    expect(
+      resolveWorkspacePayment(
+        {
+          ...base,
+          openRequests: [
+            req({ amount: 300, product: 'welfare' }),
+            req({ id: 'r-2', amount: 700, product: 'loan_repayment' }),
+          ],
+        },
+        ['loans', 'welfare'],
+      ),
+    ).toBeNull();
   });
 });

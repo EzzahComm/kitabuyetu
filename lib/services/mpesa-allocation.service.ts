@@ -11,7 +11,13 @@ import type { PoolClient } from 'pg';
 import { logger } from '@/lib/logger';
 import { parseBillRefNumber, isSandboxTestRef, type RoutingDecision } from '@/lib/utils/mpesa-bill-ref';
 import type { ProductSuffix } from '@/lib/utils/membership-no';
-import { resolveProduct, type PaymentProduct, type ResolvedProduct } from '@/lib/utils/allocation-engine';
+import type { WorkspaceModules } from '@/lib/groups/workspace';
+import {
+  resolveWorkspacePayment,
+  workspaceAllowsPayment,
+  type PaymentProduct,
+  type ResolvedProduct,
+} from '@/lib/utils/allocation-engine';
 import { findOpenRequests, fulfilRequest } from './payment-requests.service';
 import { postContributionJournal } from './accounting.service';
 import { postLoanRepaymentJournal, postTemplatedJournal } from './posting-templates.service';
@@ -136,6 +142,7 @@ export async function applyLoanRepayment(db: PoolClient, stkReq: StkRequestRow, 
       phone: in_.phone,
       billRef: stkReq.account_reference,
       rawBody: in_.rawBody,
+      ownsPayment: true,
     },
     thirdPartyPhone: null,
     preferRepaymentId: stkReq.loan_repayment_id,
@@ -165,7 +172,9 @@ export async function routeToUnrouted(
     billRef?: string | null;
   },
 ): Promise<void> {
-  await db.query(
+  const {
+    rows: [queued],
+  } = await db.query<{ id: string }>(
     `INSERT INTO mpesa_unrouted
        (mpesa_transaction_id, receipt, phone, amount, bill_ref,
         reason, raw_payload, candidate_group_id)
@@ -173,7 +182,7 @@ export async function routeToUnrouted(
      FROM   mpesa_stk_requests s
      LEFT JOIN mpesa_transactions t ON t.id = s.mpesa_transaction_id
      WHERE  s.id = $8
-     ON CONFLICT (receipt) DO NOTHING`,
+     ON CONFLICT (receipt) DO NOTHING RETURNING id`,
     [
       in_.receipt,
       in_.phone,
@@ -187,15 +196,15 @@ export async function routeToUnrouted(
   );
 
   // Audit log entry (system-triggered, actor_id=null)
-  await db
-    .query(
+  if (queued) {
+    await db.query(
       `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
      VALUES ($1, NULL, $2, $3, $4, $5)`,
       [
         opts.candidateGroupId ?? null,
         'mpesa_allocation.route_to_unrouted',
         'mpesa_unrouted',
-        in_.receipt,
+        queued.id,
         JSON.stringify({
           receipt: in_.receipt,
           phone: in_.phone,
@@ -204,8 +213,8 @@ export async function routeToUnrouted(
           reason: opts.reason,
         }),
       ],
-    )
-    .catch(() => {}); // Non-critical audit logging
+    );
+  }
 
   logger.warn('[mpesa] routed to unrouted queue', {
     receipt: in_.receipt,
@@ -226,12 +235,16 @@ export async function resolveProductForMembership(
   hit: PaymentAccountHit,
   suffix: ProductSuffix | null,
   amount: number,
-): Promise<ResolvedProduct> {
+): Promise<{ resolved: ResolvedProduct | null; workspaceModules: WorkspaceModules }> {
   const [openRequests, defaults] = await Promise.all([
     findOpenRequests(db, hit.membershipId!),
     db
-      .query<{ member_default: PaymentProduct | null; group_default: PaymentProduct }>(
-        `SELECT gm.default_product AS member_default, g.default_product AS group_default
+      .query<{
+        member_default: PaymentProduct | null;
+        group_default: PaymentProduct;
+        workspace_modules: WorkspaceModules;
+      }>(
+        `SELECT gm.default_product AS member_default, g.default_product AS group_default, g.workspace_modules
        FROM   group_members gm JOIN groups g ON g.id = gm.group_id
        WHERE  gm.id = $1`,
         [hit.membershipId],
@@ -239,13 +252,18 @@ export async function resolveProductForMembership(
       .then((r) => r.rows[0]),
   ]);
 
-  return resolveProduct({
-    suffix,
-    openRequests,
-    memberDefault: defaults?.member_default ?? null,
-    groupDefault: defaults?.group_default ?? 'savings',
-    amount,
-  });
+  const workspaceModules = defaults?.workspace_modules ?? null;
+  const resolved = resolveWorkspacePayment(
+    {
+      suffix,
+      openRequests,
+      memberDefault: defaults?.member_default ?? null,
+      groupDefault: defaults?.group_default ?? 'savings',
+      amount,
+    },
+    workspaceModules,
+  );
+  return { resolved, workspaceModules };
 }
 
 /** Member has anything collectible on a loan (obligations, §4.1). */
@@ -286,6 +304,8 @@ export async function eligibilityGate(
 }
 
 export interface C2BFulfilmentInput {
+  /** The current transaction created or completed this receipt on the payment spine. */
+  ownsPayment?: boolean;
   groupId: string;
   route: RoutingDecision;
   receipt: string;
@@ -308,6 +328,7 @@ export interface DispatchArgs {
   thirdPartyPhone: string | null;
   /** Loan waterfall: try this installment first (STK pre-bound repayments). */
   preferRepaymentId?: string | null;
+  workspaceModules?: WorkspaceModules;
 }
 
 /**
@@ -316,6 +337,12 @@ export interface DispatchArgs {
  */
 export async function dispatchProduct(db: PoolClient, args: DispatchArgs): Promise<void> {
   const { fulfil } = args;
+  const workspaceModules =
+    args.workspaceModules === undefined ? await readPaymentWorkspace(db, args.groupId) : args.workspaceModules;
+  if (!workspaceAllowsPayment(workspaceModules, args.product)) {
+    await c2bToUnrouted(db, fulfil, 'other');
+    return;
+  }
 
   switch (args.product) {
     case 'savings':
@@ -331,7 +358,7 @@ export async function dispatchProduct(db: PoolClient, args: DispatchArgs): Promi
       break;
 
     case 'loan_repayment':
-      await applyLoanWaterfall(db, args);
+      if (!(await applyLoanWaterfall(db, { ...args, workspaceModules }))) return;
       break;
 
     case 'share':
@@ -396,7 +423,7 @@ export async function applyRegistrationFeeFromC2B(db: PoolClient, args: Dispatch
 }
 
 /** Auto-routed PayBill welfare contribution (§3.5 dispatch; audit H-3). */
-export async function applyWelfareFromC2B(db: PoolClient, args: DispatchArgs): Promise<void> {
+async function applyWelfareFromC2B(db: PoolClient, args: DispatchArgs): Promise<void> {
   const { fulfil } = args;
   const note =
     `Auto-routed from PayBill ${fulfil.billRef} [${args.tier}]` +
@@ -409,11 +436,11 @@ export async function applyWelfareFromC2B(db: PoolClient, args: DispatchArgs): P
      VALUES ($1,$2,
              (SELECT gm.id FROM group_members gm
               WHERE gm.group_id = $1 AND gm.member_id = $2),
-             $3,'regular','mpesa',$4,
+             $3,'regular','mpesa',$4::text,
              EXTRACT(MONTH FROM CURRENT_DATE)::smallint,
              EXTRACT(YEAR  FROM CURRENT_DATE)::smallint,
              $5,
-             (SELECT id FROM payments WHERE mpesa_receipt_number = $4))
+             (SELECT id FROM payments WHERE mpesa_receipt_number = $4::text))
      ON CONFLICT (payment_id) WHERE payment_id IS NOT NULL DO NOTHING
      RETURNING id`,
     [args.groupId, args.memberId, fulfil.amount.toFixed(2), fulfil.receipt, note],
@@ -549,14 +576,28 @@ export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export async function readPaymentWorkspace(db: PoolClient, groupId: string): Promise<WorkspaceModules> {
+  const { rows } = await db.query<{ workspace_modules: WorkspaceModules }>(
+    'SELECT workspace_modules FROM groups WHERE id = $1',
+    [groupId],
+  );
+  return rows[0]?.workspace_modules ?? null;
+}
+
 /**
  * Loan-repayment waterfall (§3.5): the amount flows across the member's due
  * installments oldest-first; any excess falls to the next tier (savings) —
  * never a negative receivable. Obligations-only memberships (§4.1) get no
  * savings leftover: the excess parks unrouted instead.
  */
-export async function applyLoanWaterfall(db: PoolClient, args: DispatchArgs): Promise<void> {
+export async function applyLoanWaterfall(db: PoolClient, args: DispatchArgs): Promise<boolean> {
   const { fulfil } = args;
+  const workspaceModules =
+    args.workspaceModules === undefined ? await readPaymentWorkspace(db, args.groupId) : args.workspaceModules;
+  if (!workspaceAllowsPayment(workspaceModules, 'loan_repayment')) {
+    await c2bToUnrouted(db, fulfil, 'other');
+    return false;
+  }
 
   // Pre-bound installments (STK) are absorbed first; the rest oldest-first.
   const { rows: due } = await db.query<{ id: string }>(
@@ -628,6 +669,9 @@ export async function applyLoanWaterfall(db: PoolClient, args: DispatchArgs): Pr
       // Suspended/inactive: savings not permitted — park the excess.
       leftoverNote = 'excess_unrouted';
       await c2bToUnrouted(db, { ...fulfil, amount: remaining }, 'membership_inactive');
+    } else if (!workspaceAllowsPayment(workspaceModules, 'savings')) {
+      await c2bToUnrouted(db, { ...fulfil, amount: remaining }, 'other');
+      return false;
     } else if (segments.length === 0) {
       // Nothing due at all (e.g. suffix -L with no loan): whole amount to savings.
       await applyContributionFromC2B(db, {
@@ -635,7 +679,7 @@ export async function applyLoanWaterfall(db: PoolClient, args: DispatchArgs): Pr
         memberId: args.memberId,
         thirdPartyPhone: args.thirdPartyPhone,
       });
-      return;
+      return true;
     } else {
       leftoverNote = 'excess_to_savings';
       const contributionId = await insertSavingsContribution(db, {
@@ -651,6 +695,9 @@ export async function applyLoanWaterfall(db: PoolClient, args: DispatchArgs): Pr
     }
   }
 
+  // A partially applied focused-workspace receipt remains visible for review
+  // until the unmatched balance can be resolved.
+  if (leftoverNote === 'excess_unrouted' && workspaceModules !== null) return false;
   if (segments.length > 0) {
     await markSpineAllocated(db, fulfil.receipt, {
       isThirdParty: !!args.thirdPartyPhone,
@@ -663,6 +710,7 @@ export async function applyLoanWaterfall(db: PoolClient, args: DispatchArgs): Pr
       },
     });
   }
+  return true;
 }
 
 /**
@@ -732,7 +780,7 @@ export async function insertSavingsContribution(
   return contributionId;
 }
 
-export async function applyContributionFromC2B(
+async function applyContributionFromC2B(
   db: PoolClient,
   in_: C2BFulfilmentInput & { memberId: string; thirdPartyPhone?: string | null },
 ): Promise<void> {
@@ -786,11 +834,11 @@ export async function c2bToUnrouted(
   // sitting unresolved, all of them exact-receipt duplicates of payments that
   // had already activated a subscription or posted a contribution via STK,
   // none of them missing money).
-  const { rows: dup } = await db.query<{ id: string; status: string }>(
-    `SELECT id, status FROM payments WHERE mpesa_receipt_number = $1 LIMIT 1`,
+  const { rows: dup } = await db.query<{ id: string; status: string; allocation_status: string }>(
+    `SELECT id, status, allocation_status FROM payments WHERE mpesa_receipt_number = $1 LIMIT 1`,
     [in_.receipt],
   );
-  if (dup[0]?.status === 'completed') {
+  if (dup[0]?.status === 'completed' && !(in_.ownsPayment && dup[0].allocation_status === 'received')) {
     logger.info('[mpesa/c2b] duplicate of an already-completed payment — not filing to unrouted', {
       receipt: in_.receipt,
       paymentId: dup[0].id,
@@ -800,27 +848,29 @@ export async function c2bToUnrouted(
     return;
   }
 
-  await db.query(
+  const {
+    rows: [queued],
+  } = await db.query<{ id: string }>(
     `INSERT INTO mpesa_unrouted
        (mpesa_transaction_id, receipt, phone, amount, bill_ref,
         reason, raw_payload, candidate_group_id)
-     SELECT t.id, $1, $2, $3, $4, $5, $6::jsonb, $7
+     SELECT t.id, $1::text, $2, $3, $4, $5, $6::jsonb, $7
      FROM   mpesa_transactions t
-     WHERE  t.mpesa_receipt_number = $1
-     ON CONFLICT (receipt) DO NOTHING`,
+     WHERE  t.mpesa_receipt_number = $1::text
+     ON CONFLICT (receipt) DO NOTHING RETURNING id`,
     [in_.receipt, in_.phone, in_.amount.toFixed(2), in_.billRef, reason, in_.rawBody, in_.groupId],
   );
 
   // Audit log entry (system-triggered, actor_id=null)
-  await db
-    .query(
+  if (queued) {
+    await db.query(
       `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
      VALUES ($1, NULL, $2, $3, $4, $5)`,
       [
         in_.groupId,
         'mpesa_allocation.c2b_unrouted',
         'mpesa_unrouted',
-        in_.receipt,
+        queued.id,
         JSON.stringify({
           receipt: in_.receipt,
           phone: in_.phone,
@@ -829,8 +879,8 @@ export async function c2bToUnrouted(
           reason,
         }),
       ],
-    )
-    .catch(() => {});
+    );
+  }
 
   logger.warn('[mpesa/c2b] routed to unrouted queue', {
     receipt: in_.receipt,

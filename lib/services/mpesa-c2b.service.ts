@@ -33,8 +33,6 @@ import {
   type C2BFulfilmentInput,
   type StkRequestRow,
   dispatchProduct,
-  applyWelfareFromC2B,
-  applyContributionFromC2B,
   c2bToUnrouted,
   resolveProductForMembership,
   eligibilityGate,
@@ -219,7 +217,7 @@ export async function handleC2BConfirmation(
       }>('SELECT id, group_id, status, ends_at FROM campaigns WHERE account_code = $1', [campaignCode]);
       const camp = campRows[0];
       if (camp) {
-        await recordC2BInbound(db, camp.group_id, body, phone, amount, rawBody);
+        if (!(await recordC2BInbound(db, camp.group_id, body, phone, amount, rawBody))) return;
         // Ended or not-yet-live campaigns must not accept money silently:
         // park it for ops to refund or reassign.
         if (camp.status !== 'active' || (camp.ends_at && new Date(camp.ends_at) <= new Date())) {
@@ -227,6 +225,7 @@ export async function handleC2BConfirmation(
             db,
             {
               groupId: camp.group_id,
+              ownsPayment: true,
               route,
               receipt: body.TransID,
               amount,
@@ -261,10 +260,11 @@ export async function handleC2BConfirmation(
     const parsed = parseAccountRef(body.BillRefNumber);
     const hit = await lookupPaymentAccount(db, parsed.account);
     if (hit && (hit.kind === 'membership_no' || hit.kind === 'legacy_code') && hit.groupId) {
-      await recordC2BInbound(db, hit.groupId, body, phone, amount, rawBody);
+      if (!(await recordC2BInbound(db, hit.groupId, body, phone, amount, rawBody))) return;
 
       const fulfil: C2BFulfilmentInput = {
         groupId: hit.groupId,
+        ownsPayment: true,
         route,
         receipt: body.TransID,
         amount,
@@ -280,7 +280,11 @@ export async function handleC2BConfirmation(
       }
 
       // §3.5 A2–A8: resolve the product deterministically.
-      const resolved = await resolveProductForMembership(db, hit, parsed.suffix, amount);
+      const { resolved, workspaceModules } = await resolveProductForMembership(db, hit, parsed.suffix, amount);
+      if (!resolved) {
+        await c2bToUnrouted(db, fulfil, 'other');
+        return;
+      }
 
       // §4.1 per-state eligibility: active → all products; suspended/inactive
       // → obligations only. When an obligations-only membership has due
@@ -295,6 +299,7 @@ export async function handleC2BConfirmation(
 
       await dispatchProduct(db, {
         product,
+        workspaceModules,
         requestId: gate === 'force_loan' ? null : resolved.requestId,
         amountVariance: resolved.amountVariance,
         tier: gate === 'force_loan' ? 'state_machine' : resolved.tier,
@@ -374,9 +379,10 @@ export async function handleC2BConfirmation(
     }
 
     // 5. Record the inbound, then route to the matching domain action.
-    await recordC2BInbound(db, groupId, body, phone, amount, rawBody);
+    if (!(await recordC2BInbound(db, groupId, body, phone, amount, rawBody))) return;
     await fulfilC2B(db, {
       groupId,
+      ownsPayment: true,
       route,
       receipt: body.TransID,
       amount,
@@ -406,7 +412,7 @@ async function recordC2BInbound(
   phone: string,
   amount: number,
   rawBody: string,
-): Promise<void> {
+): Promise<boolean> {
   const { rows: txnRows } = await db.query<{ id: string }>(
     `INSERT INTO mpesa_transactions
        (group_id, transaction_type, direction, mpesa_receipt_number,
@@ -479,6 +485,7 @@ async function recordC2BInbound(
     const existing = await spinePaymentId(db, body.TransID);
     if (existing) await logPaymentEvent(db, existing, 'replayed', { path: 'c2b' });
   }
+  return Boolean(rows[0]);
 }
 
 /**
@@ -600,7 +607,7 @@ async function fulfilC2B(db: PoolClient, in_: C2BFulfilmentInput): Promise<void>
     // treasurer-mediated (class/price cannot be guessed).
     const thirdPartyPhone = memberPhone && memberPhone !== in_.phone ? in_.phone : null;
     if (route.kind === 'welfare') {
-      await applyWelfareFromC2B(db, {
+      await dispatchProduct(db, {
         product: 'welfare',
         requestId: null,
         amountVariance: false,
@@ -614,7 +621,17 @@ async function fulfilC2B(db: PoolClient, in_: C2BFulfilmentInput): Promise<void>
     } else if (route.kind === 'share') {
       await c2bToUnrouted(db, in_, 'other');
     } else {
-      await applyContributionFromC2B(db, { ...in_, memberId, thirdPartyPhone });
+      await dispatchProduct(db, {
+        product: 'savings',
+        requestId: null,
+        amountVariance: false,
+        tier: 'legacy_ref',
+        obligationsOnly: false,
+        groupId: in_.groupId,
+        memberId,
+        fulfil: in_,
+        thirdPartyPhone,
+      });
     }
     return;
   }

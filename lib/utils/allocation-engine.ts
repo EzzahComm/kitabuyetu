@@ -1,3 +1,5 @@
+import type { WorkspaceModule, WorkspaceModules } from '@/lib/groups/workspace';
+
 /**
  * Product allocation engine — the pure decision core of payment architecture
  * §3.5 (decision table A1–A9). Deterministic: same input → same outcome,
@@ -17,8 +19,18 @@
  * the caller supplies open requests (already expiry-filtered) and defaults.
  */
 
-export type PaymentProduct =
-  'savings' | 'loan_repayment' | 'welfare' | 'share' | 'investment' | 'fine' | 'registration' | 'subscription';
+export const PAYMENT_PRODUCTS = [
+  'savings',
+  'loan_repayment',
+  'welfare',
+  'share',
+  'investment',
+  'fine',
+  'registration',
+  'subscription',
+] as const;
+
+export type PaymentProduct = (typeof PAYMENT_PRODUCTS)[number];
 
 export interface OpenPaymentRequest {
   id: string;
@@ -103,4 +115,49 @@ export function resolveProduct(input: ResolveProductInput): ResolvedProduct {
 
   // A8 — group default.
   return { product: input.groupDefault, requestId: null, entityId: null, amountVariance: false, tier: 'A8' };
+}
+
+const paymentModules: Record<PaymentProduct, WorkspaceModule | null> = {
+  savings: 'savings',
+  share: 'savings',
+  fine: 'savings',
+  welfare: 'welfare',
+  loan_repayment: 'loans',
+  investment: 'investments',
+  subscription: null,
+  registration: null,
+};
+
+export function requiredPaymentWorkspaceModule(product: PaymentProduct): WorkspaceModule | null {
+  return paymentModules[product];
+}
+
+export function workspaceAllowsPayment(modules: WorkspaceModules, product: PaymentProduct): boolean {
+  const required = requiredPaymentWorkspaceModule(product);
+  return modules === null || required === null || modules.includes(required);
+}
+
+export function resolveWorkspacePayment(input: ResolveProductInput, modules: WorkspaceModules): ResolvedProduct | null {
+  const resolved = resolveProduct(input);
+  if (modules === null) return resolved;
+
+  // Explicit instructions remain authoritative. If that destination is
+  // disabled, review the receipt instead of applying it to a different fund.
+  if (resolved.tier === 'A2' || resolved.tier === 'A3' || resolved.tier === 'A4') {
+    return workspaceAllowsPayment(modules, resolved.product) ? resolved : null;
+  }
+  if (resolved.tier === 'A5') return null;
+
+  const candidates: PaymentProduct[] = ['savings', 'welfare', 'loan_repayment'];
+  const available = candidates.filter((product) => workspaceAllowsPayment(modules, product));
+  const configured = [input.memberDefault, input.groupDefault].find(
+    (product): product is PaymentProduct => product !== null && workspaceAllowsPayment(modules, product),
+  );
+  const fallback = configured ?? (available.length === 1 ? available[0] : null);
+  if (!fallback) return null;
+  return resolveProduct({
+    ...input,
+    memberDefault: fallback === input.memberDefault ? fallback : null,
+    groupDefault: fallback,
+  });
 }

@@ -14,6 +14,7 @@ import { logger } from '@/lib/logger';
 // loudly rather than silently prompt nobody. The safe variant is for the
 // inbound callback, where the phone is only recorded.
 import { normalizePhone, safeNormalizePhone, UNKNOWN_PAYER_PHONE } from '@/lib/utils/phone';
+import { workspaceAllowsPayment } from '@/lib/utils/allocation-engine';
 import { toMpesaAmount } from '@/lib/utils/currency';
 import type { PlanType, SubscriptionProduct, BillingCycle } from '@/types/enums';
 import { notifyMember } from './notifications.service';
@@ -35,6 +36,7 @@ import {
   type StkRequestRow,
   type FulfilmentInput,
   fulfilMatchingRequest,
+  readPaymentWorkspace,
   applyLoanRepayment,
   routeToUnrouted,
 } from './mpesa-allocation.service';
@@ -1015,6 +1017,11 @@ async function activateSubscriptionFromSTK(db: PoolClient, stkReq: StkRequestRow
 }
 
 async function applyContributionFromSTK(db: PoolClient, stkReq: StkRequestRow, in_: FulfilmentInput): Promise<void> {
+  if (!workspaceAllowsPayment(await readPaymentWorkspace(db, stkReq.group_id), 'savings')) {
+    await routeToUnrouted(db, stkReq, in_, { reason: 'other', candidateGroupId: stkReq.group_id });
+    return;
+  }
+
   // Registry-first (payment architecture §3.7): when the STK request's
   // AccountReference is a membership number (or legacy code) bound to a
   // payment-eligible membership of THIS group, that identifies the member —
