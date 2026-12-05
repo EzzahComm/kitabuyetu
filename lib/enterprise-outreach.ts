@@ -6,6 +6,9 @@ export const OUTREACH_SIGNATURE = [
   'www.kitabuyetu.co.ke',
 ].join('\n');
 
+export const OUTREACH_ELIGIBILITY = ['pending', 'eligible', 'ineligible'] as const;
+export type OutreachEligibility = (typeof OUTREACH_ELIGIBILITY)[number];
+
 export type OutreachDraft = {
   id: string;
   organization: string;
@@ -15,6 +18,8 @@ export type OutreachDraft = {
   subject: string;
   body: string;
   status: 'draft' | 'pending_review' | 'approved';
+  eligibility: OutreachEligibility;
+  eligibility_reason: string | null;
   revision: number;
   submitted_by: string | null;
 };
