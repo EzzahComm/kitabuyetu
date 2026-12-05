@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
+  Mail,
   Building2,
   Users,
   CreditCard,
@@ -80,6 +81,13 @@ function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
                   icon: CreditCard,
                   keywords: 'revenue subscriptions quotations invoices receipts documents pdf mrr',
                   run: go('/admin/billing-admin'),
+                },
+                {
+                  id: 'enterprise-outreach',
+                  label: 'Enterprise Outreach',
+                  icon: Mail,
+                  keywords: 'crm sales prospects campaigns draft approval',
+                  run: go('/admin/enterprise-outreach'),
                 },
               ]
             : []),
