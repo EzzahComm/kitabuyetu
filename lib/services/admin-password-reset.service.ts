@@ -32,7 +32,7 @@ import { BCRYPT_ROUNDS } from './members.service';
 const RESET_TTL_MINUTES = 30;
 const GENERIC_ERROR = 'Invalid or expired reset link';
 
-const PLATFORM_ROLES = ['super_admin', 'support', 'organization_coordinator'];
+const PLATFORM_ROLES = ['super_admin', 'ceo', 'support', 'organization_coordinator'];
 
 // See password-reset.service.ts's RESET_START_MIN_MS — same rationale: the
 // email-send branch is awaited only when a matching staff account exists.

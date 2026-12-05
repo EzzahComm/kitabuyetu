@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withSuperAdminRole } from '@/lib/auth/middleware';
 import { ok, badRequest } from '@/lib/utils/response';
 import { createOrgInvitation } from '@/lib/services/organization-members.service';
 
@@ -16,7 +16,7 @@ const inviteSchema = z.object({
 
 /** POST — invite a new staff member by email (Phase 2, two-channel verification). */
 export function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return withPlatformRole(req, 'super_admin', async (auth) => {
+  return withSuperAdminRole(req, async (auth) => {
     const { id } = await params;
     const body = await req.json();
     const parsed = inviteSchema.safeParse(body);

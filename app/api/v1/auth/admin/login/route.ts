@@ -50,7 +50,7 @@ const LOCKOUT_MINUTES = env.LOGIN_LOCKOUT_MINUTES;
 
 const DECOY_HASH = '$2a$10$abcdefghijklmnopqrstuuMUbfYNQK3vFq2KCRGzlz7QnxJ.O3.lG';
 
-const PLATFORM_ROLES = ['super_admin', 'support', 'organization_coordinator'] as const;
+const PLATFORM_ROLES = ['super_admin', 'ceo', 'support', 'organization_coordinator'] as const;
 type AdminPlatformRole = (typeof PLATFORM_ROLES)[number];
 
 // Two login surfaces, one shared MFA/token pipeline (see route doc comment
@@ -59,7 +59,7 @@ type AdminPlatformRole = (typeof PLATFORM_ROLES)[number];
 // organization_coordinator is /enterprise/login-only; support is
 // /admin-login-only.
 const SURFACE_ALLOWED_ROLES: Record<'platform' | 'organization', readonly AdminPlatformRole[]> = {
-  platform: ['super_admin', 'support'],
+  platform: ['super_admin', 'ceo', 'support'],
   organization: ['super_admin', 'organization_coordinator'],
 };
 

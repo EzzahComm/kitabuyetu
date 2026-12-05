@@ -11,6 +11,7 @@ afterAll(resetDatabase);
 it('edits an existing staff account in its organization with audit history and a retained phone', async () => {
   const { organizationId, coordinatorId } = await createTestOrganization();
   const { organizationId: otherOrg, coordinatorId: administratorId } = await createTestOrganization();
+  await rawQuery("UPDATE members SET platform_role = 'super_admin' WHERE id = $1", [administratorId]);
   const [before] = await rawQuery<{ phone: string }>('SELECT phone FROM members WHERE id=$1', [coordinatorId]);
 
   const edit = (id: string, platformRole: 'super_admin' | 'support', confirmEmail: boolean) =>

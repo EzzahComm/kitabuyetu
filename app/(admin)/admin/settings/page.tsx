@@ -57,8 +57,8 @@ export default function AdminSettingsPage() {
         </CardContent>
       </Card>
 
-      {staff?.platformRole === 'super_admin' && <C2BRegistrationCard />}
-      {staff?.platformRole === 'super_admin' && <WeeklyContributionDefaultCard />}
+      {(staff?.platformRole === 'super_admin' || staff?.platformRole === 'ceo') && <C2BRegistrationCard />}
+      {(staff?.platformRole === 'super_admin' || staff?.platformRole === 'ceo') && <WeeklyContributionDefaultCard />}
 
       {/* Session */}
       <Card>
