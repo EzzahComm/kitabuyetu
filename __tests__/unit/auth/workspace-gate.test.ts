@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { withDb } from '@/lib/db';
-import { assertWorkspaceAccess } from '@/lib/auth/workspace-gate';
+import { __resetWorkspaceCache, assertWorkspaceAccess } from '@/lib/auth/workspace-gate';
 import { canUseWorkspacePage, requiredWorkspaceModule } from '@/lib/groups/workspace';
 import { WorkspaceModuleListSchema } from '@/lib/groups/workspace.schema';
 import { CreateAdditionalGroupSchema } from '@/lib/validators/auth.schema';
@@ -11,7 +11,10 @@ const read = jest.mocked(withDb);
 const auth = { groupId: 'welfare-group', userId: 'member', role: 'member' } as const;
 const request = (path: string) => new NextRequest(`http://localhost${path}`);
 
-beforeEach(() => read.mockReset());
+beforeEach(() => {
+  __resetWorkspaceCache();
+  read.mockReset();
+});
 
 it('enforces the current group’s choice on direct reads and mutation paths', async () => {
   read.mockResolvedValue({ rows: [{ workspace_modules: ['welfare'] }] });
@@ -46,4 +49,15 @@ it('rejects empty, duplicated and unknown module selections', () => {
     workspaceModules: ['welfare'],
   };
   expect(CreateAdditionalGroupSchema.parse(input).workspaceModules).toEqual(['welfare']);
+});
+
+it('reuses workspace grants and refreshes a cached denial after a module is enabled', async () => {
+  read.mockResolvedValueOnce({ rows: [{ workspace_modules: ['welfare'] }] });
+  await assertWorkspaceAccess(request('/api/v1/welfare'), auth);
+  await assertWorkspaceAccess(request('/api/v1/welfare/last-mile'), auth);
+  expect(read).toHaveBeenCalledTimes(1);
+
+  read.mockResolvedValueOnce({ rows: [{ workspace_modules: ['welfare', 'loans'] }] });
+  await expect(assertWorkspaceAccess(request('/api/v1/loans'), auth)).resolves.toBeUndefined();
+  expect(read).toHaveBeenCalledTimes(2);
 });
