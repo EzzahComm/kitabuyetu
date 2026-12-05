@@ -30,7 +30,7 @@ import {
   btnPrimary,
   patternBandStyle,
 } from '@/components/marketing/finanza';
-import { getOpenJobs } from '@/lib/cms/sanity';
+import { openVacancies } from '@/lib/services/hr-vacancies';
 
 export const metadata: Metadata = marketingMetadata({
   path: '/careers',
@@ -123,7 +123,7 @@ const HOW_TO_APPLY = [
  * nothing published.
  */
 export default async function CareersPage() {
-  const jobs = await getOpenJobs();
+  const jobs = await openVacancies();
   const roleCount = jobs.length === 1 ? '1 open role' : `${jobs.length} open roles`;
 
   return (

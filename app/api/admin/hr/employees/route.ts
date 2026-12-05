@@ -1,12 +1,12 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withHrAccess } from '@/lib/auth/hr';
 import { createEmployee, listEmployees, type EmploymentStatus } from '@/lib/services/hr.service';
 import { CreateEmployeeSchema } from '@/lib/validators/hr.schema';
 import { ok, created } from '@/lib/utils/response';
 
 export function GET(req: NextRequest): Promise<Response> {
-  return withPlatformRole(req, 'super_admin', async () => {
+  return withHrAccess(req, async () => {
     const params = req.nextUrl.searchParams;
     const employees = await listEmployees({
       status: (params.get('status') as EmploymentStatus | null) ?? undefined,
@@ -18,7 +18,7 @@ export function GET(req: NextRequest): Promise<Response> {
 }
 
 export function POST(req: NextRequest): Promise<Response> {
-  return withPlatformRole(req, 'super_admin', async (ctx) => {
+  return withHrAccess(req, async (ctx) => {
     const input = CreateEmployeeSchema.parse(await req.json());
     const employee = await createEmployee(ctx.userId, input);
     return created(employee);

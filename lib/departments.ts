@@ -9,9 +9,10 @@
  * address can change without a code change.
  *
  * Mailboxes (cPanel, kitabuyetu.co.ke): info, admin, billing, support, hr,
- * enterprise. There is deliberately no careers@ or sales@ mailbox: recruiting
- * goes to hr@, enterprise sales enquiries to enterprise@.
+ * enterprise and careers. Candidate replies use the dedicated Careers inbox.
  */
+
+export const CAREERS_EMAIL = 'careers@kitabuyetu.co.ke';
 
 export type Department = 'general' | 'admin' | 'billing' | 'support' | 'hr' | 'enterprise';
 
@@ -65,7 +66,7 @@ export const DEPARTMENTS: Record<Department, DepartmentInfo> = {
     id: 'hr',
     label: 'Human resources & recruiting',
     email: 'hr@kitabuyetu.co.ke',
-    handles: 'Job applications from /careers, staff and employee matters.',
+    handles: 'Employee onboarding and staff matters.',
     platformRole: 'super_admin',
   },
   enterprise: {

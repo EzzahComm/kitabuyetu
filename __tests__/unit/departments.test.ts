@@ -3,13 +3,14 @@ import { ActivityEventType, ALL_EVENT_TYPES } from '@/lib/notifications/activity
 import { getAdminRecipients } from '@/lib/notifications/config';
 import { CONTACT } from '@/components/marketing/routes';
 
-/** The six real cPanel mailboxes on kitabuyetu.co.ke. */
+/** The organization-owned cPanel mailboxes on kitabuyetu.co.ke. */
 const MAILBOXES = [
   'info@kitabuyetu.co.ke',
   'admin@kitabuyetu.co.ke',
   'billing@kitabuyetu.co.ke',
   'support@kitabuyetu.co.ke',
   'hr@kitabuyetu.co.ke',
+  'careers@kitabuyetu.co.ke',
   'enterprise@kitabuyetu.co.ke',
 ];
 
@@ -24,7 +25,7 @@ describe('departments', () => {
     expect(new Set(Object.values(DEPARTMENTS).map((d) => d.email)).size).toBe(6);
   });
 
-  it('public contact details use only real mailboxes (no careers@ / sales@)', () => {
+  it('public contact details route applicants to the Careers mailbox', () => {
     for (const e of [
       CONTACT.email,
       CONTACT.careersEmail,
@@ -34,7 +35,7 @@ describe('departments', () => {
     ]) {
       expect(MAILBOXES).toContain(e);
     }
-    expect(CONTACT.careersEmail).toBe('hr@kitabuyetu.co.ke');
+    expect(CONTACT.careersEmail).toBe('careers@kitabuyetu.co.ke');
   });
 
   it('allows a per-department override from the environment', () => {

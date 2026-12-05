@@ -23,6 +23,7 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
   in_progress: 'In progress',
   done: 'Done',
   skipped: 'Skipped',
+  cancelled: 'Cancelled',
 };
 
 const STATUS_VARIANT: Record<TaskStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -30,12 +31,13 @@ const STATUS_VARIANT: Record<TaskStatus, 'default' | 'secondary' | 'outline' | '
   in_progress: 'secondary',
   done: 'default',
   skipped: 'destructive',
+  cancelled: 'secondary',
 };
 
 const EMPTY_FORM = { category: '', title: '', description: '', dueDate: '' };
 
 function isOverdue(dueDate: string | null, status: TaskStatus): boolean {
-  if (!dueDate || status === 'done' || status === 'skipped') return false;
+  if (!dueDate || !['pending', 'in_progress'].includes(status)) return false;
   return dueDate < new Date().toISOString().slice(0, 10);
 }
 
@@ -69,7 +71,7 @@ function TaskRow({ employeeId, task }: { employeeId: string; task: OnboardingTas
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <p
-            className={`text-sm font-medium ${task.status === 'done' || task.status === 'skipped' ? 'text-muted-foreground line-through' : ''}`}
+            className={`text-sm font-medium ${!['pending', 'in_progress'].includes(task.status) ? 'text-muted-foreground line-through' : ''}`}
           >
             {task.title}
           </p>

@@ -1,6 +1,6 @@
 import { z } from 'zod/v3';
 
-export const HR_ONBOARDING_TASK_STATUSES = ['pending', 'in_progress', 'done', 'skipped'] as const;
+export const HR_ONBOARDING_TASK_STATUSES = ['pending', 'in_progress', 'done', 'skipped', 'cancelled'] as const;
 
 export const AddOnboardingTaskSchema = z.object({
   category: z.string().trim().min(1, 'Category is required').max(50),

@@ -201,6 +201,9 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   );
 
   // Transactional outbox drain (payment architecture §12).
+  if (['staging', 'receipts', 'pilot', 'approved'].includes(process.env.HR_MAIL_MODE ?? '')) {
+    queued.hr_mail_drain = await safe('hr_mail_drain', {}, { priority: 5, dedup_key: 'hr_mail_drain' });
+  }
   queued.outbox_dispatch = await safe('outbox_dispatch', {}, { priority: 8, dedup_key: 'outbox_dispatch' });
 
   // ── Hourly — payment-spine orphan monitor (§16) ────────────────

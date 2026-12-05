@@ -1,0 +1,48 @@
+# Careers and HR operations
+
+## Release and pilot
+
+1. Apply migration 228 to an isolated staging database. Deploy the branch with `HR_MAIL_MODE=off`. The migration preserves existing applications, including those without a CV. It creates no historical messages. Use synthetic staff and applicants in staging.
+2. Configure the existing Sanity vacancy source, Upstash Redis, private Supabase Storage and the five-minute authenticated cron. Allow the scanner runtime to reach Storage. Run a synthetic application through the actual form, scan its CV, assign a reviewer and confirm a hire. Verify a repeated confirmation returns the same employee.
+3. Store `CAREERS_SMTP_PASSWORD` and `HR_SMTP_PASSWORD` separately as server-only environment secrets. Each username is its full address. Both use `mail.kitabuyetu.co.ke` with implicit TLS on SMTP 465 and IMAP 993. Run `python3 scripts/check-hr-mail.py` on the deployed worker network. It checks authentication without sending mail or reading inbox contents.
+4. Have the mailbox administrator verify the provider quota, delegated mailbox access and sender signing. Inspect a test recipient’s Authentication-Results for aligned SPF or DKIM and a passing DMARC result. Record the actual DKIM selector. The public DNS check during development found an SPF policy and a key at the default DKIM selector. The DMARC TXT query returned no matching policy. Both mail ports timed out from the development machine.
+5. In staging set `HR_MAIL_MODE=staging`, `HR_MAIL_TEST_RECIPIENTS` to exact synthetic addresses, and `HR_MAIL_START_AT` to a UTC launch timestamp. Set both hourly budgets from verified provider capacity. Test the shared-inbox reply path. Use a fresh timestamp for production cutover so test and historical rows remain outside the send window.
+6. Release `receipts` first. After approval of one hire, select its precise employee UUID with `HR_MAIL_PILOT_EMPLOYEE_ID` and use `pilot`. That mode continues receipts and admits onboarding only for that employee. Expand to `approved` after the pilot. Interview, offer, rejection and backlog emails each require a recorded HR approval. Set mode to `off` to stop future dispatch. Drain or reconcile any in-flight attempt before rotating secrets.
+
+## People and workflow
+
+**People → Careers** shows role and stage filters, owner, age, next action, mail health and individual histories. Vacancy settings can close intake, require a CV and assign a hiring manager. Sanity must also list an open vacancy. Its CV requirement takes precedence when stricter. The public endpoint reads the authoritative posting and records its title.
+
+A super admin grants or revokes reviewer access under **HR reviewer access**. The grantee needs an active employee record linked to an active backoffice support account. HR can manage applications, private files and personnel. Hiring managers and employees open **My staff work** in the backoffice, or `/me/staff` with a linked member session. Managers see candidates for their assigned vacancies and tasks belonging to their team. Employees see their own tasks, assigned work and explicitly shared documents. The private tables use RLS and deny public Data API access. All privileged service reads validate scope on the server.
+
+**Confirm hire** is available at the offer stage. Record the acceptance reference, manager and start date. Create a new employee or choose a matching active employee with the same email, manager and start date. The transaction links the application, seeds or reuses the checklist and queues one welcome. The checklist includes departmental training, a probation review, owners and due dates. Termination revokes reviewer and vacancy grants and creates an access-revocation task. The responsible manager or HR records completion after disabling external accounts and recovering documents. Existing group memberships may cover independent customer roles and require individual access review.
+
+Keep replies in the organization’s delegated Careers and HR inboxes. Match the opaque reference in the subject to the application or employee. The search path for a candidate is `/admin/careers/<application UUID>`. HR records the match on the application. Route unmatched mail to the delegated reviewer and confirm identity before linking. Inbox access and delegation are administered by the mailbox provider.
+
+## Capacity and recovery
+
+| Setting | Behavior |
+| --- | --- |
+| `CAREERS_IP_ATTEMPTS_PER_10M` | Defaults to 5. Uses Vercel’s trusted forwarded IP. Unknown networks share one key. |
+| `CAREERS_GLOBAL_ATTEMPTS_PER_10M` | Defaults to 120 across instances. A rejected IP does not consume shared capacity. |
+| `CAREERS_EMAIL_ROLE_ATTEMPTS_PER_HOUR` | Defaults to 3 per normalized address and vacancy. Duplicate and suppressed submissions have identical public responses. |
+| `HR_SMTP_PROVIDER_PER_HOUR` | Set the usable shared SMTP allowance after reserving headroom and accounting for other applications. |
+| `HR_MAIL_PER_HOUR` | Set a positive number below the provider budget. The general SMTP adapter uses the remainder. Database reservations enforce spacing across instances. Single-message cron ticks give HR a practical ceiling of 12 per hour at five-minute cadence. |
+
+The IP and global counters expire after ten minutes. Email-role counters expire after one hour. Keys use HMACs. Public capacity limits return 429 and Retry-After. Redis outages return 503. Multipart intake accepts one PDF of up to 4 MiB inside a bounded request with ten seconds for the incoming body. Test a hiring event on shared networks before increasing per-IP limits.
+
+The dedicated outbox separates durable acceptance of the application from SMTP. Each worker claims one indexed due record and commits the claim before contacting the provider. It rechecks the live stage, employee, recipient, suppression list and due task group. Onboarding check-ins are grouped by employee and due date. Completed, skipped, and cancelled tasks are ineligible. Definite transient rejections use exponential backoff and jitter, with an explicit retry delay when the SMTP server supplies one. The worker allows five attempts within seven days of eligibility. A hard invalid-recipient bounce suppresses further sends. Authentication failures and repeated quota failures pause the sender. The Careers dashboard reports paused routes, retry counts, oldest due age, bounces and individual failures.
+
+**Accepted** means the SMTP server accepted the message. If a trusted provider bridge supplies delivery evidence, set a separate random `HR_DELIVERY_HMAC_SECRET`. POST JSON with `eventId`, `mailId` (the UUID in the outgoing Message-ID) and `outcome` (`delivered` or `hard_bounce`) to `/api/v1/email/webhooks/hr`. Include Content-Length, `x-hr-timestamp` in Unix seconds and the lowercase hex HMAC-SHA256 of `timestamp + "." + rawBody` in `x-hr-signature`. The endpoint accepts five minutes of clock skew, deduplicates event IDs and preserves hard-bounce suppression on late events. An ordinary cPanel SMTP mailbox does not itself provide this callback.
+
+Expired leases and ambiguous timeouts go to **Needs review**. Reconcile the stable Message-ID `<outbox-uuid@kitabuyetu.co.ke>` against the provider log. If non-acceptance is confirmed, use **Review replay** on the application and confirm the individual retry. If delivery is uncertain, leave the event in review. Correct the root cause and re-run the sender checks before using **Resume route**. Each approval, replay, route recovery and provider outcome records structured audit data.
+
+## Private files and retention
+
+Use a dedicated isolated operator runtime with the required database and private-bucket permissions. Install ClamAV with current definitions. Schedule `npx tsx scripts/hr-files.ts scan-cvs` to scan at most 20 files per invocation. Legacy CVs also need clearance before download. A clean result allows a five-minute signed download. Scanner failures keep documents inaccessible. HR imports a scanned PDF with `npx tsx scripts/hr-files.ts import-document EMPLOYEE_UUID contract PATH employee`. Supported kinds are contract, identity and payroll. Use visibility `hr` for HR-only access. Keep source files and scanner output off shared logs.
+
+Run `npx tsx scripts/hr-orphan-files.ts` daily to identify up to 50 unreferenced objects older than 24 hours. Run with `apply` after reviewing the listed identifiers. Set `HR_REJECTED_RETENTION_DAYS` to HR’s approved retention period. `npx tsx scripts/hr-retention.ts` lists eligible closed records. After a legal-hold check, `npx tsx scripts/hr-retention.ts purge APPLICATION_UUID` deletes one rejected application and its CV. Queued, uncertain and in-flight mail blocks this operation. Policy owners must set employee, payroll, external mailbox and immutable audit retention separately. Keep mail deduplication and suppression data for the active correspondence period. Close access on departure and review operator access and log retention at each release.
+
+## Verification
+
+Run `npm test -- --runInBand`, `npm run typecheck`, and `npm run build`. Apply the migrations to disposable PostgreSQL before running `npm run test:integration -- careers-hr-workflow`. The workflow test mocks SMTP, uses synthetic records and exercises real transactions. It covers six concurrent submissions, four concurrent hire confirmations, one receipt/checklist/welcome, stale and skipped work, scoped manager visibility, duplicate signed delivery events, throttling, authentication failure, hard bounce, and ambiguous SMTP outcomes. In a separate Redis 7.4 run, 5 of 18 simultaneous IP attempts and 3 of 9 email-role attempts were admitted.

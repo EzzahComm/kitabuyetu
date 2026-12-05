@@ -11,7 +11,7 @@
  * previous version of the footer shipped 10 dead links out of 16 (see its own
  * note in git history) — "the link works" is checked here, once.
  * ──────────────────────────────────────────────────────────────────────────── */
-import { DEPARTMENTS } from '@/lib/departments';
+import { CAREERS_EMAIL, DEPARTMENTS } from '@/lib/departments';
 
 export const ROUTES = {
   home: '/',
@@ -287,7 +287,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
 export const CONTACT = {
   email: DEPARTMENTS.general.email,
   // Recruiting goes to the HR mailbox (there is no careers@ mailbox).
-  careersEmail: DEPARTMENTS.hr.email,
+  careersEmail: CAREERS_EMAIL,
   supportEmail: DEPARTMENTS.support.email,
   billingEmail: DEPARTMENTS.billing.email,
   enterpriseEmail: DEPARTMENTS.enterprise.email,
