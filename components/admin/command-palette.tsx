@@ -73,7 +73,7 @@ function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
             run: go('/admin/groups'),
           },
           { id: 'members', label: 'Members', icon: Users, keywords: 'users people accounts', run: go('/admin/users') },
-          ...(user?.platformRole === 'super_admin'
+          ...(user?.platformRole === 'super_admin' || user?.platformRole === 'ceo'
             ? [
                 {
                   id: 'billing',
@@ -87,7 +87,7 @@ function useAdminCommandGroups(query: string): CommandPaletteGroup[] {
                   label: 'Enterprise Outreach',
                   icon: Mail,
                   keywords: 'crm sales prospects campaigns draft approval',
-                  run: go('/admin/enterprise-outreach'),
+                  run: go('/admin/marketing/enterprise-outreach'),
                 },
               ]
             : []),

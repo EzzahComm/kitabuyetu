@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useAuth } from '@/lib/auth/context';
 import { useRouter } from 'next/navigation';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { Search, MoreHorizontal, ShieldCheck, UserCog } from 'lucide-react';
@@ -44,6 +45,7 @@ interface AdminUserRow {
 
 const PLATFORM_ROLE_BADGE: Record<string, 'destructive' | 'warning' | 'default' | 'secondary'> = {
   super_admin: 'destructive',
+  ceo: 'default',
   support: 'warning',
   organization_coordinator: 'default',
   member: 'secondary',
@@ -51,6 +53,7 @@ const PLATFORM_ROLE_BADGE: Record<string, 'destructive' | 'warning' | 'default' 
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
+  ceo: 'CEO',
   support: 'Support',
   organization_coordinator: 'Organization Coordinator',
   member: 'Member',
@@ -58,6 +61,8 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function UsersPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const canManageRoles = user?.platformRole === 'super_admin';
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -161,6 +166,7 @@ export default function UsersPage() {
             >
               <option value="">All roles</option>
               <option value="super_admin">Super Admin</option>
+              <option value="ceo">CEO</option>
               <option value="support">Support</option>
               <option value="organization_coordinator">Organization Coordinator</option>
               <option value="chairperson">Group Admin</option>
@@ -282,34 +288,35 @@ export default function UsersPage() {
           {
             key: 'actions',
             header: '',
-            render: (u) => (
-              <div onClick={(e) => e.stopPropagation()}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                      <MoreHorizontal size={14} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem disabled={!u.group_id} onClick={() => openAssignRole(u)}>
-                      <UserCog size={13} className="mr-2" /> Assign Group Role
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setEditUser({
-                          id: u.id,
-                          name: `${u.first_name} ${u.last_name}`,
-                          role: u.platform_role ?? 'member',
-                        });
-                        setNewRole(u.platform_role ?? 'member');
-                      }}
-                    >
-                      <ShieldCheck size={13} className="mr-2" /> Change Platform Role
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            ),
+            render: (u) =>
+              canManageRoles && (
+                <div onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
+                        <MoreHorizontal size={14} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem disabled={!u.group_id} onClick={() => openAssignRole(u)}>
+                        <UserCog size={13} className="mr-2" /> Assign Group Role
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setEditUser({
+                            id: u.id,
+                            name: `${u.first_name} ${u.last_name}`,
+                            role: u.platform_role ?? 'member',
+                          });
+                          setNewRole(u.platform_role ?? 'member');
+                        }}
+                      >
+                        <ShieldCheck size={13} className="mr-2" /> Change Platform Role
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ),
           },
         ]}
       />
@@ -340,6 +347,7 @@ export default function UsersPage() {
               <option value="support">Support Officer</option>
               <option value="organization_coordinator">Organization Coordinator</option>
               <option value="super_admin">Super Admin</option>
+              <option value="ceo">CEO</option>
             </select>
           </div>
           <DialogFooter>

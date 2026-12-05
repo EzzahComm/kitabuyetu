@@ -40,7 +40,7 @@ import { useApiClientAuth } from '@/hooks/use-shell-auth';
  * "BACKOFFICE" badge) so staff never mistake the privileged context for
  * a tenant dashboard.
  */
-const ADMIN_ROLES = ['super_admin', 'support'] as const;
+const ADMIN_ROLES = ['super_admin', 'ceo', 'support'] as const;
 type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

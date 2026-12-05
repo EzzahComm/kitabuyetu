@@ -1145,7 +1145,7 @@ export async function listPlatformUsers(params: { page: number; limit: number; s
       idx++;
     }
     if (role) {
-      conds.push(`(m.platform_role = $${idx} OR gm.role = $${idx})`);
+      conds.push(`(m.platform_role::text = $${idx} OR gm.role::text = $${idx})`);
       vals.push(role);
       idx++;
     }

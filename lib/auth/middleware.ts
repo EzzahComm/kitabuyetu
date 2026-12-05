@@ -167,7 +167,12 @@ export function getBackofficeContext(req: NextRequest): BackofficeContext {
   if (!userId || !platformRole) {
     throw new UnauthorizedError('Missing backoffice authentication context');
   }
-  if (platformRole !== 'super_admin' && platformRole !== 'support' && platformRole !== 'organization_coordinator') {
+  if (
+    platformRole !== 'super_admin' &&
+    platformRole !== 'ceo' &&
+    platformRole !== 'support' &&
+    platformRole !== 'organization_coordinator'
+  ) {
     throw new ForbiddenError(`Role '${platformRole}' is not a valid backoffice role`);
   }
   return {
@@ -206,9 +211,35 @@ export function withPlatformRole(
 ): Promise<Response> {
   const list = Array.isArray(allowed) ? allowed : [allowed];
   return withBackofficeAuth(req, async (ctx) => {
-    if (!list.includes(ctx.platformRole)) {
+    const delegated = ctx.platformRole === 'ceo' && list.includes('super_admin');
+    if (!list.includes(ctx.platformRole) && !delegated) {
       throw new ForbiddenError(`Role '${ctx.platformRole}' cannot perform this action. Allowed: ${list.join(', ')}`);
     }
+    if (ctx.platformRole === 'ceo') await requireCurrentPlatformRole(ctx.userId, 'ceo');
+    return handler(ctx);
+  });
+}
+
+async function requireCurrentPlatformRole(userId: string, role: 'ceo' | 'super_admin'): Promise<void> {
+  const { withAdminDb } = await import('@/lib/db');
+  const active = await withAdminDb(async (db) => {
+    const result = await db.query('SELECT 1 FROM public.members WHERE id = $1 AND platform_role = $2 AND is_active', [
+      userId,
+      role,
+    ]);
+    return Boolean(result.rowCount);
+  });
+  if (!active) throw new ForbiddenError('Your platform role changed. Sign in again.');
+}
+
+/** Account administration requires an actual super-admin session. */
+export function withSuperAdminRole(
+  req: NextRequest,
+  handler: (ctx: BackofficeContext) => Promise<Response>,
+): Promise<Response> {
+  return withBackofficeAuth(req, async (ctx) => {
+    if (ctx.platformRole !== 'super_admin') throw new ForbiddenError('Super-admin access is required');
+    await requireCurrentPlatformRole(ctx.userId, 'super_admin');
     return handler(ctx);
   });
 }
