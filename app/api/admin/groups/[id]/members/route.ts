@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withPlatformRole, withSuperAdminRole } from '@/lib/auth/middleware';
 import { ok, created, badRequest } from '@/lib/utils/response';
 import { listGroupMembers, createGroupMember } from '@/lib/services/admin.service';
 import { isValidKenyanPhone } from '@/lib/utils/phone';
@@ -40,7 +40,7 @@ const createSchema = z.object({
  * createGroupMember's own comment for why this existed as a gap.
  */
 export function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return withPlatformRole(req, 'super_admin', async (auth) => {
+  return withSuperAdminRole(req, async (auth) => {
     const { id } = await params;
     const parsed = createSchema.safeParse(await req.json());
     if (!parsed.success) return badRequest(parsed.error.errors[0].message);

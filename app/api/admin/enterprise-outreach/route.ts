@@ -2,8 +2,8 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
-import { OUTREACH_ELIGIBILITY, type OutreachDraft } from '@/lib/enterprise-outreach';
-import { badRequest, created, errorResponse, ok } from '@/lib/utils/response';
+import { OUTREACH_ELIGIBILITY, type OutreachDraft, type OutreachDraftSummary } from '@/lib/enterprise-outreach';
+import { badRequest, created, errorResponse, notFound, ok } from '@/lib/utils/response';
 
 const messageFields = {
   subject: z
@@ -76,6 +76,32 @@ const transitions = {
 
 export async function GET(request: NextRequest) {
   return withPlatformRole(request, 'super_admin', async () => {
+    const id = request.nextUrl.searchParams.get('id');
+    if (id !== null) {
+      if (!z.string().uuid().safeParse(id).success) return badRequest('Invalid draft ID');
+      const draft = await withAdminDb(async (db) => {
+        const {
+          rows: [row],
+        } = await db.query<OutreachDraft>(
+          'SELECT *, source_checked_on::text FROM public.enterprise_outreach_drafts WHERE id = $1',
+          [id],
+        );
+        return row;
+      });
+      return draft ? ok(draft) : notFound('Prospect draft not found');
+    }
+
+    if (request.nextUrl.searchParams.get('view') === 'summary') {
+      const drafts = await withAdminDb(async (db) => {
+        const { rows } = await db.query<OutreachDraftSummary>(
+          `SELECT id, organization, email, subject, status, eligibility, revision, submitted_by
+             FROM public.enterprise_outreach_drafts ORDER BY organization, id`,
+        );
+        return rows;
+      });
+      return ok(drafts);
+    }
+
     const drafts = await withAdminDb(async (db) => {
       const { rows } = await db.query<OutreachDraft>(
         'SELECT *, source_checked_on::text FROM public.enterprise_outreach_drafts ORDER BY organization, id',
@@ -98,36 +124,41 @@ export async function POST(request: NextRequest) {
         : [parsed.data];
 
     const drafts = await withAdminDb(async (db) => {
-      const inserted = [];
-      for (const { organization, email, source_url, source_checked_on, subject, body } of prospects) {
-        const {
-          rows: [draft],
-        } = await db.query<OutreachDraft>(
-          `INSERT INTO public.enterprise_outreach_drafts
+      const { rows } = await db.query<OutreachDraft>(
+        `WITH imported AS (
+           SELECT DISTINCT ON (contact->>'email') contact, position
+             FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS source(contact, position)
+            ORDER BY contact->>'email', position
+         ),
+         inserted AS (
+           INSERT INTO public.enterprise_outreach_drafts
              (organization, email, source_url, source_checked_on, subject, body, status, submitted_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           SELECT contact->>'organization', contact->>'email', contact->>'source_url',
+                  (contact->>'source_checked_on')::date, contact->>'subject', contact->>'body', $2, $3
+             FROM imported
+            ORDER BY contact->>'email'
            ON CONFLICT (email) DO NOTHING
-           RETURNING *, source_checked_on::text`,
-          [
-            organization,
-            email,
-            source_url,
-            source_checked_on,
-            subject,
-            body,
-            batch ? 'pending_review' : 'draft',
-            batch ? userId : null,
-          ],
-        );
-        if (!draft) continue;
-        await db.query(
-          `INSERT INTO public.enterprise_outreach_review_events (draft_id, actor_id, revision, action)
-           VALUES ($1, $2, $3, $4)`,
-          [draft.id, userId, draft.revision, batch ? 'submit' : 'create'],
-        );
-        inserted.push(draft);
-      }
-      return inserted;
+           RETURNING *
+         ),
+         recorded AS (
+           INSERT INTO public.enterprise_outreach_review_events (draft_id, actor_id, revision, action)
+           SELECT id, $4, revision, $5 FROM inserted
+           RETURNING draft_id
+         )
+         SELECT inserted.*, inserted.source_checked_on::text
+           FROM inserted
+           JOIN recorded ON recorded.draft_id = inserted.id
+           JOIN imported ON imported.contact->>'email' = inserted.email
+          ORDER BY imported.position`,
+        [
+          JSON.stringify(prospects),
+          batch ? 'pending_review' : 'draft',
+          batch ? userId : null,
+          userId,
+          batch ? 'submit' : 'create',
+        ],
+      );
+      return rows;
     });
 
     if (batch) return created({ drafts, duplicates: prospects.length - drafts.length });

@@ -23,7 +23,7 @@ export type LoanStatus =
 export type PaymentMethod = 'mpesa' | 'cash' | 'bank_transfer' | 'cheque' | 'standing_order';
 export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded' | 'reversed';
 export type MemberRole = 'chairperson' | 'treasurer' | 'secretary' | 'member';
-export type PlatformRole = 'super_admin' | 'support' | 'organization_coordinator' | 'member';
+export type PlatformRole = 'super_admin' | 'ceo' | 'support' | 'organization_coordinator' | 'member';
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export type JournalStatus = 'draft' | 'posted' | 'void';
 export type NotificationType = 'sms' | 'in_app' | 'email';
@@ -95,6 +95,7 @@ export const ORGANIZATION_TYPES = Object.keys(ORGANIZATION_TYPE_LABELS) as [Orga
 
 export const ROLE_HIERARCHY: Record<MemberRole | PlatformRole, number> = {
   super_admin: 100,
+  ceo: 90,
   chairperson: 80,
   treasurer: 60,
   secretary: 40,

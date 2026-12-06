@@ -30,3 +30,8 @@ export type OutreachDraft = {
   revision: number;
   submitted_by: string | null;
 };
+
+export type OutreachDraftSummary = Pick<
+  OutreachDraft,
+  'id' | 'organization' | 'email' | 'subject' | 'status' | 'eligibility' | 'revision' | 'submitted_by'
+>;

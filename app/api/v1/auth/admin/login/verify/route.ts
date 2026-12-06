@@ -54,7 +54,7 @@ import type { AdminLoginResponse, NeedsOrgSelection } from '@/types/api.types';
 const MAX_ATTEMPTS = env.MAX_LOGIN_ATTEMPTS;
 const LOCKOUT_MINUTES = env.LOGIN_LOCKOUT_MINUTES;
 
-const PLATFORM_ROLES = ['super_admin', 'support', 'organization_coordinator'] as const;
+const PLATFORM_ROLES = ['super_admin', 'ceo', 'support', 'organization_coordinator'] as const;
 type AdminPlatformRole = (typeof PLATFORM_ROLES)[number];
 
 interface MemberRow {
