@@ -35,20 +35,20 @@ const intakeSchema = z.union([
 ]);
 
 const introductionTopics = {
-  savings_groups: 'savings group records, contributions and reporting',
-  enterprise_development: 'group enrolment and reporting for enterprise development programmes',
-  community_programmes: 'group records and programme reporting across locations',
+  savings_groups: 'digitising savings, welfare and financial records for every group',
+  enterprise_development: 'giving programme managers one real-time view of participating groups and their finances',
+  community_programmes: 'coordinating group records across teams, locations and field offices',
 };
 
 function generateIntroduction(prospect: z.infer<typeof contactSchema> & { focus: keyof typeof introductionTopics }) {
   const topic = introductionTopics[prospect.focus];
   return {
-    subject: 'An introduction to Kitabu Yetu Enterprise',
-    body: `Hello ${prospect.organization} team,
+    subject: 'Digitise group savings and welfare records in real time',
+    body: `Hello ${prospect.organization} programme team,
 
-I’m reaching out to introduce Kitabu Yetu Enterprise. Our platform helps programme teams coordinate participating groups and consolidate reporting while each group manages its own records.
+I’m reaching out because Kitabu Yetu helps programme managers digitise savings, welfare and financial records for chamas and community groups. Each group keeps its own records, while authorised teams get a shared, real-time view of contributions, welfare activity, balances and reports across locations.
 
-Would your team be open to a 20-minute demonstration focused on ${topic}?
+The result is ${topic}, without waiting for paper books, spreadsheets or end-of-month consolidation. Would you be open to a 20-minute demonstration with your programme and finance leads?
 
 If you prefer that we do not follow up, please reply to let us know.`,
   };
