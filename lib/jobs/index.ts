@@ -87,6 +87,11 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   queued.email_campaign_process = (await hasDueEmailSchedule())
     ? await safe('email_campaign_process', {}, { priority: 5, dedup_key: 'email_campaign_process' })
     : null;
+  queued.enterprise_outreach_inbox_sync = await safe(
+    'enterprise_outreach_inbox_sync',
+    {},
+    { priority: 5, dedup_key: 'enterprise_outreach_inbox_sync' },
+  );
 
   // Replaces the old lib/queue-based per-recipient campaign fan-out — claims a
   // batch of 'pending' email_campaign_recipients rows for in-flight

@@ -30,6 +30,7 @@ export type JobType =
   | 'notify_weekly_savings_update' // Weekly savings-update SMS to EVERY active member (total contributed, group total, outstanding vs weekly-contribution-default.service.ts's per-group/platform target) — unlike notify_contribution_reminders, not limited to groups with a configured plan (Monday 09:00 EAT)
   | 'sms_birthday_reminders' // Birthday SMS for opted-in groups (daily 07:00 UTC, alongside email_birthday)
   | 'hr_mail_drain'
+  | 'enterprise_outreach_inbox_sync'
   | 'outbox_dispatch' // Drain the transactional event_outbox (every 5 min)
   | 'payment_orphan_monitor' // Alert on completed payments stuck in allocation_status='received' (hourly)
   | 'disbursement_orphan_monitor' // Alert on B2C disbursements stuck 'dispatched' with no callback (hourly)
