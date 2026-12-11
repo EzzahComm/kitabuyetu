@@ -123,6 +123,13 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       return { message: 'HR mail tick completed', ...(await drainHrMail()) };
     }
 
+    case 'enterprise_outreach_inbox_sync': {
+      const { readEnterpriseMailbox } = await import('@/lib/enterprise-outreach-imap');
+      const { persistEnterpriseOutreachMessages } = await import('@/lib/services/enterprise-outreach-inbox.service');
+      const result = await persistEnterpriseOutreachMessages(await readEnterpriseMailbox());
+      return { message: 'Enterprise outreach inbox sync completed', ...result };
+    }
+
     case 'outbox_dispatch':
       return handleOutboxDispatch();
 
