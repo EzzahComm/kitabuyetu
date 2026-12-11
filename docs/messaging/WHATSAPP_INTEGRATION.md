@@ -83,3 +83,15 @@ The current increment introduces no migration. To pause, keep `WHATSAPP_LIVE_SEN
 - Full unit suite passed 1,239 tests across 125 suites, including 11 new WhatsApp tests. Ten tests are marked TODO.
 - Embedded PostgreSQL exercised the delivery-update SQL against the existing WhatsApp table migration. Recipient and direction mismatches, duplicate historical IDs, duplicate delivery, and out-of-order statuses were covered.
 - Meta HTTP delivery, live credentials, tenant-role integration and financial operations require staging fixtures and account access. Production validation was limited to read-only catalog inspection.
+
+### Meta test sender callback setup
+
+1. Use a staging HTTPS callback ending in `/api/v1/webhooks/whatsapp`. Set `WHATSAPP_BUSINESS_ID=27367207272904019` and `WHATSAPP_PHONE_ID=1194888107033399` for the supplied Meta test sender. Meta's status payload uses the Messaging account ID as `entry.id`.
+2. Set `WHATSAPP_APP_SECRET` to the Meta App Secret and generate a separate `WHATSAPP_VERIFY_TOKEN` in the staging secret store. Keep `WHATSAPP_LIVE_SENDS=false`.
+3. In the Meta App Dashboard, go to **WhatsApp → Configuration**, or **Use cases → Customize → Configuration** for the WhatsApp use case. Set the callback URL and the matching verify token, then subscribe to `messages` with `whatsapp_business_messaging` permission. Apply this to the test account only.
+4. Use Meta's test callback to verify receipt. The route accepts bodies up to 3 MB. Meta may retry failed callbacks for up to seven days, so use event timestamps and retain the furthest status. Confirm a delivery update against a staged outbound row that already contains the provider message ID and recipient.
+5. The template sent directly through Graph API returned `accepted` and bypassed Kitabu Yetu's outbound table. Its message ID has no corresponding row in this app. Use Meta's test logs or the recipient to confirm that send. For full app verification, use a staged outbound fixture and check that a delivery callback updates it.
+
+The current route correlates individual Kenyan phone recipients. Username-only business-scoped IDs, group participant statuses and `played` voice receipts need separate identity and status support before they can update records.
+
+[Meta webhook overview](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/) · [Meta status payload reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status/)

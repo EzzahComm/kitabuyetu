@@ -92,3 +92,11 @@ it('returns a retryable response when persistence fails', async () => {
   mockQuery.mockRejectedValue(new Error('database unavailable'));
   expect((await POST(signed(JSON.stringify(callback())))).status).toBe(503);
 });
+
+it('accepts a signed callback at the byte limit and rejects larger bodies', async () => {
+  const envelope = JSON.stringify(callback('waba', 'sender', []));
+  const body = envelope + ' '.repeat(3_000_000 - Buffer.byteLength(envelope));
+  expect((await POST(signed(body))).status).toBe(200);
+  expect((await POST(signed(body + ' '))).status).toBe(413);
+  expect(mockQuery).not.toHaveBeenCalled();
+});

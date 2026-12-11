@@ -9,6 +9,8 @@ import { safeNormalizePhone } from '@/lib/utils/phone';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const MAX_WEBHOOK_BYTES = 3_000_000;
+
 const statusEvent = z.object({
   id: z.string().min(1).max(120),
   status: z.enum(['sent', 'delivered', 'read', 'failed']),
@@ -61,7 +63,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!signature || !/^sha256=[a-f0-9]{64}$/i.test(signature)) {
     return new NextResponse('Invalid signature', { status: 401 });
   }
-  const raw = Buffer.from(await req.arrayBuffer());
+  const raw = await readWebhookBody(req);
+  if (!raw) return new NextResponse('Payload too large', { status: 413 });
+
   const expected = createHmac('sha256', secret).update(raw).digest();
   if (!timingSafeEqual(Buffer.from(signature.slice(7), 'hex'), expected)) {
     return new NextResponse('Invalid signature', { status: 401 });
@@ -100,6 +104,28 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   return NextResponse.json({ received: true, statuses, messages: 0, errors: 0 });
+}
+
+async function readWebhookBody(req: NextRequest): Promise<Buffer | null> {
+  if (!req.body) return Buffer.alloc(0);
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, size);
+      size += value.byteLength;
+      if (size > MAX_WEBHOOK_BYTES) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 async function applyStatusUpdate(event: z.infer<typeof statusEvent>): Promise<number> {
