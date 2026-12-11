@@ -339,8 +339,9 @@ export default function EnterpriseOutreachPage() {
         <div>
           <p className="font-medium">Draft review only</p>
           <p className="text-muted-foreground">
-            Approval records a review decision. Delivery is disabled. Planned sender and reply address:{' '}
-            {OUTREACH_SENDER.address}.
+            Approval records a review decision. The campaign is for programme managers digitising group savings, welfare
+            and financial records with real-time access across teams. Delivery is disabled. Planned sender and reply
+            address: {OUTREACH_SENDER.address}.
           </p>
         </div>
       </div>
