@@ -178,7 +178,7 @@ export async function getAccessToken(): Promise<string> {
   const creds = Buffer.from(`${CONSUMER_KEY}:${CONSUMER_SECRET}`).toString('base64');
   const { data } = await axios.get<{ access_token: string; expires_in: string }>(
     `${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
-    { headers: { Authorization: `Basic ${creds}` }, timeout: 15_000 },
+    { headers: { Authorization: `Basic ${creds}` }, timeout: 15_000, maxRedirects: 0 },
   );
 
   const ttlMs = parseInt(data.expires_in, 10) * 1_000;
@@ -199,6 +199,7 @@ async function makeClient(): Promise<AxiosInstance> {
     baseURL: BASE_URL,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     timeout: 30_000,
+    maxRedirects: 0,
   });
 }
 
