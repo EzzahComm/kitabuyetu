@@ -1,0 +1,43 @@
+# Communications API
+
+All paths use existing session middleware, the normal success envelope and server-side schema validation. Group routes require Kitabu Yetu entitlement and the outreach module when workspace modules are restricted. Roles are re-read from active memberships. Organization routes use the backoffice audience and the lead check. Platform operations require a super administrator. No browser receives a Meta token or Daraja secret.
+
+## Group routes under /api/v1/communications
+
+| Method | Suffix | Body or response | Access |
+|---|---|---|---|
+| GET | preferences | Effective category opt-ins, permissions and pilot availability | Active member |
+| POST | preferences | category, allowed. Consent is scoped to the current number and group | Self |
+| GET | wallet | Balances, funding attempts, usage, templates, campaigns and permitted statements | Secretary, chairperson, treasurer |
+| GET | statement | Optional kind and before ledger ID. Returns 50 postings and a next cursor | Treasurer or chairperson |
+| POST | draft | templateId, memberIds and parameters. One per officer per group for 24 hours. Re-select schedule and payer on restore | Secretary or chairperson |
+| POST | quote | templateId, memberIds (1–1,000), parameters, optional sponsorId and scheduledAt (UTC) | Secretary, chairperson |
+| POST | confirm | quoteId. A duplicate returns the existing authorization | Same initiator |
+| POST | cancel | quoteId. Releases only unsent items | Initiator or chairperson |
+| POST | budget | daily, monthly, preferred and threshold in integer cents | Treasurer, chairperson |
+| POST | topups | phone, kes in whole KES and requestId UUID | Secretary, chairperson, treasurer |
+
+Request a fresh quote after funding or changing recipients. Expiry is the earlier of ten minutes or rate expiry. The displayed maximum includes tax. A low balance, expired or invalidated quote returns a conflict. A blocked feature returns forbidden. No retry should generate a new request ID for the same payment.
+
+## Organization routes under /api/admin/organization/communications
+
+GET wallet, GET statement and POST budget or topups use the lead’s own organization wallet. POST sponsors takes groupId, optional programId, category, monthly cents, recipients, ends (UTC), roles and numeric priority. POST revoke accepts the sponsorship id. No personal or group debit is inferred.
+
+## Platform routes under /api/admin/communications
+
+| Method | Suffix | Operation |
+|---|---|---|
+| GET | overview | Current-month results, open reviews, recent wallets, price versions and approvals |
+| POST | prices | Publish attested price with version, category, rules, minimumQuantity, verified, effectiveAt, expiresAt and optional organizationId |
+| POST | templates | Register attested groupId, providerId, name, language, category, version, purpose, variables and body with verified true |
+| POST | archive | Disable a template by id before adding a new version |
+| POST | status | Wallet id, reason and frozen, suspended or active status |
+| POST | reconcile | Top-up id. Uses stored authenticated evidence and a provider query |
+| POST | adjustments | Reason plus kind and source. reverse or refund uses entryId as a string. release uses intentId. promotion uses walletId and cents |
+| POST | approve | Adjustment id. Original requester cannot approve |
+
+Validation is in `lib/communications`. Category values are utility, marketing and authentication. Pricing also accepts service. Statement money is encoded as decimal strings of integer cents. Report revenue and costs use mills. Display timestamps in Africa/Nairobi. Treat phone inputs, callback payloads and parameters as sensitive. Limit access to records by purpose. The statement supports cursor pagination, transaction type filters and CSV downloads of the visible page. PDF, date filters and full-range exports remain open.
+
+### Role details
+
+System roles are mapped in `lib/communications/controls.ts`. A custom role must also carry the applicable permissions in the existing role record. These are `communications.wallet.view`, `communications.wallet.topup`, `communications.view_usage`, `communications.budget.manage`, `communications.send`, `communications.send_bulk` and `communications.schedule`. The worker rechecks the initiator before dispatch. Platform template, pricing, reconciliation and approval operations use the existing super administrator gate. A distinct second approver is mandatory for financial adjustments. No permission can redirect a charge to an individual wallet.

@@ -75,7 +75,7 @@ async function setup(count = 1) {
     [groupId, userId],
   );
   await rawQuery(
-    `insert into communications.rates(version,category,rules,verified,approved_by,expires_at) values($1,'utility',$2,true,$3,now()+interval '1 day')`,
+    `insert into communications.rates(version,category,rules,verified,approved_by,effective_at,expires_at) values($1,'utility',$2,true,$3,now()-interval '1 day',now()+interval '1 day')`,
     [randomUUID(), rules, userId],
   );
   const w = await run((db) => wallet(db, ctx, 'view'));
@@ -245,6 +245,16 @@ it('requires active organization access and never falls back to group funds', as
   const s = await create();
   const q = await run((db) => quote(db, ctx, { ...p, sponsorId: s.id }));
   await expect(run((db) => reserve(db, ctx, { quoteId: q.id }))).rejects.toThrow('underfunded');
+  await fund(org);
+  const sponsored = await run((db) => quote(db, ctx, { ...p, sponsorId: s.id }));
+  await run((db) => reserve(db, ctx, { quoteId: sponsored.id }));
+  const orgReport = await run((db) => overview(db, org));
+  expect(orgReport.wallet).toMatchObject({ available: '9900', reserved: '100' });
+  expect(orgReport.sponsors[0].remaining).toBe('400');
+  await rawQuery('update organization_group_access set is_active=false where organization_id=$1', [organizationId]);
+  await dispatchOne();
+  expect(sendApprovedTemplate).not.toHaveBeenCalled();
+  expect(await balance(orgReport.wallet.id)).toEqual({ available: '10000', reserved: '0' });
   expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
 import { analytics, manage } from '@/lib/communications/admin';
@@ -452,4 +462,38 @@ it('blocks payment prompts without a usable product or approved sender', async (
   await rawQuery('update communications.templates set archived_at=now()');
   await expect(prompt(ctx)).rejects.toThrow('disabled');
   expect(initiateStkPush).not.toHaveBeenCalled();
+});
+it('serializes actual fund contention without a budget and preserves historical prices', async () => {
+  const { ctx, p, w } = await setup();
+  await fund(ctx);
+  const publish = (value: number) =>
+    run((db) =>
+      manage(db, ctx.userId, 'prices', {
+        rules: { ...rules, value, maximumCents: 10000 },
+        version: randomUUID(),
+        category: 'utility',
+        effectiveAt: new Date(Date.now() - (value === 7000 ? 60000 : 30000)).toISOString(),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        verified: true,
+      }),
+    );
+  await publish(7000);
+  const make = () => run((db) => quote(db, ctx, p));
+  const one = await make(),
+    two = await make();
+  expect(one.unit).toBe('7000');
+  await publish(9000);
+  expect((await make()).unit).toBe('9000');
+  const results = await Promise.allSettled([one, two].map((q) => run((db) => reserve(db, ctx, { quoteId: q.id }))));
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(await balance(w.id)).toEqual({ available: '3000', reserved: '7000' });
+});
+it('rejects unsupported template IDs, tests schedule authorization and deduplicates recipients', async () => {
+  const { ctx, p } = await setup();
+  await expect(run((db) => quote(db, ctx, { ...p, templateId: randomUUID() }))).rejects.toThrow('template');
+  await expect(
+    run((db) => quote(db, ctx, { ...p, scheduledAt: new Date(Date.now() + 600000).toISOString() })),
+  ).rejects.toThrow('disabled');
+  const result = await run((db) => quote(db, ctx, { ...p, memberIds: [ctx.userId, ctx.userId, randomUUID()] }));
+  expect(result).toMatchObject({ quantity: 1, reasons: { unavailable: 1, duplicate: 1 } });
 });
