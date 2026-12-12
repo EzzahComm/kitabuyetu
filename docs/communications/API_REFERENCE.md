@@ -25,16 +25,21 @@ GET wallet, GET statement and POST budget or topups use the lead’s own organiz
 
 ## Platform routes under /api/admin/communications
 
-| Method | Suffix      | Operation                                                                                                                           |
-| ------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | overview    | Current-month results, open reviews, recent wallets, price versions and approvals                                                   |
-| POST   | prices      | Publish attested price with version, category, rules, minimumQuantity, verified, effectiveAt, expiresAt and optional organizationId |
-| POST   | templates   | Register attested groupId, providerId, name, language, category, version, purpose, variables and body with verified true            |
-| POST   | archive     | Disable a template by id before adding a new version                                                                                |
-| POST   | status      | Wallet id, reason and frozen, suspended or active status                                                                            |
-| POST   | reconcile   | Top-up id. Uses stored authenticated evidence and a provider query                                                                  |
-| POST   | adjustments | Reason plus kind and source. reverse or refund uses entryId as a string. release uses intentId. promotion uses walletId and cents   |
-| POST   | approve     | Adjustment id. Original requester cannot approve                                                                                    |
+| Method | Suffix          | Operation                                                                                                                                                   |
+| ------ | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | overview        | Current-month results, open reviews, recent wallets, price versions and approvals                                                                           |
+| POST   | prices          | Publish attested price with version, category, rules, minimumQuantity, verified, effectiveAt, expiresAt and optional organizationId                         |
+| POST   | templates       | Register attested groupId, providerId, name, language, category, version, purpose, variables and body with verified true                                    |
+| POST   | archive         | Disable a template by id before adding a new version                                                                                                        |
+| POST   | status          | Wallet id, reason and frozen, suspended or active status                                                                                                    |
+| GET    | disputes        | Oldest cases first, 20 per page. Use view=open or view=closed and pass next as the after cursor. Identifiers for payment providers and phones stay private. |
+| POST   | propose-dispute | topupId, evidenceId (UUID), outcome (duplicate, no_debit or external_refund), verified=true. Missing checkouts without a conflict allow only no_debit.      |
+| POST   | decide-dispute  | topupId, reviewId, decision (approve, more_evidence or wrong_outcome), verified=true. Requires a different reviewer.                                        |
+| POST   | reconcile       | Top-up id. Uses stored authenticated evidence and a provider query                                                                                          |
+| POST   | adjustments     | Reason plus kind and source. reverse or refund uses entryId as a string. release uses intentId. promotion uses walletId and cents                           |
+| POST   | approve         | Adjustment id. Original requester cannot approve                                                                                                            |
+
+The disputes endpoints recheck current active super administrator status in the database. The payer cannot propose or decide. Evidence IDs refer to independently verified finance records. The API validates the identifier format and records the attestation. It has no connection to a finance ticket system. Neither proposals nor approvals can grant credits, reassign claims or submit refunds.
 
 Validation is in `lib/communications`. Category values are utility, marketing and authentication. Pricing also accepts service. Statement money is encoded as decimal strings of integer cents. Report revenue and costs use mills. Display timestamps in Africa/Nairobi. Treat phone inputs, callback payloads and parameters as sensitive. Limit access to records by purpose. The statement supports cursor pagination, transaction type filters and CSV downloads of the visible page. PDF, date filters and full-range exports remain open.
 

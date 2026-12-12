@@ -29,7 +29,7 @@ All new spending gates require explicit true and identified pilot owners. Absent
 
 ## Gates
 
-1. Review migrations 230 and 231 against the deployed schema and current main. Confirm verified backup, point-in-time recovery and isolated restore. Test the entire migration chain and least-privilege grants. Obtain explicit owner approval before any production DDL. Stop if the database role cannot use the private schema or an untrusted role can use it.
+1. Review migrations 230 through 232 against the deployed schema and current main. Confirm verified backup, point-in-time recovery and isolated restore. Test the entire migration chain and least-privilege grants. Obtain explicit owner approval before any production DDL. Stop if the database role cannot use the private schema or an untrusted role can use it.
 2. Deploy only in isolation. Keep payments and sends off. Check pricing simulation, month boundaries, membership revocation, tenant separation and dry quotes. Test with synthetic balances and isolated credentials. Never point a preview at customer data. Verify application usage of the existing scheduled cron endpoint.
 3. Rotate all previously shared credentials in secure configuration. Confirm Meta business ownership, approved templates, sender, permissions, delegated access and signed webhook subscription. Verify Daraja callback token and query correlation on the sandbox. Use a separate synthetic database for test messages. Check shortcode limits, tax, retention and invoicing with finance and legal.
 4. After explicit authorization, pilot only approved group and organization IDs with budgets. Use manual daily reconciliation. Observe error and duplicate counts, outbox backlog, held funds, unknown attempts, margin, opt-outs and provider quality. Scale only after separate owner sign-off and resolution of the tracker’s launch blockers.
@@ -40,8 +40,16 @@ After 230, run [the read-only preflight](../../scripts/ops/preflight-mpesa-claim
 
 Rehearse 231 against a restored copy and measure write downtime. It locks six collection tables against writes for the backfill and trigger installation. The five-second lock timeout limits each wait for a lock. The backfill itself can take longer. Schedule an approved maintenance window with durable callback intake and pause collection writers. Any timeout or `KY231` aborts the migration. Recheck preflight before retrying.
 
-Verify all six claim triggers are enabled, both new tables deny tenant access, and preflight still returns no conflicts. Resume existing collectors and monitor callbacks for conflicts. Apply 231 before deploying the new top-up code. Rehearse a simultaneous claim, a wallet conflict and replay in isolation before considering activation.
+Verify all six claim triggers are enabled, both new tables deny tenant access, and preflight still returns no conflicts. Resume existing collectors and monitor callbacks for conflicts. Apply 232 after 231 and before deploying the dispute queue. Rehearse a simultaneous claim, a wallet conflict and replay in isolation before considering activation.
+
+## Review and post-migration checks
+
+Migration 232 updates the top-up state constraint and claim trigger, adds a private review table, and installs the guards for reviewed closure. Budget a write pause on communications top-ups. Run [the read-only verification query](../../scripts/ops/verify-mpesa-claims.sql) on the isolated restore. Every count must be zero. Compare historical payment counts, totals and checksums with the pre-migration snapshot. Confirm that the actual tenant role is present for the privilege check. Confirm a payer cannot approve and that a second active administrator can return or approve a proposal. Watch for successful callbacks that contradict an earlier closure.
+
+The synthetic PostgreSQL 17.6 rehearsal covers schema compatibility and behavior on fixtures. A production-derived restore remains required to measure real lock duration, verify private grants, check historical keys, and confirm backup recoverability. Keep all external clients and background workers disconnected on that restore.
 
 ## Rollback
+
+If dispute handling must stop, remove access to the review operations and preserve all open and closed records. Keep a callback handler that recognizes `closed_uncredited` and escalates contradictory evidence. Restoring a handler without those checks could obscure new evidence.
 
 Disable live sends, scheduled campaigns, new top-ups and new reservations first. Leave the wallet schema, callback validation, worker and authenticated replay available for in-flight work. Pending unsent jobs cancel on disabled preflight. Keep sponsor and payment evidence. Do not remove provider credentials until outstanding callbacks are reconciled. Roll application traffic to a compatible revision with settlement support after the queue drains. A rollback to a revision without the new callback branch requires a separate compatible callback receiver. Never drop tables, clear balances, delete ledger rows, restore over newer receipts or reissue prompts as a rollback step.
