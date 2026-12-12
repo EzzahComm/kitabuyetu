@@ -29,10 +29,18 @@ All new spending gates require explicit true and identified pilot owners. Absent
 
 ## Gates
 
-1. Review 230 against the deployed schema and current main. Confirm verified backup, point-in-time recovery and isolated restore. Test the entire migration chain and least-privilege grants. Obtain explicit owner approval before any production DDL. Stop if the database role cannot use the private schema or an untrusted role can use it.
+1. Review migrations 230 and 231 against the deployed schema and current main. Confirm verified backup, point-in-time recovery and isolated restore. Test the entire migration chain and least-privilege grants. Obtain explicit owner approval before any production DDL. Stop if the database role cannot use the private schema or an untrusted role can use it.
 2. Deploy only in isolation. Keep payments and sends off. Check pricing simulation, month boundaries, membership revocation, tenant separation and dry quotes. Test with synthetic balances and isolated credentials. Never point a preview at customer data. Verify application usage of the existing scheduled cron endpoint.
 3. Rotate all previously shared credentials in secure configuration. Confirm Meta business ownership, approved templates, sender, permissions, delegated access and signed webhook subscription. Verify Daraja callback token and query correlation on the sandbox. Use a separate synthetic database for test messages. Check shortcode limits, tax, retention and invoicing with finance and legal.
 4. After explicit authorization, pilot only approved group and organization IDs with budgets. Use manual daily reconciliation. Observe error and duplicate counts, outbox backlog, held funds, unknown attempts, margin, opt-outs and provider quality. Scale only after separate owner sign-off and resolution of the tracker’s launch blockers.
+
+## Receipt ownership migration
+
+After 230, run [the read-only preflight](../../scripts/ops/preflight-mpesa-claims.sql) using a privileged session. Expect zero rows. Stop on any count, investigate in the restricted environment and obtain finance sign-off on any historical correction. Never select an owner by row age or silently discard duplicate history.
+
+Rehearse 231 against a restored copy and measure write downtime. It locks six collection tables against writes for the backfill and trigger installation. The five-second lock timeout limits each wait for a lock. The backfill itself can take longer. Schedule an approved maintenance window with durable callback intake and pause collection writers. Any timeout or `KY231` aborts the migration. Recheck preflight before retrying.
+
+Verify all six claim triggers are enabled, both new tables deny tenant access, and preflight still returns no conflicts. Resume existing collectors and monitor callbacks for conflicts. Apply 231 before deploying the new top-up code. Rehearse a simultaneous claim, a wallet conflict and replay in isolation before considering activation.
 
 ## Rollback
 

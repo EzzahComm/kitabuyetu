@@ -26,6 +26,15 @@ group by debit,credit;
 
 Stop new reservations for any wallet with drift. Check entry identity, inclusive tax, source amount, beneficiary and receipt. Compare cumulative prepaid credits less debits with total available plus reserved. Compare promotional balances separately. Confirm net recognized revenue against billable events, supplier charges against invoice and currency version, and collections against Safaricom statements. A charge reversal leaves delivery expense intact.
 
+## Conflicting M-Pesa identifiers
+
+```sql
+select topup_id, kind, observed_at
+from communications.mpesa_conflicts order by observed_at;
+```
+
+Investigate every new hold and any `KY231` in callback processing. Compare the provider statement and retained callback with the original group payment, invoice or top-up in a privileged session. Use the case ID for escalation. Keep provider identifiers and phone numbers out of support tickets. Do not delete a claim, release a hold by changing the callback, or retry the prompt. Keep disputed funds unavailable until finance independently establishes the owner and approves a documented resolution. Automatic reallocation and release of identity holds are disabled.
+
 ## Exceptions
 
 1. For a delayed STK attempt, compare merchant and checkout IDs, amount, phone and receipt against the provider. The existing replay job processes unhandled callbacks. Recheck payment queries Daraja again. A successful query without a receipt cannot unlock funding. Escalate missing evidence, duplicate receipts or unknown initiation to finance. Do not request a second payment to resolve the first.
