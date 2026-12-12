@@ -35,18 +35,44 @@ it('fails closed if Redis is unavailable', async () => {
   expect((await POST(request())).status).toBe(503);
   expect(acceptingVacancy).not.toHaveBeenCalled();
 });
-it('keeps the suppressed and submitted responses identical', async () => {
-  const res = await POST(request());
-  expect(res.status).toBe(201);
+it('returns throttling instead of reporting an unpersisted application as submitted', async () => {
+  (redis.eval as jest.Mock).mockResolvedValueOnce(0).mockResolvedValueOnce(60);
+  const response = await POST(request());
+  expect(response.status).toBe(429);
+  expect(response.headers.get('retry-after')).toBe('60');
+  expect(await response.json()).toMatchObject({ success: false, code: 'INTAKE_BUSY' });
+  expect(submitApplication).not.toHaveBeenCalled();
+});
+
+it('allows a corrected CV after failed validation and returns success only after saving', async () => {
+  (acceptingVacancy as jest.Mock).mockResolvedValue({ title: 'Authoritative vacancy', cvRequired: true });
+  (submitApplication as jest.Mock).mockResolvedValue({ id: 'stored-application' });
+  expect((await POST(request(new File(['wrong'], 'cv.pdf')))).status).toBe(422);
+  expect(redis.eval).toHaveBeenCalledTimes(1);
+  expect(submitApplication).not.toHaveBeenCalled();
+
+  const pdf = '%PDF-1.4\n%%EOF';
+  const response = await POST(request(new File([pdf], 'cv.pdf')));
+  expect(response.status).toBe(201);
+  expect(await response.json()).toEqual({ success: true, data: { status: 'submitted' } });
   expect(submitApplication).toHaveBeenCalledWith(
     expect.objectContaining({ jobTitle: 'Authoritative vacancy' }),
-    undefined,
+    Buffer.from(pdf),
   );
-  (redis.eval as jest.Mock).mockResolvedValueOnce(0).mockResolvedValueOnce(60);
-  const suppressed = await POST(request());
-  expect(suppressed.status).toBe(res.status);
-  expect(await suppressed.text()).toBe(await res.text());
-  expect(submitApplication).toHaveBeenCalledTimes(1);
+});
+
+it('reports storage failures as unavailable and allows a durable retry', async () => {
+  (submitApplication as jest.Mock)
+    .mockRejectedValueOnce(new Error('write failed'))
+    .mockResolvedValueOnce({ id: 'stored-application' });
+  const failed = await POST(request());
+  expect(failed.status).toBe(503);
+  expect(await failed.json()).toMatchObject({ success: false });
+  expect((await POST(request())).status).toBe(201);
+});
+it('fails closed if the persistence result has no durable application ID', async () => {
+  (submitApplication as jest.Mock).mockResolvedValueOnce(undefined);
+  expect((await POST(request())).status).toBe(503);
 });
 it('rejects closed vacancies and required missing PDFs', async () => {
   (acceptingVacancy as jest.Mock)

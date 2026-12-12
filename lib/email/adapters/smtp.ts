@@ -1,4 +1,3 @@
-import { hrSmtpBudget, reserveSmtpSlot } from '../hr-smtp-budget';
 import nodemailer from 'nodemailer';
 import type { IEmailAdapter, EmailPayload, EmailResult } from './types';
 import { withAdminDb } from '@/lib/db';
@@ -57,10 +56,6 @@ export class SmtpAdapter implements IEmailAdapter {
     }
 
     try {
-      const budget = hrSmtpBudget();
-      if (budget && !(await withAdminDb((db) => reserveSmtpSlot(db, 'general', budget.general)))) {
-        throw new Error('SMTP rate limit reached. Retry the queued message later.');
-      }
       const transport = createTransport();
 
       const info = await transport.sendMail({

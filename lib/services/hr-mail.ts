@@ -1,7 +1,7 @@
 import { CAREERS_EMAIL, DEPARTMENTS } from '@/lib/departments';
 import { logger } from '@/lib/logger';
 import { tickBudgetExhausted } from '@/lib/jobs/deadline';
-import { hrSmtpBudget, reserveSmtpSlot } from '@/lib/email/hr-smtp-budget';
+import { hrSmtpBudget, reserveHrSmtpSlot } from '@/lib/email/hr-smtp-budget';
 import { createHmac } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { z } from 'zod/v3';
@@ -47,7 +47,7 @@ function addressKey(address: string) {
 
 function policy() {
   const mode = process.env.HR_MAIL_MODE;
-  const budget = hrSmtpBudget()?.hr;
+  const budget = hrSmtpBudget();
   const start = Date.parse(process.env.HR_MAIL_START_AT ?? '');
   if (!mode || !['staging', 'receipts', 'pilot', 'approved'].includes(mode) || !budget || !Number.isFinite(start))
     return;
@@ -108,7 +108,7 @@ export async function drainHrMail() {
       ]);
       return;
     }
-    if (!(await reserveSmtpSlot(db, 'hr', p.budget))) return;
+    if (!(await reserveHrSmtpSlot(db, p.budget))) return;
     await db.query(
       "UPDATE hr_mail_outbox SET address_digest=$2,status='sending',claimed_at=now(),last_attempt_at=now(),attempts=attempts+1,updated_at=now() WHERE id=$1",
       [mail.id, addressKey(mail.address)],
