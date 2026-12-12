@@ -174,7 +174,10 @@ function Account({ organization, scope }: { organization: boolean; scope: string
                       {when(row.created_at)} · {kes(row.cents)}
                     </span>
                     <strong>
-                      {row.state.replaceAll('_', ' ')} {row.receipt}
+                      {row.state === 'closed_uncredited'
+                        ? 'Review closed · No wallet credit'
+                        : row.state.replaceAll('_', ' ')}{' '}
+                      {row.receipt}
                     </strong>
                   </div>
                 ))}

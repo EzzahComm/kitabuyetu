@@ -14,6 +14,7 @@ import {
   selectStyle,
   type Command,
 } from '@/components/communications/common';
+import { Disputes } from '@/components/communications/disputes';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { simulateWhatsAppUsage, kenyaLaunchSimulation } from '@/lib/messaging/whatsapp-cost-simulation';
@@ -79,6 +80,7 @@ export default function Page() {
               'Gross margin': t.margin == null ? '—' : t.margin + '%',
             }}
           />
+          <Disputes scope={scope} />
           <Panel title="WhatsApp activity">
             {!d.breakdown.length && <p>No activity this month.</p>}
             {d.breakdown.map((r) => (
