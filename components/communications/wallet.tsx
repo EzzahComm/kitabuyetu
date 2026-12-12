@@ -1,4 +1,5 @@
 'use client';
+import { Statement } from './statement';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { adminApi, api } from '@/lib/api/client';
@@ -31,6 +32,7 @@ type Data = {
   stats: { spent: string; delivered: string; failed: string; queued: string; review: string };
   sms?: { sms_credits: number; sms_allowance_used: number };
   flags: Flags;
+  draft?: { template_id: string; member_ids: string[]; parameters: string[] };
   templates: {
     id: string;
     name: string;
@@ -42,14 +44,6 @@ type Data = {
   }[];
   members: { id: string; name: string }[];
   payments: { id: string; created_at: string; state: string; receipt: string | null; cents: string }[];
-  statement: {
-    id: string;
-    kind: string;
-    amount: string;
-    created_at: string;
-    available_after: string;
-    reserved_after: string;
-  }[];
   sponsors: {
     id: string;
     sponsor: string;
@@ -216,24 +210,7 @@ function Account({ organization, scope }: { organization: boolean; scope: string
           {(organization || p?.canBudget) && (
             <div className="grid gap-5 xl:grid-cols-2">
               <Limits d={d} command={command} />
-              <Panel title="Usage statement">
-                {!d.statement.length && <p>No transactions yet.</p>}
-                <div className="max-h-80 overflow-auto">
-                  {d.statement.map((row) => (
-                    <div key={row.id} className="border-b py-2">
-                      <strong className="capitalize">
-                        {row.kind} · {kes(row.amount)}
-                      </strong>
-                      <p>
-                        {when(row.created_at)} · #{row.id}
-                      </p>
-                      <p className="text-muted-foreground">
-                        Available {kes(row.available_after)} · Held {kes(row.reserved_after)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </Panel>
+              <Statement scope={scope} organization={organization} />
             </div>
           )}
         </>
@@ -475,6 +452,23 @@ function Composer({ d, command }: Section) {
       {!d.flags.dispatch && (
         <p className="rounded-lg bg-muted p-3">Live delivery is disabled. No funds will be reserved.</p>
       )}
+      {d.draft && (
+        <Button
+          variant="outline"
+          disabled={command.isPending || estimate.isPending}
+          onClick={() => {
+            if (!d.draft) return;
+            reset();
+            setId(d.draft.template_id);
+            setSelected(d.draft.member_ids);
+            setParams(d.draft.parameters);
+            setTime('');
+            setPayer('');
+          }}
+        >
+          Restore draft · review payer again
+        </Button>
+      )}
       {!d.templates.length ? (
         <p>No approved templates are available for this group.</p>
       ) : (
@@ -578,6 +572,16 @@ function Composer({ d, command }: Section) {
             disabled={!d.flags.pricing || !selected.length || estimate.isPending || command.isPending}
           >
             {estimate.isPending ? 'Checking eligibility…' : 'Review cost'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!t || !selected.length || command.isPending || estimate.isPending}
+            onClick={() =>
+              command.mutate({ action: 'draft', body: { templateId: id, memberIds: selected, parameters: params } })
+            }
+          >
+            Save draft for 24 hours
           </Button>
           {estimate.error && <p role="alert">{estimate.error.message}</p>}
           {q && (

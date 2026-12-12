@@ -23,6 +23,7 @@ export function controls(owner: string) {
   const topups =
     wallet &&
     limits &&
+    dispatch &&
     !!process.env.MPESA_CALLBACK_TOKEN &&
     process.env.COMMUNICATION_TOPUPS_ENABLED === 'true' &&
     (env.MPESA_ENV === 'sandbox'
@@ -45,6 +46,8 @@ export function requireEnabled(allowed: boolean) {
 export const permissions = {
   view: ['secretary', 'treasurer', 'chairperson'],
   send: ['secretary', 'chairperson'],
+  send_bulk: ['secretary', 'chairperson'],
+  schedule: ['secretary', 'chairperson'],
   topup: ['secretary', 'treasurer', 'chairperson'],
   statement: ['treasurer', 'chairperson'],
   budget: ['treasurer', 'chairperson'],

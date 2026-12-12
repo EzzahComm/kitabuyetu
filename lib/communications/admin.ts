@@ -229,5 +229,8 @@ export async function analytics(db: PoolClient) {
     await query(`select id::text,'delivery' kind,created_at from communications.intents where billing='review'
  union all select id::text,'payment',created_at from communications.topups where state='reconciliation_required'
  union all select event_key,'event',received_at from communications.events where resolution in ('review','unmatched') order by created_at limit 100`);
-  return { totals, breakdown, wallets, prices, approvals, exceptions };
+  const templates = await query(
+    'select id,group_id,name,category,language,version,verified_at from communications.templates where archived_at is null order by verified_at desc limit 100',
+  );
+  return { totals, breakdown, wallets, prices, approvals, exceptions, templates };
 }

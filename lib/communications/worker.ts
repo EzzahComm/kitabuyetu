@@ -27,7 +27,7 @@ async function claim(): Promise<TemplateRequest | false | null> {
       rows: [i],
     } =
       await db.query(`select i.id,i.wallet_id,i.member_id,q.group_id,q.actor,q.scheduled_at,q.parameters,q.template_id,q.sponsor_id,
- gm.role,q.recipients,r.expires_at,i.deadline,exists(select 1 from subscriptions where group_id=q.group_id and status in ('active','trial') and product='kitabu_yetu') entitled
+ gm.role,q.quantity,q.recipients,r.expires_at,i.deadline,exists(select 1 from subscriptions where group_id=q.group_id and status in ('active','trial') and product='kitabu_yetu') entitled
  from communications.intents i join communications.quotes q on q.id=i.quote_id
  join communications.rates r on r.id=q.rate_id join group_members gm on gm.group_id=q.group_id and gm.member_id=q.actor
  where i.dispatch='queued' and i.billing='reserved' and i.run_at<=now() order by i.run_at,i.id limit 1 for update of i skip locked`);
@@ -43,6 +43,8 @@ async function claim(): Promise<TemplateRequest | false | null> {
           i.expires_at.getTime() > Date.now(),
       );
       await authorize(db, ctx, 'send');
+      if (i.quantity > 1) await authorize(db, ctx, 'send_bulk');
+      if (i.scheduled_at) await authorize(db, ctx, 'schedule');
       const t = await template(db, i.group_id, i.template_id);
       const {
         recipients: [r],
@@ -101,6 +103,7 @@ export async function dispatchOne() {
 export async function runCommunicationsBatch() {
   const until = Date.now() + 30000;
   await withAdminDb(async (db) => {
+    await db.query('delete from communications.drafts where expires_at<=now()');
     await db.query(
       `update communications.intents set billing='review',dispatch=case when dispatch='dispatching' then 'unknown' else dispatch end where billing='reserved' and dispatch!='queued' and (deadline<=now() or (dispatch='dispatching' and attempted_at<now()-interval '5 minutes'))`,
     );

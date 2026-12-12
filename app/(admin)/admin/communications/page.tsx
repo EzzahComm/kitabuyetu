@@ -29,6 +29,15 @@ type Report = {
     failed: string;
     review: string;
   }[];
+  templates: {
+    id: string;
+    group_id: string;
+    name: string;
+    category: string;
+    version: number;
+    language: string;
+    verified_at: string;
+  }[];
   prices: { id: string; version: string; market: string; category: string; expires_at: string }[];
   exceptions: { id: string; kind: string; created_at: string }[];
   approvals: { id: string; kind: string; reason: string; cents: string; requested_by: string; wallet_id: string }[];
@@ -139,6 +148,7 @@ export default function Page() {
               ))}
             </Panel>
           </div>
+          <TemplateRegistry command={command} templates={d.templates} />
           <RateForm command={command} />
           <Panel title="Request an adjustment">
             <form
@@ -290,6 +300,83 @@ function Simulation() {
           'Annual profit': kes(s.grossProfitMills * 12n, 3),
         }}
       />
+    </Panel>
+  );
+}
+function TemplateRegistry({ command, templates }: { command: Command; templates: Report['templates'] }) {
+  return (
+    <Panel title="Approved WhatsApp templates">
+      <details>
+        <summary className="cursor-pointer font-medium">Register a provider-approved version</summary>
+        <form
+          className="mt-4 grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fields = Object.fromEntries(new FormData(e.currentTarget));
+            command.mutate({
+              action: 'templates',
+              body: {
+                ...fields,
+                verified: true,
+                version: Number(fields.version),
+                variables: String(fields.variables)
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              },
+            });
+          }}
+        >
+          <Field label="Eligible group ID" name="groupId" />
+          <Field label="Provider template ID" name="providerId" />
+          <Field label="Exact template name" name="name" />
+          <Field label="Language code" name="language" />
+          <Field label="Version number" type="number" name="version" />
+          <label>
+            Approved category
+            <select name="category" className={selectStyle}>
+              {['utility', 'authentication', 'marketing'].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <Field label="Approved business purpose" name="purpose" />
+          <Field label="Variable names in order, separated by commas" name="variables" required={false} />
+          <label className="sm:col-span-2">
+            Approved body with numbered placeholders
+            <textarea className={selectStyle} name="body" required maxLength={1024} />
+          </label>
+          <label>
+            <input type="checkbox" required /> I verified this body, category and language against the approved template
+            for the configured sender.
+          </label>
+          <Button type="submit" disabled={command.isPending}>
+            Register template
+          </Button>
+        </form>
+      </details>
+      <Feedback command={command} />
+      <div className="max-h-72 space-y-3 overflow-auto">
+        {templates.map((t) => (
+          <div key={t.id} className="flex flex-wrap items-center justify-between gap-3">
+            <div className="break-all">
+              <strong>
+                {t.name} · v{t.version} · {t.category} · {t.language}
+              </strong>
+              <p>
+                Group {t.group_id} · verified {when(t.verified_at)}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              disabled={command.isPending}
+              onClick={() => command.mutate({ action: 'archive', body: { id: t.id } })}
+            >
+              Archive
+            </Button>
+          </div>
+        ))}
+      </div>
     </Panel>
   );
 }

@@ -1,3 +1,4 @@
+import { env } from '@/lib/env';
 import type { PoolClient } from 'pg';
 import { z } from 'zod/v3';
 import type { TenantContext } from '@/lib/db';
@@ -30,10 +31,23 @@ export async function authorize(
     if (!found.rowCount || permission === 'send' || permission === 'preferences') throw new ForbiddenError();
     return;
   }
+  const required = {
+    view: 'communications.wallet.view',
+    topup: 'communications.wallet.topup',
+    budget: 'communications.budget.manage',
+    send: 'communications.send',
+    send_bulk: 'communications.send_bulk',
+    schedule: 'communications.schedule',
+    statement: 'communications.view_usage',
+    preferences: null,
+  }[permission];
   const found = await db.query(
     `select 1 from group_members gm join groups g on g.id=gm.group_id and g.is_active and g.suspended_at is null
- join members m on m.id=gm.member_id and m.is_active where gm.group_id=$1 and gm.member_id=$2 and gm.is_active and gm.status='active' and gm.role=$3 for share of gm`,
-    [ctx.groupId, ctx.userId, ctx.role],
+ join members m on m.id=gm.member_id and m.is_active where gm.group_id=$1 and gm.member_id=$2 and gm.is_active and gm.status='active' and gm.role::text=$3
+ and ($4::text is null or gm.role_id is null or exists(select 1 from roles where id=gm.role_id and
+ ((group_id is null and is_system and code=$3::text) or (group_id=gm.group_id and $4=any(permissions)))))
+ for share of gm`,
+    [ctx.groupId, ctx.userId, ctx.role, required],
   );
   if (!found.rowCount || (permission !== 'preferences' && !permissions[permission].includes(ctx.role)))
     throw new ForbiddenError();
@@ -102,6 +116,7 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
   const w = await wallet(db, ctx, 'view');
   const org = !ctx.groupId;
   const flags = controls(ctx.groupId || ctx.organizationId!);
+  flags.topups = flags.topups && flags.dispatch && (await productAvailable(db, ctx));
   const finance = org || permissions.statement.includes(ctx.role);
   const query = async (sql: string, id = w.id) => (await db.query(sql, [id])).rows;
   const [stats] = await query(`select count(*) filter(where dispatch in ('delivered','read')) delivered,
@@ -110,11 +125,6 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
   const [spend] = await query(
     `select coalesce(sum(case kind when 'charge' then amount when 'reverse' then -amount end),0) spent from communications.ledger where wallet_id=$1 and created_at>=${monthStart}`,
   );
-  const statement = finance
-    ? await query(
-        `select id,kind,amount,tax,available_after,reserved_after,created_at,coalesce(intent_id,topup_id,adjustment_id) reference from communications.ledger where wallet_id=$1 order by id desc limit 50`,
-      )
-    : [];
   const payments = (
     await db.query(
       `select id,state,cents,receipt,created_at from communications.topups where wallet_id=$1 and ($2 or actor=$3) order by created_at desc limit 20`,
@@ -147,6 +157,15 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
   const sms = org
     ? null
     : (await query('select sms_credits,sms_allowance_used from billing_accounts where group_id=$1', ctx.groupId))[0];
+  const draft =
+    org || !permissions.send.includes(ctx.role)
+      ? null
+      : (
+          await db.query(
+            'select template_id,member_ids,parameters from communications.drafts where group_id=$1 and actor=$2 and expires_at>now()',
+            [ctx.groupId, ctx.userId],
+          )
+        ).rows[0];
   const campaigns = org
     ? []
     : await query(
@@ -155,9 +174,9 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
       );
   return {
     wallet: w,
+    draft,
     stats: { ...stats, ...spend },
     payments,
-    statement,
     sponsors,
     templates,
     members,
@@ -207,4 +226,56 @@ export async function sponsor(db: PoolClient, ctx: TenantContext, input: unknown
   if (!row) throw new ConflictError('Check the approved group link, program and expiry.');
   await audit(db, ctx.userId, 'sponsor', row.id, p);
   return row;
+}
+
+export async function productAvailable(db: PoolClient, ctx: TenantContext) {
+  const {
+    rows: [row],
+  } = await db.query(
+    `select exists(
+ select 1 from communications.templates t join communications.rates r on r.category=t.category
+ where t.archived_at is null and t.sender_id=$1 and t.business_id=$2
+ and r.market='KE' and r.channel='whatsapp' and r.verified and r.minimum_quantity=1
+ and r.effective_at<=now() and r.expires_at>now()
+ and (r.organization_id is null or r.organization_id=$4)
+ and (t.group_id=$3 or ($3::uuid is null and exists(
+ select 1 from communications.sponsorships s join organization_group_access a
+ on a.organization_id=s.organization_id and a.group_id=s.group_id and a.status='approved' and a.is_active
+ where s.group_id=t.group_id and s.organization_id=$4 and s.category=t.category and s.revoked_at is null
+ and now() between s.starts_at and s.ends_at and s.group_id::text=any($5::text[]))))) ready`,
+    [
+      env.WHATSAPP_PHONE_ID,
+      env.WHATSAPP_BUSINESS_ID,
+      ctx.groupId || null,
+      ctx.organizationId ?? null,
+      process.env.COMMUNICATION_PILOT_IDS?.split(',').map((id) => id.trim()) ?? [],
+    ],
+  );
+  return Boolean(row.ready) && (!ctx.organizationId || controls(ctx.organizationId).sponsorship);
+}
+
+export async function statementPage(db: PoolClient, ctx: TenantContext, query: URLSearchParams) {
+  const w = await wallet(db, ctx, 'statement');
+  const p = z
+    .object({
+      before: z
+        .string()
+        .regex(/^\d{1,18}$/)
+        .optional(),
+      kind: z.enum(['credit', 'refund', 'reserve', 'release', 'charge', 'reverse', 'promotion']).optional(),
+    })
+    .strict()
+    .parse(Object.fromEntries(query));
+  const { rows } = await db.query(
+    `select l.id,l.kind,l.amount,l.tax,l.available_after,l.reserved_after,l.created_at,
+ coalesce(l.actor,q.actor) actor,coalesce(l.intent_id,l.topup_id,l.adjustment_id)::text as reference,
+ l.original,t.receipt,t.state payment,i.dispatch,i.billing,r.category,r.channel
+ from communications.ledger l left join communications.topups t on t.id=l.topup_id
+ left join communications.intents i on i.id=l.intent_id left join communications.quotes q on q.id=i.quote_id
+ left join communications.rates r on r.id=q.rate_id
+ where l.wallet_id=$1 and ($2::bigint is null or l.id<$2) and ($3::text is null or l.kind=$3)
+ order by l.id desc limit 51`,
+    [w.id, p.before, p.kind],
+  );
+  return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
 }

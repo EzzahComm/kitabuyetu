@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { withAdminDb } from '@/lib/db';
 import { createTestGroup, addGroupOfficer, createTestOrganization } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
@@ -14,6 +14,7 @@ import { sendApprovedTemplate } from '@/lib/integrations/whatsapp-client';
 jest.mock('@/lib/env', () => ({
   env: {
     ...jest.requireActual('@/lib/env').env,
+    WHATSAPP_APP_SECRET: 'synthetic-only',
     WHATSAPP_BUSINESS_ID: 'test-business',
     WHATSAPP_PHONE_ID: 'test-phone',
     MPESA_ENV: 'sandbox',
@@ -377,4 +378,78 @@ it('records cancellation without credit or automatic re-prompting', async () => 
   expect((await run((db) => overview(db, ctx))).payments[0].state).toBe('cancelled');
   expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
   expect(initiateStkPush).toHaveBeenCalledTimes(1);
+});
+it('runs a draft through authenticated routes, signed delivery, replay and a scoped statement', async () => {
+  const { ctx, w, p } = await setup();
+  const { POST } = await import('@/app/api/v1/communications/[action]/route');
+  const { POST: webhook } = await import('@/app/api/v1/webhooks/whatsapp/route');
+  const post = async (action: string, body: unknown) => {
+    const res = await POST(
+      buildRequest('/api/v1/communications/' + action, { method: 'POST', headers: authHeaders(ctx), body }),
+      { params: Promise.resolve({ action }) },
+    );
+    expect(res.status).toBe(200);
+    return (await res.json()).data;
+  };
+  await post('draft', p);
+  expect((await run((db) => overview(db, ctx))).draft.template_id).toBe(p.templateId);
+  await fund(ctx);
+  const q = await post('quote', p);
+  await post('confirm', { quoteId: q.id });
+  await dispatchOne();
+  const [m] = await rawQuery<{ id: string; recipient_id: string }>(
+    'select wa_message_id id,to_phone recipient_id from whatsapp_messages',
+  );
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'test-business',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { phone_number_id: 'test-phone' },
+              statuses: [
+                {
+                  ...m,
+                  status: 'delivered',
+                  timestamp: '1796745600',
+                  pricing: { type: 'regular', category: 'utility' },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const signature = createHmac('sha256', 'synthetic-only').update(JSON.stringify(payload)).digest('hex');
+  const event = (sig: string) =>
+    webhook(
+      buildRequest('/api/v1/webhooks/whatsapp', {
+        method: 'POST',
+        body: payload,
+        headers: { 'x-hub-signature-256': 'sha256=' + sig },
+      }),
+    );
+  expect((await event('0'.repeat(64))).status).toBe(401);
+  expect(await balance(w.id)).toEqual({ available: '9900', reserved: '100' });
+  for (const response of await Promise.all([event(signature), event(signature)])) expect(response.status).toBe(200);
+  expect(await balance(w.id)).toEqual({ available: '9900', reserved: '0' });
+  const statement = await groupGet(
+    buildRequest('/api/v1/communications/statement?kind=charge', { headers: authHeaders(ctx) }),
+    { params: Promise.resolve({ action: 'statement' }) },
+  );
+  expect((await statement.json()).data.items).toMatchObject([{ kind: 'charge', amount: '100', category: 'utility' }]);
+});
+it('blocks payment prompts without a usable product or approved sender', async () => {
+  const { ctx } = await setup();
+  process.env.COMMUNICATION_APPROVED_SENDER_ID = 'other';
+  await expect(prompt(ctx)).rejects.toThrow('disabled');
+  process.env.COMMUNICATION_APPROVED_SENDER_ID = 'test-phone';
+  await rawQuery('update communications.templates set archived_at=now()');
+  await expect(prompt(ctx)).rejects.toThrow('disabled');
+  expect(initiateStkPush).not.toHaveBeenCalled();
 });

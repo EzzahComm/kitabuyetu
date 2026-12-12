@@ -6,7 +6,7 @@ import { ConflictError, ValidationError } from '@/lib/utils/errors';
 import { initiateStkPush, queryStkStatus } from '@/lib/services/daraja.service';
 import type { StkCallbackBody, StkCallbackResult } from '@/lib/services/mpesa-stk.service';
 import { controls, requireEnabled } from './controls';
-import { audit, wallet } from './wallet';
+import { audit, wallet, productAvailable } from './wallet';
 
 export async function startTopup(ctx: TenantContext, input: unknown) {
   const flags = controls(ctx.groupId || ctx.organizationId!);
@@ -23,6 +23,7 @@ export async function startTopup(ctx: TenantContext, input: unknown) {
   if (!phone) throw new ValidationError('Enter a valid Kenyan mobile number.');
   const attempt = await withAdminDb(async (db) => {
     const w = await wallet(db, ctx, 'topup', true);
+    requireEnabled(await productAvailable(db, ctx));
     if (!['pending_activation', 'active'].includes(w.status)) throw new ConflictError('Wallet cannot be funded.');
     await db.query('select pg_advisory_xact_lock(hashtextextended($1, 1))', [phone]);
     const cents = String(BigInt(p.kes) * 100n);

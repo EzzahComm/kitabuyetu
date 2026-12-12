@@ -317,3 +317,14 @@ begin
 end $$;
 create trigger protect_balance before insert or update on communications.wallets for each row execute function communications.protect_wallet();
 revoke all on all functions in schema communications from public,anon,authenticated;
+create table communications.drafts (
+ group_id uuid not null, actor uuid not null, template_id uuid not null,
+ member_ids uuid[] not null check(cardinality(member_ids) between 1 and 1000),
+ parameters text[] not null, expires_at timestamptz not null,
+ primary key(group_id,actor),
+ foreign key(group_id,actor) references public.group_members(group_id,member_id),
+ foreign key(template_id,group_id) references communications.templates(id,group_id)
+);
+alter table communications.drafts enable row level security;
+revoke all on communications.drafts from public,anon,authenticated;
+create index communication_draft_expiry on communications.drafts(expires_at);

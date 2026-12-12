@@ -127,6 +127,8 @@ export async function quote(db: PoolClient, ctx: TenantContext, input: unknown) 
   const flags = controls(ctx.groupId);
   requireEnabled(flags.pricing);
   const p = quoteSchema.parse(input);
+  if (p.memberIds.length > 1) await authorize(db, ctx, 'send_bulk');
+  if (p.scheduledAt) await authorize(db, ctx, 'schedule');
   const t = await template(db, ctx.groupId, p.templateId);
   if (p.parameters.length !== t.variables.length) throw new ValidationError('Complete every template variable.');
   if (p.scheduledAt)
@@ -204,6 +206,8 @@ export async function reserve(db: PoolClient, ctx: TenantContext, input: unknown
   if ((await db.query('select 1 from communications.intents where quote_id=$1 limit 1', [quoteId])).rowCount)
     return { id: quoteId, duplicate: true };
   requireEnabled(q.scheduled_at ? controls(ctx.groupId).schedule : controls(ctx.groupId).dispatch);
+  if (q.quantity > 1) await authorize(db, ctx, 'send_bulk');
+  if (q.scheduled_at) await authorize(db, ctx, 'schedule');
   if (q.expired) throw new ConflictError('Quote expired. Request a new estimate.');
   const t = await template(db, ctx.groupId, q.template_id);
   const list: Recipient[] = q.recipients;
@@ -247,4 +251,24 @@ export async function reserve(db: PoolClient, ctx: TenantContext, input: unknown
     [w.id],
   );
   return { id: quoteId, duplicate: false };
+}
+
+export async function saveDraft(db: PoolClient, ctx: TenantContext, input: unknown) {
+  await authorize(db, ctx, 'send');
+  requireEnabled(controls(ctx.groupId).wallet);
+  const p = quoteSchema.omit({ sponsorId: true, scheduledAt: true }).parse(input);
+  const t = await template(db, ctx.groupId, p.templateId);
+  if (t.variables.length !== p.parameters.length) throw new ValidationError('Complete all fields before saving.');
+  const { rows } = await db.query(
+    "select member_id from group_members where group_id=$1 and member_id=any($2::uuid[]) and is_active and status='active'",
+    [ctx.groupId, p.memberIds],
+  );
+  if (rows.length !== new Set(p.memberIds).size) throw new ValidationError('Check the recipient list.');
+  await db.query(
+    `insert into communications.drafts(group_id,actor,template_id,member_ids,parameters,expires_at)
+ values($1,$2,$3,$4,$5,now()+interval '24 hours') on conflict(group_id,actor) do update set
+ template_id=excluded.template_id,member_ids=excluded.member_ids,parameters=excluded.parameters,expires_at=excluded.expires_at`,
+    [ctx.groupId, ctx.userId, t.id, p.memberIds, p.parameters],
+  );
+  return { saved: true };
 }
