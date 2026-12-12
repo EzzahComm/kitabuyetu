@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { withDb, withTransaction, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { normalizePhone, isValidKenyanPhone } from '@/lib/utils/phone';
-import { sendText, isWhatsAppConfigured } from '@/lib/integrations/whatsapp-client';
+import { sendText } from '@/lib/integrations/whatsapp-client';
 import type {
   SendWhatsAppMessageInput,
   WhatsAppQueryInput,
@@ -43,7 +43,7 @@ export interface WhatsAppMessage {
 export const whatsappService = {
   /** Whether the Cloud API is configured. UI uses this to render a banner. */
   isConfigured(): boolean {
-    return isWhatsAppConfigured();
+    return false; // The free-text composer is restricted to previews.
   },
 
   /**

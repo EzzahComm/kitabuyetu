@@ -16,6 +16,8 @@ const statusEvent = z.object({
   status: z.enum(['sent', 'delivered', 'read', 'failed']),
   timestamp: z.string().regex(/^\d{1,10}$/),
   recipient_id: z.string().regex(/^\d{1,15}$/),
+  biz_opaque_callback_data:z.string().optional(),
+  pricing:z.object({type:z.string().optional(),category:z.string().optional(),billable:z.boolean().optional()}).optional(),
   errors: z.array(z.object({ code: z.number().int().optional() })).optional(),
 });
 
@@ -32,6 +34,7 @@ const webhookEnvelope = z.object({
 const messageChange = z.object({
   messaging_product: z.literal('whatsapp'),
   metadata: z.object({ phone_number_id: z.string() }),
+  messages:z.array(z.unknown()).default([]),
   statuses: z.array(z.unknown()).default([]),
 });
 
@@ -88,12 +91,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const messages = messageChange.safeParse(change.value);
       if (!messages.success || messages.data.metadata.phone_number_id !== phoneId) continue;
 
-      // A shared sender phone does not establish which tenant owns an inbound
-      // conversation. Wait for explicit tenant routing and member verification.
+      if(process.env.WHATSAPP_INBOUND_ENABLED==='true'){
+        const {inbound}=await import('@/lib/communications/settlement')
+        for(const message of messages.data.messages)await inbound(message,phoneId)
+      }
       for (const event of messages.data.statuses) {
         const parsed = statusEvent.safeParse(event);
         if (!parsed.success) continue;
         try {
+          if(process.env.COMMUNICATION_WALLET_ENABLED==='true'){
+            const {recordStatus}=await import('@/lib/communications/settlement')
+            await recordStatus(parsed.data,businessId,phoneId)
+          }
           statuses += await applyStatusUpdate(parsed.data);
         } catch {
           logger.error('[whatsapp.webhook] delivery status persistence failed');

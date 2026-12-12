@@ -176,7 +176,7 @@ async function notifyMemberInner(rcpt: NotifyRecipient): Promise<NotifyOutcome> 
   // Nothing is reserved here: a WhatsApp-delivered message consumes no SMS
   // credit, which is why the reservation lives in the fallback below rather
   // than at the top of this function.
-  if (isWhatsAppConfigured()) {
+  if (isWhatsAppConfigured() && process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED !== 'true') {
     try {
       const wa = await sendText({ to: phone, body: rcpt.body });
       if (wa.status === 'sent') {
@@ -202,7 +202,7 @@ async function notifyMemberInner(rcpt: NotifyRecipient): Promise<NotifyOutcome> 
   } else {
     // WA unconfigured: write a dry_run audit row so ops sees the message
     // is being routed to SMS, not silently swallowed.
-    await writeWhatsAppLog(rcpt, phone, 'dry_run', undefined, 'NOT_CONFIGURED', 'WhatsApp credentials not set');
+    await writeWhatsAppLog(rcpt, phone, 'dry_run', undefined, 'PREVIEW_ONLY', 'Live WhatsApp requires a reserved template');
   }
 
   return sendSmsLeg(rcpt, phone);

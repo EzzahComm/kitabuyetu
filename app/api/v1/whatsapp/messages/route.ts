@@ -1,12 +1,12 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
-import { withAuth, withRole } from '@/lib/auth/middleware';
+import { withOneOf, withRole } from '@/lib/auth/middleware';
 import { whatsappService } from '@/lib/services/whatsapp.service';
 import { SendWhatsAppMessageSchema, WhatsAppQuerySchema } from '@/lib/validators/whatsapp.schema';
 import { created, ok } from '@/lib/utils/response';
 
 export async function GET(req: NextRequest): Promise<Response> {
-  return withAuth(req, async (auth) => {
+  return withOneOf(req, ['chairperson','secretary','treasurer'], async (auth) => {
     const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role };
     const params = WhatsAppQuerySchema.parse(Object.fromEntries(req.nextUrl.searchParams));
     const result = await whatsappService.list(ctx, params);
