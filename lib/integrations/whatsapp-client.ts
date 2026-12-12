@@ -43,7 +43,17 @@ interface MetaErrorResponse {
 const MAX_TEXT_LENGTH = 4096;
 
 export function isWhatsAppConfigured(): boolean {
-  return Boolean(env.WHATSAPP_PHONE_ID) && Boolean(env.WHATSAPP_ACCESS_TOKEN);
+  return (
+    env.WHATSAPP_LIVE_SENDS === 'true' &&
+    Boolean(
+      env.WHATSAPP_PHONE_ID &&
+      env.WHATSAPP_BUSINESS_ID &&
+      env.WHATSAPP_ACCESS_TOKEN &&
+      env.WHATSAPP_GRAPH_VERSION &&
+      env.WHATSAPP_APP_SECRET &&
+      env.WHATSAPP_VERIFY_TOKEN,
+    )
+  );
 }
 
 export async function sendText(opts: SendTextOptions): Promise<SendTextResult> {
@@ -61,7 +71,7 @@ export async function sendText(opts: SendTextOptions): Promise<SendTextResult> {
     // Dry-run keeps the audit log honest and the UI working in dev/staging.
     return {
       status: 'dry_run',
-      reason: 'WhatsApp credentials not configured (set WHATSAPP_PHONE_ID + WHATSAPP_ACCESS_TOKEN)',
+      reason: 'Live WhatsApp dispatch is disabled or the Meta configuration is incomplete',
     };
   }
 

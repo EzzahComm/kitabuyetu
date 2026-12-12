@@ -102,11 +102,12 @@ const envObjectSchema = z.object({
   TEXTSMS_PARTNER_ID: z.string().trim().min(1, 'TEXTSMS_PARTNER_ID is required'),
 
   // ── WhatsApp (Meta Cloud API) ─────────────────────────────────────────────
-  // All five optional so the service falls back to dry_run mode when unset.
+  // Dispatch stays in dry_run unless explicitly enabled with provider configuration.
   WHATSAPP_PHONE_ID: z.string().optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
   WHATSAPP_BUSINESS_ID: z.string().optional(),
-  WHATSAPP_GRAPH_VERSION: z.string().default('v18.0'),
+  WHATSAPP_GRAPH_VERSION: z.string().regex(/^v[1-9]\d*\.0$/).optional(),
+  WHATSAPP_LIVE_SENDS: z.enum(['true', 'false']).default('false'),
   // Webhook (E10.2): VERIFY_TOKEN echoed back during the Meta subscribe handshake;
   // APP_SECRET signs the POST payload as X-Hub-Signature-256: sha256=<hex(hmac)>.
   WHATSAPP_VERIFY_TOKEN: z.string().optional(),
