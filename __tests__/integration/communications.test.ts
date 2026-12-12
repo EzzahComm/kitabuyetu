@@ -5,6 +5,7 @@ import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
 import { preferences, wallet, budget, overview, sponsor } from '@/lib/communications/wallet';
 import { quote, reserve } from '@/lib/communications/quotes';
+import { recordEnterpriseReceipt } from '@/lib/services/enterprise-billing.service';
 import { startTopup, fulfillTopup } from '@/lib/communications/topups';
 import { recordStatus, inbound, type Status } from '@/lib/communications/settlement';
 import { cancel, dispatchOne } from '@/lib/communications/worker';
@@ -197,6 +198,126 @@ it('deduplicates prompts, quarantines mismatches and refuses duplicate receipts'
   expect((await fulfillTopup(b.id, b.cb)).success).toBe(false);
   expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
+async function invoiceFixture() {
+  const { organizationId } = await createTestOrganization();
+  const [invoice] = await rawQuery<{ reference: string }>(
+    "insert into enterprise_invoices(organization_id,due_at,plan_type,amount) values($1,now(),'starter',100) returning reference",
+    [organizationId],
+  );
+  return invoice.reference;
+}
+const groupPayment = `insert into payments(group_id,amount,payment_method,status,mpesa_receipt_number,channel)
+ values ($1,100,'mpesa','completed',$2,'paybill')`;
+const enterprisePrompt = 'insert into enterprise_stk_attempts(reference,amount,checkout_id) values ($1,100,$2)';
+
+it('allows one financial destination when three collectors race for a receipt', async () => {
+  const { ctx, w } = await setup();
+  const ref = await invoiceFixture();
+  const receipt = 'RACE123456';
+  const { id, cb } = await prompt(ctx, receipt);
+  const outcomes = await Promise.allSettled([
+    fulfillTopup(id, cb),
+    run((db) => recordEnterpriseReceipt(db, ref, receipt, 100, 'paybill')),
+    rawQuery(groupPayment, [ctx.groupId, receipt]),
+  ]);
+  for (const outcome of outcomes)
+    if (outcome.status === 'rejected') expect(outcome.reason).toMatchObject({ code: 'KY231' });
+  expect(outcomes[0].status).toBe('fulfilled');
+  const [result] = await rawQuery(
+    `select
+    (select available from communications.wallets where id=$1) +
+    (select received * 100 from enterprise_invoices where reference=$2) +
+    (select coalesce(sum(amount),0) * 100 from payments where mpesa_receipt_number=$3) as cents,
+    (select count(*) from communications.mpesa_claims where kind='receipt' and provider_key=$3) as claims`,
+    [w.id, ref, receipt],
+  );
+  expect(result).toEqual({ cents: expect.stringMatching(/^10000(\.0+)?$/), claims: '1' });
+});
+
+it('preserves group receipt mirrors and quarantines a normalized wallet collision', async () => {
+  const { ctx, w } = await setup();
+  const receipt = 'GROUP12345';
+  await rawQuery(groupPayment, [ctx.groupId, receipt]);
+  await rawQuery(
+    `insert into mpesa_transactions(group_id,transaction_type,direction,mpesa_receipt_number,amount,status)
+    values($1,'c2b','inbound',$2,100,'completed')`,
+    [ctx.groupId, receipt],
+  );
+  await expect(rawQuery(groupPayment, [ctx.groupId, receipt.toLowerCase()])).rejects.toMatchObject({ code: 'KY231' });
+  const { id, cb } = await prompt(ctx, receipt);
+  expect((await fulfillTopup(id, cb)).success).toBe(false);
+  expect(await rawQuery('select state from communications.topups where id=$1', [id])).toEqual([
+    { state: 'reconciliation_required' },
+  ]);
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+});
+
+it('holds a disputed receipt even if a later callback supplies a different one', async () => {
+  const { ctx, w } = await setup();
+  const ref = await invoiceFixture();
+  const receipt = 'INVOICE123';
+  await run((db) => recordEnterpriseReceipt(db, ref, receipt, 100, 'paybill'));
+  const { id, cb } = await prompt(ctx, receipt);
+  expect((await fulfillTopup(id, cb)).success).toBe(false);
+  cb.CallbackMetadata.Item[2].Value = 'REPLACED12';
+  expect((await fulfillTopup(id, cb)).success).toBe(false);
+  const { reconcileTopup } = await import('@/lib/communications/topups');
+  await expect(reconcileTopup(ctx.userId, { id })).rejects.toThrow('Escalate to finance');
+  expect(
+    await rawQuery('select kind,provider_key from communications.mpesa_conflicts where topup_id=$1', [id]),
+  ).toEqual([{ kind: 'receipt', provider_key: receipt }]);
+  await expect(rawQuery("update communications.topups set state='credited' where id=$1", [id])).rejects.toMatchObject({
+    code: 'KY231',
+  });
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+});
+
+it('keeps a credited receipt and checkout bound and releases rolled-back claims', async () => {
+  const { ctx, w } = await setup();
+  const ref = await invoiceFixture();
+  const receipt = 'BOUND12345';
+  await expect(
+    run(async (db) => {
+      await db.query(groupPayment, [ctx.groupId, receipt]);
+      throw new Error('rollback fixture');
+    }),
+  ).rejects.toThrow('rollback fixture');
+  const { id, cb } = await prompt(ctx, receipt);
+  expect((await fulfillTopup(id, cb)).success).toBe(true);
+  await expect(rawQuery(enterprisePrompt, [ref, cb.CheckoutRequestID])).rejects.toMatchObject({ code: 'KY231' });
+  await expect(run((db) => recordEnterpriseReceipt(db, ref, receipt, 100, 'paybill'))).rejects.toMatchObject({
+    code: 'KY231',
+  });
+  await expect(rawQuery(groupPayment, [ctx.groupId, receipt])).rejects.toMatchObject({ code: 'KY231' });
+  await expect(rawQuery('update communications.topups set receipt=null where id=$1', [id])).rejects.toMatchObject({
+    code: 'KY231',
+  });
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+});
+
+it('holds conflicting enterprise checkouts before a wallet can accept callbacks', async () => {
+  const { ctx, w } = await setup();
+  const ref = await invoiceFixture();
+  const checkoutRequestId = randomUUID();
+  await rawQuery(enterprisePrompt, [ref, checkoutRequestId]);
+  jest.mocked(initiateStkPush).mockResolvedValueOnce({
+    responseCode: '0',
+    checkoutRequestId,
+    merchantRequestId: randomUUID(),
+    responseDescription: '',
+    customerMessage: '',
+  });
+  const input = { phone: '0712345678', kes: 100, requestId: randomUUID() };
+  const attempt = await startTopup(ctx, input);
+  expect(attempt.state).toBe('reconciliation_required');
+  expect(await rawQuery('select state,checkout_id from communications.topups where id=$1', [attempt.id])).toEqual([
+    { state: 'reconciliation_required', checkout_id: null },
+  ]);
+  expect(await startTopup(ctx, input)).toMatchObject({ duplicate: true, state: 'reconciliation_required' });
+  expect(initiateStkPush).toHaveBeenCalledTimes(1);
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+});
+
 it('does not bill an ambiguous status or expose unmatched inbound', async () => {
   const { ctx, w, p } = await setup();
   await fund(ctx);

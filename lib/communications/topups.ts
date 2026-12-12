@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { z } from 'zod/v3';
 import { withAdminDb, type TenantContext } from '@/lib/db';
 import { env } from '@/lib/env';
@@ -7,6 +8,41 @@ import { initiateStkPush, queryStkStatus } from '@/lib/services/daraja.service';
 import type { StkCallbackBody, StkCallbackResult } from '@/lib/services/mpesa-stk.service';
 import { controls, requireEnabled } from './controls';
 import { audit, wallet, productAvailable } from './wallet';
+
+// Recover only provider identity collisions. Keep the attempt for review and
+// let other failures abort the transaction so the callback can be replayed.
+async function bindIdentity(
+  db: PoolClient,
+  id: string,
+  keys: { receipt: string } | { checkout?: string; merchant?: string },
+  update: () => Promise<unknown>,
+) {
+  await db.query('savepoint bind_identity');
+  try {
+    await update();
+  } catch (error) {
+    const { code, constraint } = error as { code?: string; constraint?: string };
+    const duplicate =
+      code === '23505' &&
+      ['topups_receipt_key', 'topups_checkout_id_key', 'topups_merchant_id_key'].includes(constraint ?? '');
+    if (code !== 'KY231' && !duplicate) throw error;
+    await db.query('rollback to savepoint bind_identity');
+    await db.query(
+      "update communications.topups set state='reconciliation_required',updated_at=now() where id=$1 and state not in ('credited','reversed')",
+      [id],
+    );
+    const kind = 'receipt' in keys ? 'receipt' : constraint === 'topups_merchant_id_key' ? 'merchant' : 'checkout';
+    const key = 'receipt' in keys ? keys.receipt : kind === 'merchant' ? keys.merchant : keys.checkout;
+    await db.query(
+      'insert into communications.mpesa_conflicts(topup_id,kind,provider_key) values($1,$2,$3) on conflict(topup_id) do nothing',
+      [id, kind, key],
+    );
+    await db.query('release savepoint bind_identity');
+    return false;
+  }
+  await db.query('release savepoint bind_identity');
+  return true;
+}
 
 export async function startTopup(ctx: TenantContext, input: unknown) {
   const flags = controls(ctx.groupId || ctx.organizationId!);
@@ -26,6 +62,8 @@ export async function startTopup(ctx: TenantContext, input: unknown) {
     requireEnabled(await productAvailable(db, ctx));
     if (!['pending_activation', 'active'].includes(w.status)) throw new ConflictError('Wallet cannot be funded.');
     await db.query('select pg_advisory_xact_lock(hashtextextended($1, 1))', [phone]);
+    // Fail before requesting money if the shared ownership migration is missing.
+    await db.query('select 1 from communications.mpesa_claims limit 0');
     const cents = String(BigInt(p.kes) * 100n);
     const {
       rows: [existing],
@@ -55,13 +93,15 @@ export async function startTopup(ctx: TenantContext, input: unknown) {
   }).catch(() => null);
   const accepted = response?.responseCode === '0' && response.checkoutRequestId && response.merchantRequestId;
   const state = accepted ? 'pending' : 'reconciliation_required';
-  await withAdminDb((db) =>
-    db.query(
-      `update communications.topups set checkout_id=$2,merchant_id=$3,state=$4,updated_at=now() where id=$1 and state='initiated'`,
-      [attempt.id, response?.checkoutRequestId, response?.merchantRequestId, state],
+  const bound = await withAdminDb((db) =>
+    bindIdentity(db, attempt.id, { checkout: response?.checkoutRequestId, merchant: response?.merchantRequestId }, () =>
+      db.query(
+        `update communications.topups set checkout_id=$2,merchant_id=$3,state=$4,updated_at=now() where id=$1 and state='initiated'`,
+        [attempt.id, response?.checkoutRequestId, response?.merchantRequestId, state],
+      ),
     ),
   );
-  return { id: attempt.id, state };
+  return { id: attempt.id, state: bound ? state : 'reconciliation_required' };
 }
 
 type Callback = StkCallbackBody['Body']['stkCallback'];
@@ -92,6 +132,8 @@ export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbac
       rows: [locked],
     } = await db.query('select * from communications.topups where id=$1 for update', [id]);
     if (['credited', 'reversed'].includes(locked.state)) return noCredit;
+    if ((await db.query('select 1 from communications.mpesa_conflicts where topup_id=$1', [id])).rowCount)
+      return noCredit;
     const transition = async (state: string) => {
       await db.query('update communications.topups set state=$2,updated_at=now() where id=$1', [id, state]);
       return noCredit;
@@ -112,20 +154,19 @@ export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbac
       safeNormalizePhone(String(field('PhoneNumber'))) !== locked.phone
     )
       return transition('reconciliation_required');
-    await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [receipt]);
-    if (
-      (
-        await db.query(
-          `select 1 from payments where mpesa_receipt_number=$1 or mpesa_checkout_request_id=$2 union all select 1 from communications.topups where receipt=$1`,
-          [receipt, locked.checkout_id],
-        )
-      ).rowCount
-    )
-      return transition('reconciliation_required');
-    await db.query(`update communications.topups set state='credited',receipt=$2,updated_at=now() where id=$1`, [
-      id,
-      receipt,
-    ]);
+    const bound = await bindIdentity(db, id, { receipt }, () =>
+      db.query("update communications.topups set state='credited',receipt=$2,updated_at=now() where id=$1", [
+        id,
+        receipt,
+      ]),
+    );
+    if (!bound) return noCredit;
+    const claims = await db.query(
+      `select kind from communications.mpesa_claims where topup_id=$1 and
+        ((kind='checkout' and provider_key=$2) or (kind='receipt' and provider_key=$3))`,
+      [id, locked.checkout_id, receipt],
+    );
+    if (claims.rowCount !== 2) throw new ConflictError('Missing payment ownership. Retry reconciliation.');
     await db.query(
       `insert into communications.ledger(wallet_id,kind,amount,topup_id,actor) values ($1,'credit',$2,$3,$4)`,
       [locked.wallet_id, locked.cents, id, locked.actor],
@@ -149,6 +190,8 @@ export async function reconcileTopup(actor: string, input: unknown) {
  where t.id=$1 and t.state in ('pending','reconciliation_required') and t.environment=$2`,
       [id, env.MPESA_ENV],
     );
+    if ((await db.query('select 1 from communications.mpesa_conflicts where topup_id=$1', [id])).rowCount)
+      throw new ConflictError('Conflicting M-Pesa identifiers. Escalate to finance.');
     if (!a?.checkout_id) throw new ConflictError('No matching checkout. Escalate to provider support.');
     await audit(db, actor, 'reconcile_payment', id);
     return a;
