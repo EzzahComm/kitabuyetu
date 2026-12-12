@@ -57,6 +57,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // job recovers processing failures from the audit row.
   // Persist the app-generated attempt alongside the authenticated callback for replay.
   delete body.enterpriseAttempt;
+  delete body.communicationAttempt;
+  const communication = req.nextUrl.searchParams.get('communicationAttempt');
+  if (communication) body.communicationAttempt = communication;
   const attempt = req.nextUrl.searchParams.get('enterpriseAttempt');
   if (attempt) body.enterpriseAttempt = attempt;
   const callbackId = await logMpesaCallback('stk_push', callerIp, JSON.stringify(body));
