@@ -58,3 +58,9 @@ export const permissions = {
   budget: ['treasurer', 'chairperson'],
 };
 export const monthStart = "date_trunc('month',now(),'Africa/Nairobi')";
+
+// Production stays restricted until the pilot has been reconciled. The same
+// restrictions can be exercised on a synthetic wallet without live credentials.
+export function singleUsePilot() {
+  return env.MPESA_ENV === 'production' || process.env.COMMUNICATION_SINGLE_USE_TEST === 'true';
+}
