@@ -323,7 +323,7 @@ export const SOCIAL_LINKS: SocialLink[] = [
   { platform: 'facebook', label: 'Facebook', href: 'https://www.facebook.com/profile.php?id=61593473970354' },
   { platform: 'x', label: 'X (Twitter)', href: 'https://x.com/KitabuYetu' },
   { platform: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/in/polycap-wanyonyi-ezzahcomm-642505167' },
-  { platform: 'instagram', label: 'Instagram', href: null },
+  { platform: 'instagram', label: 'Instagram', href: 'https://www.instagram.com/kitabuyetu/' },
   { platform: 'youtube', label: 'YouTube', href: 'https://www.youtube.com/@KitabuYetu' },
   { platform: 'whatsapp', label: 'WhatsApp', href: whatsappHref(CONTACT.phones[0]) },
 ];
