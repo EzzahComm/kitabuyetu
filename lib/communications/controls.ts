@@ -1,0 +1,28 @@
+import {env} from '@/lib/env'
+import {isWhatsAppConfigured} from '@/lib/integrations/whatsapp-client'
+import {ForbiddenError} from '@/lib/utils/errors'
+
+export function controls(owner:string){
+ const pilot=process.env.COMMUNICATION_PILOT_IDS?.split(',').map(s=>s.trim()).includes(owner)===true
+ const wallet=process.env.COMMUNICATION_WALLET_ENABLED==='true'&&pilot
+ const pricing=wallet&&process.env.COMMUNICATION_PRICING_ENABLED==='true'
+ const billing=pricing&&process.env.COMMUNICATION_BILLING_ENABLED==='true'&&process.env.WHATSAPP_BILLING_ENABLED==='true'
+ const dispatch=billing&&process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED==='true'&&isWhatsAppConfigured()
+ const min=Number(process.env.COMMUNICATION_MIN_KES??100),max=Number(process.env.COMMUNICATION_MAX_KES??5000)
+ const limits=Number.isSafeInteger(min)&&Number.isSafeInteger(max)&&min>=100&&max>=min&&max<=250000
+ const topups=wallet&&limits&&!!process.env.MPESA_CALLBACK_TOKEN&&process.env.COMMUNICATION_TOPUPS_ENABLED==='true'&&
+ (env.MPESA_ENV==='sandbox'?process.env.VERCEL_ENV!=='production':process.env.COMMUNICATION_LIVE_PAYMENTS_ENABLED==='true')
+ return {wallet,pricing,dispatch,topups,min,max,sponsorship:wallet&&process.env.COMMUNICATION_SPONSORSHIP_ENABLED==='true',schedule:dispatch&&process.env.COMMUNICATION_AUTOMATION_ENABLED==='true'}
+}
+export function requireEnabled(allowed:boolean){
+ if(!allowed)throw new ForbiddenError('This communication feature is disabled for this account.')
+}
+export const permissions={
+ view:['secretary','treasurer','chairperson'],
+ send:['secretary','chairperson'],
+ topup:['secretary','treasurer','chairperson'],
+ statement:['treasurer','chairperson'],
+ budget:['treasurer','chairperson']
+}
+export const monthStart="date_trunc('month',now(),'Africa/Nairobi')"
+
