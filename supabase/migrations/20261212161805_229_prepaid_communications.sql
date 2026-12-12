@@ -272,3 +272,9 @@ create index communication_topup_review on communications.topups(state,updated_a
 create index communication_intent_quote on communications.quotes(sponsor_id) where sponsor_id is not null;
 revoke all on all tables in schema communications from public,anon,authenticated;
 revoke all on all functions in schema communications from public,anon,authenticated;
+alter table communications.adjustments add column kind text not null default 'promotion' check(kind in ('promotion','reverse','refund','release'));
+alter table communications.adjustments add column entry_id bigint references communications.ledger,add column hold_id uuid references communications.intents;
+alter table communications.adjustments add constraint exact_reference check(
+ (kind='release')=(hold_id is not null) and (kind in ('reverse','refund'))=(entry_id is not null));
+create index communication_activity on communications.ledger(created_at);
+create index communication_approval on communications.adjustments(created_at) where approved_by is null;

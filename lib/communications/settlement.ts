@@ -70,7 +70,7 @@ export async function inbound(value:unknown,sender:string){
  const {rows:[match]}=await db.query(`select q.group_id,i.member_id from communications.intents i join communications.quotes q on q.id=i.quote_id
  join communications.templates t on t.id=q.template_id join members m on m.id=i.member_id and m.is_active
  join group_members gm on gm.group_id=q.group_id and gm.member_id=i.member_id and gm.is_active and gm.status='active'
- where i.provider_id=$1 and t.sender_id=$2 and m.phone in ($3,'+'||$3)
+ where i.provider_id=$1 and t.sender_id=$2 and m.phone::text in ($3::text,'+'||$3::text)
  and exists(select 1 from jsonb_array_elements(q.recipients) r where r->>'id'=i.member_id::text and r->>'phone'=$3)`,[context?.id,sender,phone])
  const inserted=await db.query('insert into communications.inbox(provider_id,sender_id,phone_hash,group_id,member_id,kind) values($1,$2,$3,$4,$5,$6) on conflict do nothing',[id,sender,hash(phone),match?.group_id,match?.member_id,type])
  if(!inserted.rowCount)return

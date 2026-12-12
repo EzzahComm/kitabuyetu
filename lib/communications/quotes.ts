@@ -2,7 +2,7 @@ import type {PoolClient} from 'pg'
 import {z} from 'zod/v3'
 import {env} from '@/lib/env'
 import type {TenantContext} from '@/lib/db'
-import {ConflictError,ForbiddenError,PaymentRequiredError,ValidationError} from '@/lib/utils/errors'
+import {ConflictError,ForbiddenError,ValidationError} from '@/lib/utils/errors'
 import {safeNormalizePhone} from '@/lib/utils/phone'
 import {controls,requireEnabled,monthStart} from './controls'
 import {authorize,wallet} from './wallet'
@@ -99,7 +99,7 @@ export async function reserve(db:PoolClient,ctx:TenantContext,input:unknown){
  const w=await payer(db,ctx,t.category,q.sponsor_id)
  if(w.id!==q.wallet_id)throw new ForbiddenError()
  const cap=await capacity(db,w,q.quantity,BigInt(q.unit_cents)*BigInt(q.quantity),q.sponsor_id)
- if(!cap.funded)throw new PaymentRequiredError(cap.overBudget?'Budget exceeded':'Wallet unavailable or underfunded.')
+ if(!cap.funded)throw new ConflictError(cap.overBudget?'Budget exceeded':'Wallet unavailable or underfunded.')
  await db.query(`insert into communications.intents(quote_id,wallet_id,member_id,run_at,deadline)
  select id,wallet_id,(r->>'id')::uuid,coalesce(scheduled_at,now()),coalesce(scheduled_at,now())+interval '48 hours'
  from communications.quotes cross join lateral jsonb_array_elements(recipients) r where id=$1`,[quoteId])
