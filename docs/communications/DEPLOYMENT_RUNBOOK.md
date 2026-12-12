@@ -2,6 +2,10 @@
 
 Current disposition is engineering review only. No production migration, live payment, outbound message or automatic activation is authorized. No credentials belong in the repository or PR.
 
+## Provider isolation
+
+Production credentials require both VERCEL_ENV=production and MPESA_ENV=production. For a sandbox rehearsal use a dedicated test database and number. Set COMMUNICATION_TEST_SENDER_ID and COMMUNICATION_APPROVED_SENDER_ID to that same test phone ID only in the sandbox. The test sender cannot dispatch in production when identified there. Never copy production credentials to previews.
+
 ## Server configuration
 
 | Setting                                                                                                                                                | Purpose                                                                                                                                     |

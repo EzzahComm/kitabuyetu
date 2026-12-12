@@ -46,6 +46,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   Object.assign(process.env, {
     COMMUNICATION_APPROVED_SENDER_ID: 'test-phone',
+    COMMUNICATION_TEST_SENDER_ID: 'test-phone',
     COMMUNICATION_WALLET_ENABLED: 'true',
     COMMUNICATION_BILLING_ENABLED: 'true',
     COMMUNICATION_PRICING_ENABLED: 'true',

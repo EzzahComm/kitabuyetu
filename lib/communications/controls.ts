@@ -11,7 +11,14 @@ export function controls(owner: string) {
   const pricing = wallet && process.env.COMMUNICATION_PRICING_ENABLED === 'true';
   const billing =
     pricing && process.env.COMMUNICATION_BILLING_ENABLED === 'true' && process.env.WHATSAPP_BILLING_ENABLED === 'true';
+  // Preview deployments can inherit production credentials. Never allow
+  // a production shortcode or a production sender through a preview.
+  const environmentMatches =
+    env.MPESA_ENV === 'sandbox'
+      ? process.env.VERCEL_ENV !== 'production' && process.env.COMMUNICATION_TEST_SENDER_ID === env.WHATSAPP_PHONE_ID
+      : process.env.VERCEL_ENV === 'production' && process.env.COMMUNICATION_TEST_SENDER_ID !== env.WHATSAPP_PHONE_ID;
   const dispatch =
+    environmentMatches &&
     billing &&
     !!env.WHATSAPP_PHONE_ID &&
     process.env.COMMUNICATION_APPROVED_SENDER_ID === env.WHATSAPP_PHONE_ID &&
@@ -26,9 +33,7 @@ export function controls(owner: string) {
     dispatch &&
     !!process.env.MPESA_CALLBACK_TOKEN &&
     process.env.COMMUNICATION_TOPUPS_ENABLED === 'true' &&
-    (env.MPESA_ENV === 'sandbox'
-      ? process.env.VERCEL_ENV !== 'production'
-      : process.env.COMMUNICATION_LIVE_PAYMENTS_ENABLED === 'true');
+    (env.MPESA_ENV === 'sandbox' || process.env.COMMUNICATION_LIVE_PAYMENTS_ENABLED === 'true');
   return {
     wallet,
     pricing,
