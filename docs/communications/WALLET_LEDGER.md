@@ -1,6 +1,6 @@
 # Wallet and ledger
 
-Migration 229 creates an unexposed schema, one owner per wallet and one wallet per owner. KES balances are integer cents. Only the backend pool may access this schema. The service authenticates before privileged queries, rechecks membership and locks the corresponding tenant rows. A group session cannot supply a wallet, organization, actor, rate or per-message amount. The platform and individual owner shapes are reserved for later policy work.
+Migration 230 creates an unexposed schema, one owner per wallet and one wallet per owner. KES balances are integer cents. Only the backend pool may access this schema. The service authenticates before privileged queries, rechecks membership and locks the corresponding tenant rows. A group session cannot supply a wallet, organization, actor, rate or per-message amount. The platform and individual owner shapes are reserved for later policy work.
 
 | Operation | Available | Reserved | Promotional |
 |---|---:|---:|---:|
