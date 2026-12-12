@@ -618,3 +618,164 @@ it('rejects unsupported template IDs, tests schedule authorization and deduplica
   const result = await run((db) => quote(db, ctx, { ...p, memberIds: [ctx.userId, ctx.userId, randomUUID()] }));
   expect(result).toMatchObject({ quantity: 1, reasons: { unavailable: 1, duplicate: 1 } });
 });
+
+async function disputeFixture() {
+  const { ctx, w, p } = await setup(3);
+  const [payer, maker, checker] = p.memberIds;
+  const receipt = 'REVIEW0123';
+  await rawQuery(groupPayment, [ctx.groupId, receipt]);
+  const { id, cb, input } = await prompt(ctx, receipt);
+  await fulfillTopup(id, cb);
+  await rawQuery("update members set platform_role='super_admin' where id=any($1::uuid[])", [p.memberIds]);
+  const { POST, GET } = await import('@/app/api/admin/communications/[action]/route');
+  const headers = (actor: string) => ({ 'x-user-id': actor, 'x-aud': 'backoffice', 'x-platform-role': 'super_admin' });
+  const post = (actor: string, action: string, body: Record<string, unknown>) =>
+    POST(buildRequest('/api/admin/communications/' + action, { method: 'POST', headers: headers(actor), body }), {
+      params: Promise.resolve({ action }),
+    });
+  const queue = (actor: string, view = 'open', role = 'super_admin') =>
+    GET(
+      buildRequest('/api/admin/communications/disputes?view=' + view, {
+        method: 'GET',
+        headers: { ...headers(actor), 'x-platform-role': role },
+      }),
+      { params: Promise.resolve({ action: 'disputes' }) },
+    );
+  const proposal = { topupId: id, outcome: 'duplicate', evidenceId: randomUUID(), verified: true };
+  const decide = (actor: string, reviewId: string, decision = 'approve') =>
+    post(actor, 'decide-dispute', { topupId: id, reviewId, decision, verified: true });
+  return { payer, maker, checker, queue, post, proposal, decide, ctx, w, id, cb, input, receipt };
+}
+
+it('requires independent finance review and preserves claims, audit and balance through a concurrent approval', async () => {
+  const { payer, maker, checker, queue, post, proposal, decide, ctx, w, id, cb, input, receipt } =
+    await disputeFixture();
+  const open = await (await queue(maker)).json();
+  expect(open.data.items).toMatchObject([{ id, kind: 'receipt', cents: '10000', review_id: null }]);
+  expect(JSON.stringify(open)).not.toContain(receipt);
+  expect(JSON.stringify(open)).not.toContain('254712345678');
+  expect((await post(payer, 'propose-dispute', proposal)).status).toBe(403);
+  const attempts = await Promise.all([
+    post(maker, 'propose-dispute', proposal),
+    post(maker, 'propose-dispute', proposal),
+  ]);
+  expect(attempts.map((a) => a.status).sort()).toEqual([200, 409]);
+  const reviewId = (await attempts.find((a) => a.status === 200)!.json()).data.id;
+  expect((await decide(maker, reviewId)).status).toBe(409);
+  expect((await decide(payer, reviewId)).status).toBe(403);
+  const responses = await Promise.all([decide(checker, reviewId), decide(checker, reviewId)]);
+  expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await (await queue(maker)).json()).data.items).toHaveLength(0);
+  expect((await (await queue(checker, 'closed')).json()).data.items).toMatchObject([
+    { id, decision: 'approve', evidence_id: proposal.evidenceId },
+  ]);
+  expect(await rawQuery('select action,actor from communications.audit where target=$1 order by id', [id])).toEqual([
+    { action: 'mpesa_dispute_propose', actor: maker },
+    { action: 'mpesa_dispute_approve', actor: checker },
+  ]);
+  expect(await rawQuery('select group_id from communications.mpesa_claims where provider_key=$1', [receipt])).toEqual([
+    { group_id: ctx.groupId },
+  ]);
+  expect(await rawQuery('select * from communications.ledger where topup_id=$1', [id])).toHaveLength(0);
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+  jest.mocked(queryStkStatus).mockClear();
+  expect((await fulfillTopup(id, cb)).success).toBe(false);
+  const differentAmount = structuredClone(cb);
+  differentAmount.CallbackMetadata.Item[0].Value = '200.00';
+  await expect(fulfillTopup(id, differentAmount)).rejects.toThrow('after closure');
+  expect(queryStkStatus).not.toHaveBeenCalled();
+  expect(await startTopup(ctx, input)).toMatchObject({ id, state: 'closed_uncredited', duplicate: true });
+  expect(initiateStkPush).toHaveBeenCalledTimes(1);
+  const fresh = await prompt(ctx);
+  expect(fresh.id).not.toBe(id);
+  expect((await fulfillTopup(fresh.id, fresh.cb)).success).toBe(true);
+});
+
+it('returns unsupported findings for correction and blocks stale or unauthorized decisions', async () => {
+  const { maker, checker, post, proposal, decide, queue, id } = await disputeFixture();
+  expect((await queue(maker, 'open', 'support')).status).toBe(403);
+  expect((await post(maker, 'propose-dispute', { ...proposal, evidenceId: 'raw-receipt' })).status).toBe(422);
+  expect((await post(maker, 'propose-dispute', { ...proposal, outcome: 'credit' })).status).toBe(422);
+  expect((await post(maker, 'propose-dispute', { ...proposal, verified: false })).status).toBe(422);
+  const review = (await (await post(maker, 'propose-dispute', proposal)).json()).data;
+  expect((await decide(checker, review.id, 'more_evidence')).status).toBe(200);
+  expect(await rawQuery('select state from communications.topups where id=$1', [id])).toEqual([
+    { state: 'reconciliation_required' },
+  ]);
+  const replacement = (
+    await (await post(maker, 'propose-dispute', { ...proposal, evidenceId: randomUUID(), outcome: 'no_debit' })).json()
+  ).data;
+  expect((await decide(checker, review.id)).status).toBe(409);
+  await rawQuery('update members set is_active=false where id=$1', [checker]);
+  expect((await decide(checker, replacement.id)).status).toBe(403);
+  expect((await queue(checker)).status).toBe(403);
+  expect((await (await queue(maker)).json()).data.items).toMatchObject([
+    { id, own_review: true, review_id: replacement.id },
+  ]);
+});
+
+it('enforces dispute history and terminal outcomes even on direct database writes', async () => {
+  const { maker, checker, post, proposal, decide, id } = await disputeFixture();
+  const change = (state: string) => rawQuery('update communications.topups set state=$2 where id=$1', [id, state]);
+  await expect(change('closed_uncredited')).rejects.toThrow('approved uncredited');
+  const review = (await (await post(maker, 'propose-dispute', proposal)).json()).data;
+  await expect(
+    rawQuery("update communications.mpesa_reviews set decision='approve',decided_by=requested_by where id=$1", [
+      review.id,
+    ]),
+  ).rejects.toThrow();
+  await expect(
+    rawQuery("update communications.mpesa_reviews set outcome='external_refund' where id=$1", [review.id]),
+  ).rejects.toThrow('history');
+  expect((await decide(checker, review.id)).status).toBe(200);
+  await expect(change('credited')).rejects.toThrow('closed dispute');
+  await expect(rawQuery('delete from communications.mpesa_reviews where id=$1', [review.id])).rejects.toThrow(
+    'Immutable',
+  );
+  await expect(
+    rawQuery("update communications.mpesa_reviews set decision='more_evidence' where id=$1", [review.id]),
+  ).rejects.toThrow('history');
+});
+
+it.each([false, true])(
+  'requires provider confirmation on a missing checkout and preserves late successes (success before approval %s)',
+  async (successBefore) => {
+    const { ctx, w, p } = await setup(3);
+    const [, maker, checker] = p.memberIds;
+    await rawQuery("update members set platform_role='super_admin' where id=any($1::uuid[])", [[maker, checker]]);
+    jest.mocked(initiateStkPush).mockRejectedValueOnce(new Error('uncertain response'));
+    const { id, cb } = await prompt(ctx);
+    const { reviewDispute, disputes } = await import('@/lib/communications/disputes');
+    const { logMpesaCallback } = await import('@/lib/services/mpesa-callbacks.service');
+    expect((await run((db) => disputes(db, maker, {}))).items).toMatchObject([{ id, kind: 'unbound' }]);
+    const submit = (outcome: string) =>
+      run((db) =>
+        reviewDispute(db, maker, 'propose-dispute', { topupId: id, evidenceId: randomUUID(), outcome, verified: true }),
+      );
+    await expect(submit('duplicate')).rejects.toThrow('Verify no debit');
+    const proposal = await submit('no_debit');
+    const approve = () =>
+      run((db) =>
+        reviewDispute(db, checker, 'decide-dispute', {
+          topupId: id,
+          reviewId: proposal.id,
+          decision: 'approve',
+          verified: true,
+        }),
+      );
+    if (!successBefore) await approve();
+    expect(
+      await logMpesaCallback(
+        'stk_push',
+        '127.0.0.1',
+        JSON.stringify({ communicationAttempt: id, Body: { stkCallback: cb } }),
+      ),
+    ).toBeTruthy();
+    if (successBefore) await expect(approve()).rejects.toThrow('successful callback');
+    await expect(fulfillTopup(id, cb)).rejects.toThrow(successBefore ? 'Unmatched' : 'after closure');
+    expect(await rawQuery('select state from communications.topups where id=$1', [id])).toEqual([
+      { state: successBefore ? 'reconciliation_required' : 'closed_uncredited' },
+    ]);
+    expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+  },
+);

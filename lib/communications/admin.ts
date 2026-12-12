@@ -227,7 +227,8 @@ export async function analytics(db: PoolClient) {
   );
   const exceptions =
     await query(`select id::text,'delivery' kind,created_at from communications.intents where billing='review'
- union all select id::text,'payment',created_at from communications.topups where state='reconciliation_required'
+ union all select t.id::text,'payment',t.created_at from communications.topups t where t.state='reconciliation_required'
+ and not exists(select 1 from communications.mpesa_cases c where c.topup_id=t.id)
  union all select event_key,'event',received_at from communications.events where resolution in ('review','unmatched') order by created_at limit 100`);
   const templates = await query(
     'select id,group_id,name,category,language,version,verified_at from communications.templates where archived_at is null order by verified_at desc limit 100',

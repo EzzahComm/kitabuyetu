@@ -28,7 +28,7 @@ async function bindIdentity(
     if (code !== 'KY231' && !duplicate) throw error;
     await db.query('rollback to savepoint bind_identity');
     await db.query(
-      "update communications.topups set state='reconciliation_required',updated_at=now() where id=$1 and state not in ('credited','reversed')",
+      "update communications.topups set state='reconciliation_required',updated_at=now() where id=$1 and state not in ('credited','reversed','closed_uncredited')",
       [id],
     );
     const kind = 'receipt' in keys ? 'receipt' : constraint === 'topups_merchant_id_key' ? 'merchant' : 'checkout';
@@ -106,10 +106,47 @@ export async function startTopup(ctx: TenantContext, input: unknown) {
 
 type Callback = StkCallbackBody['Body']['stkCallback'];
 const noCredit: StkCallbackResult = { success: false, mpesaReceiptNumber: null, paymentId: null, amount: null };
+function verifiedMetadata(cb: Callback, attempt: { phone: string; cents: string }) {
+  const field = (key: string) => {
+    const items = cb.CallbackMetadata?.Item.filter((i) => i.Name === key) ?? [];
+    return items.length === 1 ? items[0].Value : undefined;
+  };
+  const receipt = field('MpesaReceiptNumber');
+  const amount = String(field('Amount'));
+  if (
+    typeof receipt !== 'string' ||
+    !/^[A-Z0-9]{8,20}$/.test(receipt) ||
+    !/^\d{1,6}(?:\.0{1,2})?$/.test(amount) ||
+    BigInt(amount.split('.')[0]) * 100n !== BigInt(attempt.cents) ||
+    safeNormalizePhone(String(field('PhoneNumber'))) !== attempt.phone
+  )
+    return null;
+  return { receipt, amount };
+}
 export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbackResult> {
   const row = await withAdminDb(
     async (db) => (await db.query('select * from communications.topups where id=$1', [id])).rows[0],
   );
+  if (row?.state === 'closed_uncredited') {
+    if (cb.ResultCode !== 0) return noCredit;
+    const metadata = verifiedMetadata(cb, row);
+    if (
+      row.checkout_id === cb.CheckoutRequestID &&
+      row.merchant_id === cb.MerchantRequestID &&
+      row.environment === env.MPESA_ENV &&
+      metadata
+    ) {
+      const replay = await withAdminDb((db) =>
+        db.query(
+          "select 1 from communications.mpesa_conflicts where topup_id=$1 and kind='receipt' and provider_key=$2",
+          [id, metadata.receipt],
+        ),
+      );
+      if (replay.rowCount) return noCredit;
+    }
+    // The durable callback worker retains contradictory evidence for finance.
+    throw new ConflictError('New payment evidence after closure. Escalate to finance.');
+  }
   if (
     !row ||
     !row.checkout_id ||
@@ -131,6 +168,8 @@ export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbac
     const {
       rows: [locked],
     } = await db.query('select * from communications.topups where id=$1 for update', [id]);
+    if (locked.state === 'closed_uncredited')
+      throw new ConflictError('Payment closed during verification. Retry reconciliation.');
     if (['credited', 'reversed'].includes(locked.state)) return noCredit;
     if ((await db.query('select 1 from communications.mpesa_conflicts where topup_id=$1', [id])).rowCount)
       return noCredit;
@@ -140,20 +179,9 @@ export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbac
     };
     if (cb.ResultCode !== 0)
       return transition(cb.ResultCode === 1032 ? 'cancelled' : cb.ResultCode === 1037 ? 'expired' : 'failed');
-    const field = (key: string) => {
-      const items = cb.CallbackMetadata?.Item.filter((i) => i.Name === key) ?? [];
-      return items.length === 1 ? items[0].Value : undefined;
-    };
-    const receipt = field('MpesaReceiptNumber');
-    const amount = String(field('Amount'));
-    if (
-      typeof receipt !== 'string' ||
-      !/^[A-Z0-9]{8,20}$/.test(receipt) ||
-      !/^\d{1,6}(?:\.0{1,2})?$/.test(amount) ||
-      BigInt(amount.split('.')[0]) * 100n !== BigInt(locked.cents) ||
-      safeNormalizePhone(String(field('PhoneNumber'))) !== locked.phone
-    )
-      return transition('reconciliation_required');
+    const metadata = verifiedMetadata(cb, locked);
+    if (!metadata) return transition('reconciliation_required');
+    const { receipt, amount } = metadata;
     const bound = await bindIdentity(db, id, { receipt }, () =>
       db.query("update communications.topups set state='credited',receipt=$2,updated_at=now() where id=$1", [
         id,
