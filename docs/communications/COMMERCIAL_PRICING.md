@@ -12,11 +12,11 @@ The most specific organization, largest eligible quantity tier and latest effect
 
 ## Simulation
 
-| Category | Monthly quantity | Unit KES | Cost KES |
-|---|---:|---:|---:|
-| Utility | 300 | 1.00 | 0.520 |
-| Authentication | 30 | 1.00 | 0.520 |
-| Marketing | 10 | 4.50 | 2.925 |
+| Category       | Monthly quantity | Unit KES | Cost KES |
+| -------------- | ---------------: | -------: | -------: |
+| Utility        |              300 |     1.00 |    0.520 |
+| Authentication |               30 |     1.00 |    0.520 |
+| Marketing      |               10 |     4.50 |    2.925 |
 
 For 340 billable deliveries the model yields KES 375.00 revenue, 200.85 cost and 174.15 gross profit, a 46.44% margin. For 500 groups the monthly figures are 187,500, 100,425 and 87,075, respectively. Annual gross profit is 1,044,900. Margin is undefined at zero revenue. Provider-free and inbound messages have zero selling price. Billable service pricing is available for simulation only.
 

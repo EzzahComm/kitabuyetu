@@ -4,17 +4,17 @@
 
 ## Results
 
-| Check | Evidence |
-|---|---|
-| Migration chain | 251 SQL files in timestamp order through `20261212161805_230_prepaid_communications.sql` with repository bootstrap roles on a fresh disposable PostgreSQL 19 instance. A separate cluster replayed the branch before the upstream sequence change. Validate again against the deployed Supabase version before DDL. |
-| Schema privacy | `has_schema_privilege` returned false for USAGE by both authenticated and app_tenant. The existing separate role suite passed 27 tests across four suites. |
-| Financial and API integration | All 16 tests in `__tests__/integration/communications.test.ts` passed on the merged schema. Also passed using the repository’s restricted tenant pool on the equivalent pre-renumbering schema. The private subledger runs on the server pool as designed. |
-| Broader integration | 621 passed, 15 skipped across 95 passing suites and two skipped, with TENANT_DATABASE_URL configured and UTC. This was a development regression run prior to the upstream merge and final two communications tests. Counts overlap the targeted suite. No totals are added across runs. |
-| Unit | 126 passing suites, 1,242 passing tests and 10 existing TODOs. |
-| TypeScript and format | `npm run typecheck` passed. Prettier passed on changed TypeScript files. `git diff --check` passed. |
-| ESLint | `npm run lint` returned zero errors and 30 existing warnings. |
-| Next production build | `npm run build` passed, including the group, organization and admin pages and API routes. Warnings include legacy Edge runtime and Tailwind config module type. Build validation is independent of deployment. |
-| Responsive smoke | Chromium with the production build, local synthetic session and intercepted API responses. No horizontal overflow at 375, 768 and 1,440 pixels across eight scenarios. A separate PostgreSQL route test covers durable behavior. |
+| Check                         | Evidence                                                                                                                                                                                                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration chain               | 251 SQL files in timestamp order through `20261212161805_230_prepaid_communications.sql` with repository bootstrap roles on a fresh disposable PostgreSQL 19 instance. A separate cluster replayed the branch before the upstream sequence change. Validate again against the deployed Supabase version before DDL. |
+| Schema privacy                | `has_schema_privilege` returned false for USAGE by both authenticated and app_tenant. The existing separate role suite passed 27 tests across four suites.                                                                                                                                                          |
+| Financial and API integration | All 16 tests in `__tests__/integration/communications.test.ts` passed on the merged schema. Also passed using the repository’s restricted tenant pool on the equivalent pre-renumbering schema. The private subledger runs on the server pool as designed.                                                          |
+| Broader integration           | 621 passed, 15 skipped across 95 passing suites and two skipped, with TENANT_DATABASE_URL configured and UTC. This was a development regression run prior to the upstream merge and final two communications tests. Counts overlap the targeted suite. No totals are added across runs.                             |
+| Unit                          | 126 passing suites, 1,242 passing tests and 10 existing TODOs.                                                                                                                                                                                                                                                      |
+| TypeScript and format         | `npm run typecheck` passed. Prettier passed on changed TypeScript files. `git diff --check` passed.                                                                                                                                                                                                                 |
+| ESLint                        | `npm run lint` returned zero errors and 30 existing warnings.                                                                                                                                                                                                                                                       |
+| Next production build         | `npm run build` passed, including the group, organization and admin pages and API routes. Warnings include legacy Edge runtime and Tailwind config module type. Build validation is independent of deployment.                                                                                                      |
+| Responsive smoke              | Chromium with the production build, local synthetic session and intercepted API responses. No horizontal overflow at 375, 768 and 1,440 pixels across eight scenarios. A separate PostgreSQL route test covers durable behavior.                                                                                    |
 
 ## Acceptance cases
 

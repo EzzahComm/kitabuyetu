@@ -4,25 +4,25 @@ Current disposition is engineering review only. No production migration, live pa
 
 ## Server configuration
 
-| Setting | Purpose |
-|---|---|
-| DATABASE_URL | Existing trusted backend connection with rights to the unexposed schema |
-| TENANT_DATABASE_URL | Existing restricted tenant pool, no communications grants |
-| REDIS_URL, REDIS_TOKEN, CRON_SECRET | Existing rate limits, authenticated scheduler |
-| COMMUNICATION_PILOT_IDS | Comma-separated exact owner UUIDs, no wildcard |
-| COMMUNICATION_WALLET_ENABLED | Schema and wallet access, worker and financial callback processing |
-| COMMUNICATION_PRICING_ENABLED | Verified quoting |
-| COMMUNICATION_BILLING_ENABLED, WHATSAPP_BILLING_ENABLED | Both required for new reservations |
-| COMMUNICATION_TOPUPS_ENABLED, COMMUNICATION_LIVE_PAYMENTS_ENABLED | Funding also requires enabled delivery and an available approved template and rate. Production shortcode requires both payment flags |
-| COMMUNICATION_MIN_KES, COMMUNICATION_MAX_KES | Whole KES limits default to 100 and 5,000 |
-| COMMUNICATION_REVIEW_HOURS | Deadline from scheduled or immediate dispatch, default 48, range 1–720 |
-| COMMUNICATION_SPONSORSHIP_ENABLED | Approved organization allocations |
-| COMMUNICATION_AUTOMATION_ENABLED | Officer-scheduled campaigns within 24 hours only |
-| WHATSAPP_LIVE_SENDS, WHATSAPP_TEMPLATE_SENDS_ENABLED | Existing provider gate and explicit template gate |
-| COMMUNICATION_APPROVED_SENDER_ID | Independently reviewed sender binding, must equal configured phone ID. Never approve a demo sender for customer billing |
-| WHATSAPP_INBOUND_ENABLED | Restricted inbound metadata and opt-out handling |
-| WHATSAPP_PHONE_ID, WHATSAPP_BUSINESS_ID, WHATSAPP_GRAPH_VERSION | Verified production sender, business account and supported version |
-| WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN | Secret-managed API access, signature validation and callback challenge |
+| Setting                                                                                                                                                | Purpose                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| DATABASE_URL                                                                                                                                           | Existing trusted backend connection with rights to the unexposed schema                                                                     |
+| TENANT_DATABASE_URL                                                                                                                                    | Existing restricted tenant pool, no communications grants                                                                                   |
+| REDIS_URL, REDIS_TOKEN, CRON_SECRET                                                                                                                    | Existing rate limits, authenticated scheduler                                                                                               |
+| COMMUNICATION_PILOT_IDS                                                                                                                                | Comma-separated exact owner UUIDs, no wildcard                                                                                              |
+| COMMUNICATION_WALLET_ENABLED                                                                                                                           | Schema and wallet access, worker and financial callback processing                                                                          |
+| COMMUNICATION_PRICING_ENABLED                                                                                                                          | Verified quoting                                                                                                                            |
+| COMMUNICATION_BILLING_ENABLED, WHATSAPP_BILLING_ENABLED                                                                                                | Both required for new reservations                                                                                                          |
+| COMMUNICATION_TOPUPS_ENABLED, COMMUNICATION_LIVE_PAYMENTS_ENABLED                                                                                      | Funding also requires enabled delivery and an available approved template and rate. Production shortcode requires both payment flags        |
+| COMMUNICATION_MIN_KES, COMMUNICATION_MAX_KES                                                                                                           | Whole KES limits default to 100 and 5,000                                                                                                   |
+| COMMUNICATION_REVIEW_HOURS                                                                                                                             | Deadline from scheduled or immediate dispatch, default 48, range 1–720                                                                      |
+| COMMUNICATION_SPONSORSHIP_ENABLED                                                                                                                      | Approved organization allocations                                                                                                           |
+| COMMUNICATION_AUTOMATION_ENABLED                                                                                                                       | Officer-scheduled campaigns within 24 hours only                                                                                            |
+| WHATSAPP_LIVE_SENDS, WHATSAPP_TEMPLATE_SENDS_ENABLED                                                                                                   | Existing provider gate and explicit template gate                                                                                           |
+| COMMUNICATION_APPROVED_SENDER_ID                                                                                                                       | Independently reviewed sender binding, must equal configured phone ID. Never approve a demo sender for customer billing                     |
+| WHATSAPP_INBOUND_ENABLED                                                                                                                               | Restricted inbound metadata and opt-out handling                                                                                            |
+| WHATSAPP_PHONE_ID, WHATSAPP_BUSINESS_ID, WHATSAPP_GRAPH_VERSION                                                                                        | Verified production sender, business account and supported version                                                                          |
+| WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN                                                                                      | Secret-managed API access, signature validation and callback challenge                                                                      |
 | MPESA_ENV, MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY, MPESA_CALLBACK_BASE_URL, MPESA_CALLBACK_TOKEN, MPESA_DURABLE_ACK | Existing Daraja environment, checkout and durable callback configuration. Existing production credential prerequisites remain in lib/env.ts |
 
 All new spending gates require explicit true and identified pilot owners. Absent values leave the feature off. There is no cash migration path for SMS. COMMUNICATION_SMS_MIGRATION_ENABLED and personal wallet activation are intentionally unsupported. No credentials alone can start billing.
