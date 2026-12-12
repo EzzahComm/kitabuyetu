@@ -4,7 +4,7 @@ import { env } from '@/lib/env';
 import type { TenantContext } from '@/lib/db';
 import { ConflictError, ForbiddenError, ValidationError } from '@/lib/utils/errors';
 import { safeNormalizePhone } from '@/lib/utils/phone';
-import { controls, requireEnabled, monthStart } from './controls';
+import { controls, requireEnabled, monthStart, singleUsePilot } from './controls';
 import { authorize, wallet } from './wallet';
 import { calculatePrice } from './pricing';
 
@@ -224,6 +224,22 @@ export async function reserve(db: PoolClient, ctx: TenantContext, input: unknown
     throw new ConflictError('Eligibility changed. Review a new quote.');
   const w = await payer(db, ctx, t.category, q.sponsor_id);
   if (w.id !== q.wallet_id) throw new ForbiddenError();
+  // Check again at confirmation under the payer lock. A second quote,
+  // release or cancellation must never authorize an additional pilot send.
+  if (singleUsePilot()) {
+    requireEnabled(
+      !q.sponsor_id &&
+        !q.scheduled_at &&
+        t.category === 'utility' &&
+        q.quantity === 1 &&
+        BigInt(q.unit_cents) <= 100n &&
+        BigInt(q.cost_mills) > 0n &&
+        list[0]?.id === process.env.COMMUNICATION_PILOT_RECIPIENT_ID &&
+        q.template_id === process.env.COMMUNICATION_PILOT_TEMPLATE_ID,
+    );
+    if ((await db.query('select 1 from communications.intents where wallet_id=$1 limit 1', [w.id])).rowCount)
+      throw new ConflictError('The pilot message has already been reserved.');
+  }
   const cap = await capacity(db, w, q.quantity, BigInt(q.unit_cents) * BigInt(q.quantity), q.sponsor_id);
   if (!cap.funded) throw new ConflictError(cap.overBudget ? 'Budget exceeded' : 'Wallet unavailable or underfunded.');
   const hours = z.coerce

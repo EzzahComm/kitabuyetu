@@ -6,7 +6,7 @@ import { safeNormalizePhone } from '@/lib/utils/phone';
 import { ConflictError, ValidationError } from '@/lib/utils/errors';
 import { initiateStkPush, queryStkStatus } from '@/lib/services/daraja.service';
 import type { StkCallbackBody, StkCallbackResult } from '@/lib/services/mpesa-stk.service';
-import { controls, requireEnabled } from './controls';
+import { controls, requireEnabled, singleUsePilot } from './controls';
 import { audit, wallet, productAvailable } from './wallet';
 
 // Recover only provider identity collisions. Keep the attempt for review and
@@ -72,6 +72,19 @@ export async function startTopup(ctx: TenantContext, input: unknown) {
       if (existing.actor !== ctx.userId || existing.phone !== phone || existing.cents !== cents)
         throw new ConflictError('Top-up reference already used.');
       return { id: existing.id, state: existing.state, duplicate: true };
+    }
+    // The wallet lock serializes different request keys. Even a timed out
+    // prompt consumes the pilot slot until a human reviews the outcome.
+    if (singleUsePilot()) {
+      requireEnabled(!!ctx.groupId && p.kes === 100 && !!process.env.COMMUNICATION_PILOT_PAYER_ID);
+      const payer = await db.query(
+        `select m.phone from members m join group_members gm on gm.member_id=m.id
+         where gm.group_id=$1 and m.id=$2 and m.is_active and gm.is_active and gm.status='active' for share of gm,m`,
+        [ctx.groupId, process.env.COMMUNICATION_PILOT_PAYER_ID],
+      );
+      requireEnabled(!!payer.rows[0] && safeNormalizePhone(payer.rows[0].phone) === phone);
+      if ((await db.query('select 1 from communications.topups where wallet_id=$1 limit 1', [w.id])).rowCount)
+        throw new ConflictError('The pilot payment has already been requested.');
     }
     const {
       rows: [row],

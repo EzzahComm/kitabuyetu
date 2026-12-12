@@ -780,3 +780,36 @@ it.each([false, true])(
     expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
   },
 );
+
+it('limits a pilot wallet to one authorized prompt and one utility reservation across competing quotes', async () => {
+  const { ctx, p, w } = await setup();
+  const original = process.env;
+  process.env = {
+    ...original,
+    COMMUNICATION_SINGLE_USE_TEST: 'true',
+    COMMUNICATION_PILOT_PAYER_ID: ctx.userId,
+    COMMUNICATION_PILOT_RECIPIENT_ID: ctx.userId,
+    COMMUNICATION_PILOT_TEMPLATE_ID: p.templateId,
+  };
+  try {
+    await rawQuery("update members set phone='254712345678' where id=$1", [ctx.userId]);
+    await rawQuery(
+      "insert into communications.consents(group_id,member_id,phone,category,allowed,source) values ($1,$2,'254712345678','utility',true,'fixture')",
+      [ctx.groupId, ctx.userId],
+    );
+    await expect(startTopup(ctx, { requestId: randomUUID(), phone: '0712345679', kes: 100 })).rejects.toThrow();
+    await expect(startTopup(ctx, { requestId: randomUUID(), phone: '0712345678', kes: 101 })).rejects.toThrow();
+    await fund(ctx);
+    await expect(prompt(ctx)).rejects.toThrow('already been requested');
+    expect(initiateStkPush).toHaveBeenCalledTimes(1);
+    const quotes = await Promise.all([1, 2].map(() => run((db) => quote(db, ctx, p))));
+    process.env.COMMUNICATION_PILOT_RECIPIENT_ID = randomUUID();
+    await expect(run((db) => reserve(db, ctx, { quoteId: quotes[0].id }))).rejects.toThrow();
+    process.env.COMMUNICATION_PILOT_RECIPIENT_ID = ctx.userId;
+    const results = await Promise.allSettled(quotes.map((q) => run((db) => reserve(db, ctx, { quoteId: q.id }))));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await balance(w.id)).toEqual({ available: '9900', reserved: '100' });
+  } finally {
+    process.env = original;
+  }
+});
