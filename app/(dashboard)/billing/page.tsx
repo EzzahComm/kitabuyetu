@@ -65,6 +65,9 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6">
+      <Button asChild variant="outline">
+        <a href="/communications">Communications wallet</a>
+      </Button>
       <PageHeader
         title="Billing"
         description={useCurrentPlanSummary('kitabu_yetu')}

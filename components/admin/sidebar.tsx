@@ -43,6 +43,7 @@ const NAV: PortalNavSection[] = [
       { href: '/admin/groups', label: 'Groups', icon: Building2 },
       { href: '/admin/users', label: 'Members', icon: Users },
       { href: '/admin/billing-admin', label: 'Billing', icon: CreditCard },
+      { href: '/admin/communications', label: 'Communications', icon: Wallet },
       { href: '/admin/sms-pricing', label: 'SMS Pricing', icon: Coins },
       { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/admin/geography', label: 'Geography', icon: MapPin },
@@ -118,7 +119,8 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
           : NAV.map((section) => ({
               ...section,
               items: section.items.filter(
-                (item) => !['/admin/billing-admin', '/admin/enterprise-outreach'].includes(item.href),
+                (item) =>
+                  !['/admin/communications', '/admin/billing-admin', '/admin/enterprise-outreach'].includes(item.href),
               ),
             }))
       }
