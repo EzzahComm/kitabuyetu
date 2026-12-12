@@ -46,37 +46,21 @@ export const whatsappService = {
     return isWhatsAppConfigured();
   },
 
-  /**
-   * Send a text message. Resolves the recipient (memberId → phone, or raw
-   * phone), pushes through the Meta client, and writes the audit row in a
-   * single transaction. When env isn't configured the row is still written
-   * with status='dry_run' so the UI works locally.
-   */
   async send(ctx: TenantContext, input: SendWhatsAppMessageInput): Promise<WhatsAppMessage> {
     return withTransaction(ctx, async (client) => {
-      let memberId: string | null = input.memberId ?? null;
-      let toPhone: string;
-
-      if (memberId) {
-        const member = await fetchGroupMemberWithPhone(client, ctx.groupId, memberId);
-        toPhone = member.phone;
-      } else if (input.toPhone) {
-        if (!isValidKenyanPhone(input.toPhone)) {
-          throw new ValidationError('toPhone is not a valid Kenyan phone number');
-        }
-        toPhone = normalizePhone(input.toPhone);
-
-        // If the phone happens to match a member of this group, link the row.
-        const linked = await fetchMemberByPhoneIfInGroup(client, ctx.groupId, toPhone);
-        if (linked) memberId = linked;
-      } else {
-        throw new ValidationError('Either memberId or toPhone is required');
+      const { memberId } = input;
+      const member = await fetchGroupMemberWithPhone(client, ctx.groupId, memberId);
+      if (!isValidKenyanPhone(member.phone)) throw new ValidationError('Member needs a valid mobile number');
+      const toPhone = normalizePhone(member.phone);
+      if ((input.mode === 'live') !== isWhatsAppConfigured()) {
+        throw new ValidationError('Sending mode changed. Refresh WhatsApp and review your message.');
       }
 
       // Hit Meta first — we want the provider's verdict before deciding the
       // row status. Failures still get logged (status='failed') so users can
       // see what happened.
-      const result = await sendText({ to: toPhone, body: input.body });
+      const result =
+        input.mode === 'dry_run' ? { status: 'dry_run' as const } : await sendText({ to: toPhone, body: input.body });
 
       const status: WhatsAppMessageStatus =
         result.status === 'sent' ? 'sent' : result.status === 'failed' ? 'failed' : 'dry_run';
@@ -92,7 +76,7 @@ export const whatsappService = {
            'text', $4, $5::whatsapp_message_status, $6,
            $7, $8,
            $9,
-           CASE WHEN $5 IN ('sent', 'dry_run') THEN NOW() ELSE NULL END,
+           CASE WHEN $5 = 'sent' THEN NOW() ELSE NULL END,
            CASE WHEN $5 = 'failed'              THEN NOW() ELSE NULL END
          )
          RETURNING *`,
@@ -196,24 +180,12 @@ async function fetchGroupMemberWithPhone(
     `SELECT m.id, m.phone
        FROM members m
        JOIN group_members gm ON gm.member_id = m.id AND gm.group_id = $1
-      WHERE m.id = $2`,
+      WHERE m.id = $2 AND gm.status = 'active'`,
     [groupId, memberId],
   );
   if (!rows[0]) throw new NotFoundError('Group member', memberId);
   if (!rows[0].phone) throw new ValidationError('Member has no phone number on file');
   return rows[0];
-}
-
-async function fetchMemberByPhoneIfInGroup(client: PoolClient, groupId: string, phone: string): Promise<string | null> {
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT m.id
-       FROM members m
-       JOIN group_members gm ON gm.member_id = m.id AND gm.group_id = $1
-      WHERE m.phone = $2
-      LIMIT 1`,
-    [groupId, phone],
-  );
-  return rows[0]?.id ?? null;
 }
 
 async function writeAuditLog(
