@@ -222,11 +222,17 @@ export async function reserve(db: PoolClient, ctx: TenantContext, input: unknown
   if (w.id !== q.wallet_id) throw new ForbiddenError();
   const cap = await capacity(db, w, q.quantity, BigInt(q.unit_cents) * BigInt(q.quantity), q.sponsor_id);
   if (!cap.funded) throw new ConflictError(cap.overBudget ? 'Budget exceeded' : 'Wallet unavailable or underfunded.');
+  const hours = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(720)
+    .parse(process.env.COMMUNICATION_REVIEW_HOURS ?? 48);
   await db.query(
     `insert into communications.intents(quote_id,wallet_id,member_id,run_at,deadline)
- select id,wallet_id,(r->>'id')::uuid,coalesce(scheduled_at,now()),coalesce(scheduled_at,now())+interval '48 hours'
+ select id,wallet_id,(r->>'id')::uuid,coalesce(scheduled_at,now()),coalesce(scheduled_at,now())+make_interval(hours=>$2)
  from communications.quotes cross join lateral jsonb_array_elements(recipients) r where id=$1`,
-    [quoteId],
+    [quoteId, hours],
   );
   await db.query(
     `insert into communications.ledger(wallet_id,kind,amount,intent_id,actor)
@@ -234,7 +240,10 @@ export async function reserve(db: PoolClient, ctx: TenantContext, input: unknown
     [quoteId, q.unit_cents, ctx.userId],
   );
   await db.query(
-    'update communications.wallets set last_alert=now() where id=$1 and available<=threshold and last_alert is null',
+    `with low as (update communications.wallets set last_alert=now() where id=$1 and available<=threshold and last_alert is null returning group_id,id)
+ insert into notifications(group_id,member_id,type,title,body,reference_type,reference_id)
+ select low.group_id,gm.member_id,'in_app','Low communications balance','Review the wallet before your next campaign.','communication_wallet',low.id
+ from low join group_members gm on gm.group_id=low.group_id and gm.is_active and gm.status='active' and gm.role in ('treasurer','chairperson')`,
     [w.id],
   );
   return { id: quoteId, duplicate: false };

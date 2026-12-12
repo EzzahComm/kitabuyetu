@@ -88,25 +88,21 @@ async function prompt(
 ) {
   const checkoutRequestId = randomUUID(),
     merchantRequestId = randomUUID();
-  jest
-    .mocked(initiateStkPush)
-    .mockResolvedValue({
-      responseCode: '0',
-      checkoutRequestId,
-      merchantRequestId,
-      responseDescription: '',
-      customerMessage: '',
-    });
-  jest
-    .mocked(queryStkStatus)
-    .mockResolvedValue({
-      responseCode: '0',
-      checkoutRequestId,
-      merchantRequestId,
-      responseDescription: '',
-      resultCode: '0',
-      resultDesc: '',
-    });
+  jest.mocked(initiateStkPush).mockResolvedValue({
+    responseCode: '0',
+    checkoutRequestId,
+    merchantRequestId,
+    responseDescription: '',
+    customerMessage: '',
+  });
+  jest.mocked(queryStkStatus).mockResolvedValue({
+    responseCode: '0',
+    checkoutRequestId,
+    merchantRequestId,
+    responseDescription: '',
+    resultCode: '0',
+    resultDesc: '',
+  });
   const input = { phone: '0712345678', kes: 100, requestId: randomUUID() };
   const a = await startTopup(ctx, input);
   const cb = {
@@ -312,4 +308,73 @@ it('keeps unverified and malformed payment outcomes off the balance', async () =
   await fulfillTopup(a.id, a.cb);
   expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
   expect((await run(analytics)).exceptions[0].kind).toBe('payment');
+});
+it('protects the balance from direct writes and separates approved promotional credit', async () => {
+  const { ctx, w } = await setup();
+  const checker = await addGroupOfficer(ctx.groupId, ctx.userId, 'treasurer');
+  await expect(rawQuery('update communications.wallets set available=500 where id=$1', [w.id])).rejects.toThrow(
+    'Only ledger',
+  );
+  const adjustment = await run((db) =>
+    manage(db, ctx.userId, 'adjustments', {
+      kind: 'promotion',
+      walletId: w.id,
+      cents: 500,
+      reason: 'Approved fixture campaign',
+    }),
+  );
+  await run((db) => manage(db, checker, 'approve', adjustment));
+  expect((await rawQuery('select promotional,available from communications.wallets where id=$1', [w.id]))[0]).toEqual({
+    available: '0',
+    promotional: '500',
+  });
+});
+it('repairs an interrupted credit from the stored callback and independently queried checkout', async () => {
+  const { ctx, w } = await setup();
+  const a = await prompt(ctx);
+  const { reconcileTopup } = await import('@/lib/communications/topups');
+  const { logMpesaCallback } = await import('@/lib/services/mpesa-callbacks.service');
+  const raw = JSON.stringify({ communicationAttempt: a.id, Body: { stkCallback: a.cb } });
+  expect(await logMpesaCallback('stk_push', '127.0.0.1', raw)).toBeTruthy();
+  await rawQuery("update communications.topups set state='reconciliation_required' where id=$1", [a.id]);
+  expect(await reconcileTopup(ctx.userId, { id: a.id })).toEqual({ credited: true });
+  await fulfillTopup(a.id, a.cb);
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+});
+it('accepts only the bound sender and releases a definite rejection', async () => {
+  const { ctx, w, p } = await setup();
+  await fund(ctx);
+  const q = await run((db) => quote(db, ctx, p));
+  await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  jest.mocked(sendApprovedTemplate).mockResolvedValueOnce({ status: 'rejected' });
+  await dispatchOne();
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+  const q2 = await run((db) => quote(db, ctx, p));
+  await run((db) => reserve(db, ctx, { quoteId: q2.id }));
+  await dispatchOne();
+  const [m] = await rawQuery<{ id: string; recipient_id: string }>(
+    'select wa_message_id id,to_phone recipient_id from whatsapp_messages where wa_message_id is not null',
+  );
+  await recordStatus(
+    { ...m, status: 'delivered', pricing: { type: 'regular', category: 'utility' }, timestamp: '1796745600' },
+    'test-business',
+    'wrong-sender',
+  );
+  expect(await balance(w.id)).toEqual({ available: '9900', reserved: '100' });
+});
+it('records cancellation without credit or automatic re-prompting', async () => {
+  const { ctx, w } = await setup();
+  const a = await prompt(ctx);
+  jest.mocked(queryStkStatus).mockResolvedValueOnce({
+    responseCode: '0',
+    checkoutRequestId: a.cb.CheckoutRequestID,
+    merchantRequestId: a.cb.MerchantRequestID,
+    responseDescription: '',
+    resultCode: '1032',
+    resultDesc: '',
+  });
+  await fulfillTopup(a.id, { ...a.cb, ResultCode: 1032 });
+  expect((await run((db) => overview(db, ctx))).payments[0].state).toBe('cancelled');
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+  expect(initiateStkPush).toHaveBeenCalledTimes(1);
 });

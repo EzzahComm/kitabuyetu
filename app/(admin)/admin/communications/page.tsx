@@ -86,6 +86,15 @@ export default function Page() {
               {d.exceptions.map((r) => (
                 <p key={r.id} className="break-all">
                   {when(r.created_at)} · {r.kind} · {r.id}
+                  {r.kind === 'payment' && (
+                    <Button
+                      variant="outline"
+                      disabled={command.isPending}
+                      onClick={() => command.mutate({ action: 'reconcile', body: { id: r.id } })}
+                    >
+                      Recheck payment
+                    </Button>
+                  )}
                 </p>
               ))}
             </Panel>
@@ -157,7 +166,9 @@ export default function Page() {
               </label>
               <Field label="Original ledger ID or hold intent ID" name="reference" />
               <Field name="reason" label="Reason and evidence reference" />
-              <Button disabled={command.isPending}>Submit for separate approval</Button>
+              <Button type="submit" disabled={command.isPending}>
+                Submit for separate approval
+              </Button>
             </form>
             <Feedback command={command} />
           </Panel>
@@ -238,7 +249,9 @@ function RateForm({ command }: { command: Command }) {
         <label>
           <input type="checkbox" required /> I verified the provider terms, tax and price.
         </label>
-        <Button disabled={command.isPending}>Publish new version</Button>
+        <Button type="submit" disabled={command.isPending}>
+          Publish new version
+        </Button>
       </form>
       <Feedback command={command} />
     </Panel>

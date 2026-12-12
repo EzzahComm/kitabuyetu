@@ -36,7 +36,11 @@ async function claim(): Promise<TemplateRequest | false | null> {
       flags = controls(i.group_id);
     try {
       requireEnabled(
-        i.entitled && i.deadline.getTime()>Date.now() && flags.dispatch && (!i.scheduled_at || flags.schedule) && i.expires_at.getTime() > Date.now(),
+        i.entitled &&
+          i.deadline.getTime() > Date.now() &&
+          flags.dispatch &&
+          (!i.scheduled_at || flags.schedule) &&
+          i.expires_at.getTime() > Date.now(),
       );
       await authorize(db, ctx, 'send');
       const t = await template(db, i.group_id, i.template_id);

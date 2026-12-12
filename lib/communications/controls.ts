@@ -11,7 +11,12 @@ export function controls(owner: string) {
   const pricing = wallet && process.env.COMMUNICATION_PRICING_ENABLED === 'true';
   const billing =
     pricing && process.env.COMMUNICATION_BILLING_ENABLED === 'true' && process.env.WHATSAPP_BILLING_ENABLED === 'true';
-  const dispatch = billing && !!env.WHATSAPP_PHONE_ID && process.env.COMMUNICATION_APPROVED_SENDER_ID===env.WHATSAPP_PHONE_ID && process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED === 'true' && isWhatsAppConfigured();
+  const dispatch =
+    billing &&
+    !!env.WHATSAPP_PHONE_ID &&
+    process.env.COMMUNICATION_APPROVED_SENDER_ID === env.WHATSAPP_PHONE_ID &&
+    process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED === 'true' &&
+    isWhatsAppConfigured();
   const min = Number(process.env.COMMUNICATION_MIN_KES ?? 100),
     max = Number(process.env.COMMUNICATION_MAX_KES ?? 5000);
   const limits = Number.isSafeInteger(min) && Number.isSafeInteger(max) && min >= 100 && max >= min && max <= 250000;

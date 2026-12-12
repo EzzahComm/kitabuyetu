@@ -340,7 +340,9 @@ function Funding({ d, command }: Section) {
               your PIN.
             </p>
           )}
-          <Button disabled={command.isPending}>{confirm ? 'Request M-Pesa prompt' : 'Review top-up'}</Button>{' '}
+          <Button type="submit" disabled={command.isPending}>
+            {confirm ? 'Request M-Pesa prompt' : 'Review top-up'}
+          </Button>{' '}
           {confirm && (
             <Button disabled={command.isPending} type="button" variant="outline" onClick={() => setConfirm(false)}>
               Edit
@@ -379,7 +381,9 @@ function Limits({ d, command }: Section) {
             defaultValue={v == null ? undefined : Number(v) / 100}
           />
         ))}
-        <Button disabled={command.isPending}>Save limits</Button>
+        <Button type="submit" disabled={command.isPending}>
+          Save limits
+        </Button>
       </form>
       <p>Zero blocks new spending for that period. Times use East Africa Time.</p>
     </Panel>
@@ -422,7 +426,9 @@ function Sponsors({ d, command }: Section) {
         <Field label="Monthly recipient limit" name="recipients" type="number" />
         <Field label="Last day" name="ends" type="date" />
         <p>Allows the chairperson and secretary to spend from this wallet within the approved limits.</p>
-        <Button disabled={command.isPending}>Approve sponsorship</Button>
+        <Button type="submit" disabled={command.isPending}>
+          Approve sponsorship
+        </Button>
       </form>
       {d.sponsors.map((s) => (
         <div key={s.id} className="flex flex-wrap justify-between gap-2 border-t pt-3">
@@ -567,7 +573,10 @@ function Composer({ d, command }: Section) {
               </div>
             </div>
           </fieldset>
-          <Button disabled={!d.flags.pricing || !selected.length || estimate.isPending || command.isPending}>
+          <Button
+            type="submit"
+            disabled={!d.flags.pricing || !selected.length || estimate.isPending || command.isPending}
+          >
             {estimate.isPending ? 'Checking eligibility…' : 'Review cost'}
           </Button>
           {estimate.error && <p role="alert">{estimate.error.message}</p>}

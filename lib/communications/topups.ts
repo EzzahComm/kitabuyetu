@@ -6,7 +6,7 @@ import { ConflictError, ValidationError } from '@/lib/utils/errors';
 import { initiateStkPush, queryStkStatus } from '@/lib/services/daraja.service';
 import type { StkCallbackBody, StkCallbackResult } from '@/lib/services/mpesa-stk.service';
 import { controls, requireEnabled } from './controls';
-import { wallet } from './wallet';
+import { audit, wallet } from './wallet';
 
 export async function startTopup(ctx: TenantContext, input: unknown) {
   const flags = controls(ctx.groupId || ctx.organizationId!);
@@ -24,6 +24,7 @@ export async function startTopup(ctx: TenantContext, input: unknown) {
   const attempt = await withAdminDb(async (db) => {
     const w = await wallet(db, ctx, 'topup', true);
     if (!['pending_activation', 'active'].includes(w.status)) throw new ConflictError('Wallet cannot be funded.');
+    await db.query('select pg_advisory_xact_lock(hashtextextended($1, 1))', [phone]);
     const cents = String(BigInt(p.kes) * 100n);
     const {
       rows: [existing],
@@ -130,4 +131,49 @@ export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbac
     );
     return { success: true, mpesaReceiptNumber: receipt, amount: Number(amount), paymentId: null };
   });
+}
+
+// A missing callback can establish status, never the receipt needed to mint credit.
+export async function reconcileTopup(actor: string, input: unknown) {
+  const { id } = z.object({ id: z.string().uuid() }).strict().parse(input);
+  const attempt = await withAdminDb(async (db) => {
+    const {
+      rows: [a],
+    } = await db.query(
+      `select t.checkout_id,t.merchant_id,c.body
+ from communications.topups t left join lateral (
+ select body from mpesa_callbacks where callback_type='stk_push' and body->>'communicationAttempt'=t.id::text
+ and body#>>'{Body,stkCallback,CheckoutRequestID}'=t.checkout_id and body#>>'{Body,stkCallback,MerchantRequestID}'=t.merchant_id
+ order by created_at desc limit 1)c on true
+ where t.id=$1 and t.state in ('pending','reconciliation_required') and t.environment=$2`,
+      [id, env.MPESA_ENV],
+    );
+    if (!a?.checkout_id) throw new ConflictError('No matching checkout. Escalate to provider support.');
+    await audit(db, actor, 'reconcile_payment', id);
+    return a;
+  });
+  if (attempt.body) {
+    const result = await fulfillTopup(id, attempt.body.Body.stkCallback);
+    return { credited: result.success };
+  }
+  const status = await queryStkStatus(attempt.checkout_id);
+  if (
+    status.checkoutRequestId !== attempt.checkout_id ||
+    status.merchantRequestId !== attempt.merchant_id ||
+    String(status.responseCode) !== '0'
+  )
+    throw new ConflictError('Provider result not confirmed.');
+  const state =
+    String(status.resultCode) === '1032'
+      ? 'cancelled'
+      : String(status.resultCode) === '1037'
+        ? 'expired'
+        : 'reconciliation_required';
+  await withAdminDb((db) =>
+    db.query(
+      `update communications.topups set state=$2,updated_at=now() where id=$1 and state in ('pending','reconciliation_required')`,
+      [id, state],
+    ),
+  );
+  return { credited: false, state };
 }

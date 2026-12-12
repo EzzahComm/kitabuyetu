@@ -173,6 +173,10 @@ declare
  promo bigint := 0;
 begin
  perform 1 from wallets where id=new.wallet_id for update;
+ -- Prevent side effects even if a future caller adds ON CONFLICT DO NOTHING.
+ if exists(select 1 from ledger where id=new.id or topup_id=new.topup_id or adjustment_id=new.adjustment_id
+      or original=new.original or (intent_id=new.intent_id and (kind='reserve')=(new.kind='reserve')))
+ then raise exception 'Duplicate posting'; end if;
  case new.kind
  when 'credit' then
    if not exists(select 1 from topups where id=new.topup_id and state='credited' and receipt is not null and cents=new.amount)
@@ -184,15 +188,21 @@ begin
    promo:=new.amount;
  when 'reserve' then
    if not exists(select 1 from intents i join quotes q on q.id=i.quote_id join wallets w on w.id=i.wallet_id
-     where i.id=new.intent_id and q.unit_cents=new.amount and w.status='active' and q.expires_at>now())
+     where i.id=new.intent_id and q.unit_cents=new.amount and i.billing='reserved' and i.dispatch='queued' and w.status='active' and q.expires_at>clock_timestamp())
      then raise exception 'Invalid hold'; end if;
    delta:=-new.amount; held:=new.amount;
  when 'charge','release' then
    if not exists(select 1 from ledger where kind='reserve' and intent_id=new.intent_id and amount=new.amount)
      then raise exception 'Invalid settlement'; end if;
+   if new.kind='charge' and not exists(
+    select 1 from intents i join quotes q on q.id=i.quote_id where i.id=new.intent_id and i.provider_id is not null
+    and i.dispatch in ('delivered','read') and q.tax_cents=new.tax and q.cost_mills=new.cost_mills)
+   then raise exception 'Missing delivery or price mismatch'; end if;
    held:=-new.amount;
    if new.kind='release' then delta:=new.amount; end if;
  when 'reverse','refund' then
+   if not exists(select 1 from adjustments where entry_id=new.original and approved_by=new.actor and kind=new.kind)
+    then raise exception 'Independent approval required'; end if;
    if new.actor is null or coalesce(length(trim(new.reason)),0)<8 or not exists(
     select 1 from ledger where id=new.original and wallet_id=new.wallet_id and amount=new.amount and tax=new.tax
     and kind=case new.kind when 'refund' then 'credit' else 'charge' end)
@@ -278,3 +288,32 @@ alter table communications.adjustments add constraint exact_reference check(
  (kind='release')=(hold_id is not null) and (kind in ('reverse','refund'))=(entry_id is not null));
 create index communication_activity on communications.ledger(created_at);
 create index communication_approval on communications.adjustments(created_at) where approved_by is null;
+
+-- Identities and authorized amounts cannot be reassigned after reservation.
+create function communications.protect_identity() returns trigger language plpgsql as $$
+begin
+ if (to_jsonb(old)-tg_argv)<>(to_jsonb(new)-tg_argv)
+ then raise exception 'Immutable communication identity'; end if;
+ return new;
+end $$;
+create trigger protect_intent before update on communications.intents for each row execute function
+ communications.protect_identity('dispatch','billing','message_id','attempted_at','provider_id','settled_at');
+create trigger protect_topup before update on communications.topups for each row execute function
+ communications.protect_identity('checkout_id','merchant_id','receipt','state','updated_at');
+create trigger protect_sponsorship before update on communications.sponsorships for each row execute function
+ communications.protect_identity('revoked_at');
+create trigger protect_approval before update on communications.adjustments for each row execute function
+ communications.protect_identity('approved_by');
+create function communications.protect_wallet() returns trigger language plpgsql as $$
+begin
+ if tg_op='INSERT' then
+  if new.available<>0 or new.reserved<>0 or new.promotional<>0 then raise exception 'Wallet must start empty'; end if;
+ elsif (new.group_id,new.organization_id,new.user_id,new.platform) is distinct from
+       (old.group_id,old.organization_id,old.user_id,old.platform)
+    or (pg_trigger_depth()=1 and (new.available,new.reserved,new.promotional)
+        is distinct from (old.available,old.reserved,old.promotional))
+ then raise exception 'Only ledger entries may change balances'; end if;
+ return new;
+end $$;
+create trigger protect_balance before insert or update on communications.wallets for each row execute function communications.protect_wallet();
+revoke all on all functions in schema communications from public,anon,authenticated;
