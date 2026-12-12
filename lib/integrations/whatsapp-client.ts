@@ -12,7 +12,6 @@
  */
 
 import { env } from '@/lib/env';
-import { logger } from '@/lib/logger';
 
 export interface SendTextOptions {
   to: string; // E.164, e.g. "+254712345678"
@@ -67,61 +66,49 @@ export async function sendText(opts: SendTextOptions): Promise<SendTextResult> {
       errorMessage: `Message exceeds ${MAX_TEXT_LENGTH} char limit`,
     };
   }
-  if (!isWhatsAppConfigured()) {
-    // Dry-run keeps the audit log honest and the UI working in dev/staging.
-    return {
-      status: 'dry_run',
-      reason: 'Live WhatsApp dispatch is disabled or the Meta configuration is incomplete',
-    };
-  }
-
-  const url = `https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION}/${env.WHATSAPP_PHONE_ID}/messages`;
-  const body = JSON.stringify({
-    messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to: opts.to,
-    type: 'text',
-    text: { body: opts.body },
-  });
-
+  return { status: 'dry_run', reason: 'Use an approved, reserved template for live messaging.' };
+}
+export interface TemplateRequest {
+  to: string;
+  intent: string;
+  name: string;
+  language: string;
+  parameters: string[];
+}
+export async function sendApprovedTemplate(
+  input: TemplateRequest,
+): Promise<{ status: 'accepted'; id: string } | { status: 'rejected' | 'unknown' }> {
+  if (!isWhatsAppConfigured() || process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED !== 'true') return { status: 'rejected' };
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`,
-        'Content-Type': 'application/json',
+    const res = await fetch(
+      `https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION}/${env.WHATSAPP_PHONE_ID}/messages`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
+        headers: { Authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: input.to,
+          type: 'template',
+          biz_opaque_callback_data: input.intent,
+          template: {
+            name: input.name,
+            language: { code: input.language },
+            components: input.parameters.length
+              ? [{ type: 'body', parameters: input.parameters.map((text) => ({ type: 'text', text })) }]
+              : [],
+          },
+        }),
       },
-      body,
-    });
-
-    // Parse once — Meta returns JSON for both success and error responses.
+    );
     const json = (await res.json()) as MetaSendResponse & MetaErrorResponse;
-
-    if (!res.ok || json.error) {
-      const err = json.error ?? { message: 'Unknown error', code: res.status };
-      logger.warn('[whatsapp] send failed', { status: res.status, error: err });
-      return {
-        status: 'failed',
-        errorCode: String(err.code ?? res.status),
-        errorMessage: err.message ?? `HTTP ${res.status}`,
-      };
-    }
-
-    const wamid = json.messages?.[0]?.id;
-    if (!wamid) {
-      return {
-        status: 'failed',
-        errorCode: 'NO_MESSAGE_ID',
-        errorMessage: 'Meta accepted the request but returned no message id',
-      };
-    }
-    return { status: 'sent', waMessageId: wamid };
-  } catch (err) {
-    logger.error('[whatsapp] network error', err);
-    return {
-      status: 'failed',
-      errorCode: 'NETWORK',
-      errorMessage: (err as Error).message,
-    };
+    const id = json.messages?.[0]?.id;
+    if (res.ok && id && !json.error) return { status: 'accepted', id };
+    if ([400, 401, 403, 404].includes(res.status) && json.error?.code) return { status: 'rejected' };
+  } catch {
+    /* A transport error cannot establish non-acceptance. */
   }
+  return { status: 'unknown' };
 }

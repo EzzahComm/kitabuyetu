@@ -290,6 +290,7 @@ export async function initiateSTKPush(params: StkPushParams): Promise<StkPushRes
 
 export interface StkCallbackBody {
   enterpriseAttempt?: string;
+  communicationAttempt?: string;
   Body: {
     stkCallback: {
       MerchantRequestID: string;
@@ -319,6 +320,11 @@ export async function handleSTKCallback(
 
   const cb = body.Body.stkCallback;
   const rawBody = JSON.stringify(body);
+
+  if (body.communicationAttempt) {
+    const { fulfillTopup } = await import('@/lib/communications/topups');
+    return fulfillTopup(body.communicationAttempt, cb);
+  }
 
   if (body.enterpriseAttempt)
     return withAdminDb(async (db) => {

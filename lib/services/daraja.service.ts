@@ -326,6 +326,7 @@ export function isValidCallbackToken(token: string | null): boolean {
 
 export interface StkPushInput {
   enterpriseAttempt?: string;
+  communicationAttempt?: string;
   phone: string;
   amount: number;
   accountReference: string;
@@ -365,12 +366,12 @@ export async function initiateStkPush(input: StkPushInput): Promise<StkPushRespo
         PartyB: SHORTCODE,
         PhoneNumber: phone,
         CallBackURL: withCallbackToken(
-          `${CALLBACK_BASE}/api/v1/mpesa/callback${input.enterpriseAttempt ? '?enterpriseAttempt=' + encodeURIComponent(input.enterpriseAttempt) : ''}`,
+          `${CALLBACK_BASE}/api/v1/mpesa/callback${input.communicationAttempt ? '?communicationAttempt=' + encodeURIComponent(input.communicationAttempt) : input.enterpriseAttempt ? '?enterpriseAttempt=' + encodeURIComponent(input.enterpriseAttempt) : ''}`,
         ),
         AccountReference: input.accountReference.slice(0, 12),
         TransactionDesc: input.description.slice(0, 20),
       }),
-    input.enterpriseAttempt ? 1 : 3,
+    input.enterpriseAttempt || input.communicationAttempt ? 1 : 3,
   );
 
   return {

@@ -221,7 +221,7 @@ export const membersService = {
            FROM group_members gm
            JOIN members m ON m.id = gm.member_id
            WHERE gm.group_id = $1 ${where}
-           ORDER BY ${orderCol} ${orderDir}
+           ORDER BY ${orderCol} ${orderDir}, m.id
            LIMIT $${idx} OFFSET $${idx + 1}`,
           [...values, limit, offset],
         ),

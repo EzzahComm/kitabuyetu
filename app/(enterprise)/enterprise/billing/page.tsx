@@ -58,6 +58,9 @@ export default function OrganizationBillingPage() {
 
   return (
     <div className="space-y-6">
+      <Button asChild variant="outline">
+        <a href="/enterprise/communications">Communications wallet</a>
+      </Button>
       <PageHeader
         title="Billing"
         description="Manage your subscription, billing documents and SMS credits."
