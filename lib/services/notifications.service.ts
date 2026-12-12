@@ -5,14 +5,10 @@
  * that operate *across* groups via withAdminDb — i.e. there is no tenant
  * context to thread through smsService / whatsappService.
  *
- * Channel policy:
- *   1. Free text is preview-only. Paid templates use the prepaid outbox.
- *   2. Preserve the existing SMS channel and its independent billing rules.
- *   3. If both fail or both are unconfigured, the row is logged and the
- *      handler moves on — never throw out of a cron handler over a single
- *      delivery failure.
+ * Automated messages stay on the existing SMS policy until separately
+ * authorized WhatsApp templates and prepaid reservations are supported.
  *
- * Writes audit rows to whatsapp_messages / sms_usage_logs with actor_id=null
+ * Writes audit rows to sms_usage_logs with actor_id=null
  * (system actor).
  *
  * ── Billing (Phase 2a, migration 123) ──
@@ -36,7 +32,7 @@
  */
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { sendText, isWhatsAppConfigured } from '@/lib/integrations/whatsapp-client';
+
 import { sendSingleSms, activeSmsProvider } from '@/lib/sms/provider';
 import { normalizePhone, isValidKenyanPhone } from '@/lib/utils/phone';
 import { segmentsOf } from '@/lib/sms/segments';
@@ -132,16 +128,9 @@ async function isPhoneOptedOut(groupId: string, phone: string): Promise<boolean>
 }
 
 /**
- * Send one notification to one recipient. Tries WhatsApp first, falls back
- * to SMS on failure. Always writes an audit row for whichever channel was
- * actually attempted (or both if the WA attempt failed and we fell over).
+ * Send an automated notification without using the manual WhatsApp channel.
  */
 export async function notifyMember(rcpt: NotifyRecipient): Promise<NotifyOutcome> {
-  // Outer guard: this function must never throw (see the file header). Before
-  // Phase 2a it could — sendText() below sat outside any try/catch, so a
-  // throwing WhatsApp client escaped to callers that don't guard, stranding
-  // reminder.service's claim row as 'pending'. That hole is closed here rather
-  // than assumed away, because a credit reservation now sits downstream of it.
   try {
     return await notifyMemberInner(rcpt);
   } catch (err) {
@@ -169,46 +158,6 @@ async function notifyMemberInner(rcpt: NotifyRecipient): Promise<NotifyOutcome> 
   // any reservation, so a suppressed send costs nothing.
   if (await isPhoneOptedOut(rcpt.groupId, phone)) {
     return { channel: 'none', status: 'suppressed', detail: 'recipient opted out' };
-  }
-
-  // ── WhatsApp attempt ─────────────────────────────────────────────────
-  // Nothing is reserved here: a WhatsApp-delivered message consumes no SMS
-  // credit, which is why the reservation lives in the fallback below rather
-  // than at the top of this function.
-  if (isWhatsAppConfigured() && process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED !== 'true') {
-    try {
-      const wa = await sendText({ to: phone, body: rcpt.body });
-      if (wa.status === 'sent') {
-        await writeWhatsAppLog(rcpt, phone, 'sent', wa.waMessageId);
-        return { channel: 'whatsapp', status: 'sent' };
-      }
-      await writeWhatsAppLog(
-        rcpt,
-        phone,
-        'failed',
-        undefined,
-        wa.status === 'failed' ? wa.errorCode : undefined,
-        wa.status === 'failed' ? wa.errorMessage : undefined,
-      );
-      logger.warn('[notifications] WA failed, falling back to SMS', { memberId: rcpt.memberId, detail: wa });
-    } catch (err) {
-      // A throwing WA client must degrade to SMS, not abort the send.
-      logger.warn('[notifications] WA threw, falling back to SMS', {
-        memberId: rcpt.memberId,
-        detail: err instanceof Error ? err.message : String(err),
-      });
-    }
-  } else {
-    // WA unconfigured: write a dry_run audit row so ops sees the message
-    // is being routed to SMS, not silently swallowed.
-    await writeWhatsAppLog(
-      rcpt,
-      phone,
-      'dry_run',
-      undefined,
-      'PREVIEW_ONLY',
-      'Live WhatsApp requires a reserved template',
-    );
   }
 
   return sendSmsLeg(rcpt, phone);
@@ -358,44 +307,6 @@ export async function notifyMany(rcpts: NotifyRecipient[]): Promise<{
 }
 
 // ── Audit-log writers ─────────────────────────────────────────────────
-
-async function writeWhatsAppLog(
-  rcpt: NotifyRecipient,
-  toPhone: string,
-  status: 'sent' | 'failed' | 'dry_run',
-  waMessageId?: string,
-  errorCode?: string,
-  errorMessage?: string,
-): Promise<void> {
-  try {
-    await pool.query(
-      `INSERT INTO whatsapp_messages (
-         group_id, member_id, direction, to_phone,
-         message_type, body, status, wa_message_id,
-         error_code, error_message,
-         sent_at, failed_at
-       ) VALUES (
-         $1, $2, 'outbound', $3,
-         'text', $4, $5::whatsapp_message_status, $6,
-         $7, $8,
-         CASE WHEN $5 IN ('sent', 'dry_run') THEN NOW() ELSE NULL END,
-         CASE WHEN $5 = 'failed'              THEN NOW() ELSE NULL END
-       )`,
-      [
-        rcpt.groupId,
-        rcpt.memberId,
-        toPhone,
-        rcpt.body,
-        status,
-        waMessageId ?? null,
-        errorCode ?? null,
-        errorMessage ?? null,
-      ],
-    );
-  } catch (err) {
-    logger.error('[notifications] failed to write WA audit row', err);
-  }
-}
 
 /**
  * Write the ledger row BEFORE the provider is called, in 'queued' state.

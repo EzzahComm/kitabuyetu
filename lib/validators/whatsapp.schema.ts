@@ -1,29 +1,17 @@
 import { z } from 'zod/v3';
-import { isValidKenyanPhone } from '@/lib/utils/phone';
 
 export const WHATSAPP_STATUSES = ['pending', 'sent', 'delivered', 'read', 'failed', 'dry_run'] as const;
 
 export const WHATSAPP_DIRECTIONS = ['outbound', 'inbound'] as const;
 
-/**
- * Send-text body. Recipient can be specified as either a memberId (lookup
- * + phone resolution server-side) or a raw phone number (must be valid
- * Kenyan format). Refines that at least one is supplied.
- */
+// The member's current group membership and phone are resolved on the server.
 export const SendWhatsAppMessageSchema = z
   .object({
-    memberId: z.string().uuid().optional(),
-    toPhone: z.string().optional(),
-    body: z.string().min(1).max(4096, 'Message exceeds 4096 char limit'),
+    memberId: z.string().uuid('Select an active group member'),
+    body: z.string().trim().min(1, 'Message body is required').max(4096),
+    mode: z.enum(['dry_run', 'live']),
   })
-  .refine((v) => Boolean(v.memberId) || Boolean(v.toPhone), {
-    path: ['memberId'],
-    message: 'Provide either memberId or toPhone',
-  })
-  .refine((v) => !v.toPhone || isValidKenyanPhone(v.toPhone), {
-    path: ['toPhone'],
-    message: 'toPhone must be a valid Kenyan number',
-  });
+  .strict();
 
 export const WhatsAppQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
