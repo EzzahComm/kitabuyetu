@@ -1,179 +1,315 @@
-import {randomUUID} from 'node:crypto'
-import {withAdminDb} from '@/lib/db'
-import {createTestGroup,addGroupOfficer,createTestOrganization} from './helpers/fixtures'
-import {resetDatabase} from './helpers/cleanup'
-import {rawQuery} from './helpers/db'
-import {preferences,wallet,budget,overview,sponsor} from '@/lib/communications/wallet'
-import {quote,reserve} from '@/lib/communications/quotes'
-import {startTopup,fulfillTopup} from '@/lib/communications/topups'
-import {recordStatus,inbound,type Status} from '@/lib/communications/settlement'
-import {cancel,dispatchOne} from '@/lib/communications/worker'
-import {initiateStkPush,queryStkStatus} from '@/lib/services/daraja.service'
-import {sendApprovedTemplate} from '@/lib/integrations/whatsapp-client'
+import { randomUUID } from 'node:crypto';
+import { withAdminDb } from '@/lib/db';
+import { createTestGroup, addGroupOfficer, createTestOrganization } from './helpers/fixtures';
+import { resetDatabase } from './helpers/cleanup';
+import { rawQuery } from './helpers/db';
+import { preferences, wallet, budget, overview, sponsor } from '@/lib/communications/wallet';
+import { quote, reserve } from '@/lib/communications/quotes';
+import { startTopup, fulfillTopup } from '@/lib/communications/topups';
+import { recordStatus, inbound, type Status } from '@/lib/communications/settlement';
+import { cancel, dispatchOne } from '@/lib/communications/worker';
+import { initiateStkPush, queryStkStatus } from '@/lib/services/daraja.service';
+import { sendApprovedTemplate } from '@/lib/integrations/whatsapp-client';
 
-jest.mock('@/lib/env',()=>({env:{...jest.requireActual('@/lib/env').env,WHATSAPP_BUSINESS_ID:'test-business',WHATSAPP_PHONE_ID:'test-phone',MPESA_ENV:'sandbox'}}))
-jest.mock('@/lib/integrations/whatsapp-client',()=>({isWhatsAppConfigured:()=>true,sendApprovedTemplate:jest.fn()}))
-jest.mock('@/lib/services/daraja.service',()=>({...jest.requireActual('@/lib/services/daraja.service'),initiateStkPush:jest.fn(),queryStkStatus:jest.fn()}))
-const rules={currency:'USD',providerMicros:4000,fxVersion:'fixture',kesMicrosPerUnit:130000000,maximumCents:125,method:'fixed_price',value:100,source:'synthetic'}
-const run=withAdminDb
-beforeEach(async()=>{
- await resetDatabase()
- jest.clearAllMocks()
- Object.assign(process.env,{COMMUNICATION_WALLET_ENABLED:'true',COMMUNICATION_BILLING_ENABLED:'true',COMMUNICATION_PRICING_ENABLED:'true',COMMUNICATION_TOPUPS_ENABLED:'true',MPESA_CALLBACK_TOKEN:'fixture',WHATSAPP_BILLING_ENABLED:'true',WHATSAPP_TEMPLATE_SENDS_ENABLED:'true',COMMUNICATION_SPONSORSHIP_ENABLED:'true'})
- jest.mocked(sendApprovedTemplate).mockImplementation(async input=>({status:'accepted',id:'wamid.'+input.intent}))
-})
-async function setup(count=1){
- const {groupId,officerId:userId}=await createTestGroup('chairperson')
- process.env.COMMUNICATION_PILOT_IDS=groupId
- const ctx={groupId,userId,role:'chairperson'}
- const memberIds=[userId]
- for(let n=1;n<count;n++)memberIds.push(await addGroupOfficer(groupId,userId,'member'))
- await rawQuery('update members set notify_whatsapp=true where id=any($1::uuid[])',[memberIds])
- await rawQuery(`insert into communications.consents(group_id,member_id,phone,category,allowed,source) select $1,id,regexp_replace(phone,'^\\+',''),'utility',true,'fixture' from members where id=any($2::uuid[])`,[groupId,memberIds])
- const [t]=await rawQuery<{id:string}>(`insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,body,approved_by,verified_at)
- values($1,'fixture','test-business','test-phone','receipt','en',1,'utility','receipts','Received',$2,now()) returning id`,[groupId,userId])
- await rawQuery(`insert into communications.rates(version,category,rules,verified,approved_by,expires_at) values($1,'utility',$2,true,$3,now()+interval '1 day')`,[randomUUID(),rules,userId])
- const w=await run(db=>wallet(db,ctx,'view'))
- const p={memberIds,templateId:t.id,parameters:[]}
- return {ctx,w,p}
+jest.mock('@/lib/env', () => ({
+  env: {
+    ...jest.requireActual('@/lib/env').env,
+    WHATSAPP_BUSINESS_ID: 'test-business',
+    WHATSAPP_PHONE_ID: 'test-phone',
+    MPESA_ENV: 'sandbox',
+  },
+}));
+jest.mock('@/lib/integrations/whatsapp-client', () => ({
+  isWhatsAppConfigured: () => true,
+  sendApprovedTemplate: jest.fn(),
+}));
+jest.mock('@/lib/services/daraja.service', () => ({
+  ...jest.requireActual('@/lib/services/daraja.service'),
+  initiateStkPush: jest.fn(),
+  queryStkStatus: jest.fn(),
+}));
+const rules = {
+  currency: 'USD',
+  providerMicros: 4000,
+  fxVersion: 'fixture',
+  kesMicrosPerUnit: 130000000,
+  maximumCents: 125,
+  method: 'fixed_price',
+  value: 100,
+  source: 'synthetic',
+};
+const run = withAdminDb;
+beforeEach(async () => {
+  await resetDatabase();
+  jest.clearAllMocks();
+  Object.assign(process.env, {
+    COMMUNICATION_APPROVED_SENDER_ID: 'test-phone',
+    COMMUNICATION_WALLET_ENABLED: 'true',
+    COMMUNICATION_BILLING_ENABLED: 'true',
+    COMMUNICATION_PRICING_ENABLED: 'true',
+    COMMUNICATION_TOPUPS_ENABLED: 'true',
+    MPESA_CALLBACK_TOKEN: 'fixture',
+    WHATSAPP_BILLING_ENABLED: 'true',
+    WHATSAPP_TEMPLATE_SENDS_ENABLED: 'true',
+    COMMUNICATION_SPONSORSHIP_ENABLED: 'true',
+  });
+  jest
+    .mocked(sendApprovedTemplate)
+    .mockImplementation(async (input) => ({ status: 'accepted', id: 'wamid.' + input.intent }));
+});
+async function setup(count = 1) {
+  const { groupId, officerId: userId } = await createTestGroup('chairperson');
+  process.env.COMMUNICATION_PILOT_IDS = groupId;
+  const ctx = { groupId, userId, role: 'chairperson' };
+  const memberIds = [userId];
+  for (let n = 1; n < count; n++) memberIds.push(await addGroupOfficer(groupId, userId, 'member'));
+  await rawQuery('update members set notify_whatsapp=true where id=any($1::uuid[])', [memberIds]);
+  await rawQuery(
+    `insert into communications.consents(group_id,member_id,phone,category,allowed,source) select $1,id,regexp_replace(phone,'^\\+',''),'utility',true,'fixture' from members where id=any($2::uuid[])`,
+    [groupId, memberIds],
+  );
+  const [t] = await rawQuery<{ id: string }>(
+    `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,body,approved_by,verified_at)
+ values($1,'fixture','test-business','test-phone','receipt','en',1,'utility','receipts','Received',$2,now()) returning id`,
+    [groupId, userId],
+  );
+  await rawQuery(
+    `insert into communications.rates(version,category,rules,verified,approved_by,expires_at) values($1,'utility',$2,true,$3,now()+interval '1 day')`,
+    [randomUUID(), rules, userId],
+  );
+  const w = await run((db) => wallet(db, ctx, 'view'));
+  const p = { memberIds, templateId: t.id, parameters: [] };
+  return { ctx, w, p };
 }
 
-async function prompt(ctx:Awaited<ReturnType<typeof setup>>['ctx'],receipt='R'+randomUUID().slice(0,8).toUpperCase()){
- const checkoutRequestId=randomUUID(),merchantRequestId=randomUUID()
- jest.mocked(initiateStkPush).mockResolvedValue({responseCode:'0',checkoutRequestId,merchantRequestId,responseDescription:'',customerMessage:''})
- jest.mocked(queryStkStatus).mockResolvedValue({responseCode:'0',checkoutRequestId,merchantRequestId,responseDescription:'',resultCode:'0',resultDesc:''})
- const input={phone:'0712345678',kes:100,requestId:randomUUID()}
- const a=await startTopup(ctx,input)
- const cb={CheckoutRequestID:checkoutRequestId,MerchantRequestID:merchantRequestId,ResultCode:0,ResultDesc:'',CallbackMetadata:{Item:[{Name:'Amount',Value:'100.00'},{Name:'PhoneNumber',Value:'254712345678'},{Name:'MpesaReceiptNumber',Value:receipt}]}}
- return {id:a.id,cb,input}
+async function prompt(
+  ctx: Awaited<ReturnType<typeof setup>>['ctx'],
+  receipt = 'R' + randomUUID().slice(0, 8).toUpperCase(),
+) {
+  const checkoutRequestId = randomUUID(),
+    merchantRequestId = randomUUID();
+  jest
+    .mocked(initiateStkPush)
+    .mockResolvedValue({
+      responseCode: '0',
+      checkoutRequestId,
+      merchantRequestId,
+      responseDescription: '',
+      customerMessage: '',
+    });
+  jest
+    .mocked(queryStkStatus)
+    .mockResolvedValue({
+      responseCode: '0',
+      checkoutRequestId,
+      merchantRequestId,
+      responseDescription: '',
+      resultCode: '0',
+      resultDesc: '',
+    });
+  const input = { phone: '0712345678', kes: 100, requestId: randomUUID() };
+  const a = await startTopup(ctx, input);
+  const cb = {
+    CheckoutRequestID: checkoutRequestId,
+    MerchantRequestID: merchantRequestId,
+    ResultCode: 0,
+    ResultDesc: '',
+    CallbackMetadata: {
+      Item: [
+        { Name: 'Amount', Value: '100.00' },
+        { Name: 'PhoneNumber', Value: '254712345678' },
+        { Name: 'MpesaReceiptNumber', Value: receipt },
+      ],
+    },
+  };
+  return { id: a.id, cb, input };
 }
-async function fund(ctx:Awaited<ReturnType<typeof setup>>['ctx']){
- const {id,cb}=await prompt(ctx)
- await Promise.all([fulfillTopup(id,cb),fulfillTopup(id,cb)])
+async function fund(ctx: Awaited<ReturnType<typeof setup>>['ctx']) {
+  const { id, cb } = await prompt(ctx);
+  await Promise.all([fulfillTopup(id, cb), fulfillTopup(id, cb)]);
 }
-const balance=async(id:string)=>(await rawQuery('select available,reserved from communications.wallets where id=$1',[id]))[0]
-const status=(event:Status)=>recordStatus(event,'test-business','test-phone')
-it('credits twice, authorizes 140, settles 135, releases 5 and survives replay',async()=>{
- const {ctx,w,p}=await setup(140)
- await fund(ctx);await fund(ctx)
- expect(await balance(w.id)).toEqual({available:'20000',reserved:'0'})
- const q=await run(db=>quote(db,ctx,p))
- expect(q.total).toBe('14000')
- const confirm=()=>run(db=>reserve(db,ctx,{quoteId:q.id}))
- expect((await Promise.all([confirm(),confirm()])).filter(r=>r.duplicate)).toHaveLength(1)
- expect(await balance(w.id)).toEqual({available:'6000',reserved:'14000'})
- while(await dispatchOne()){ /* drain local mock */ }
- expect(sendApprovedTemplate).toHaveBeenCalledTimes(140)
- const events=(await rawQuery<{provider_id:string;to_phone:string}>('select provider_id,to_phone from communications.intents i join whatsapp_messages m on m.id=i.message_id')).map(({provider_id,to_phone},n):Status=>({id:provider_id,recipient_id:to_phone,timestamp:'1796745600',status:n<135?'delivered':'failed',pricing:n<135?{category:'utility',type:'regular'}:undefined}))
- for(let pass=0;pass<2;pass++){
- for(const event of events)await status(event)
- expect(await balance(w.id)).toEqual({available:'6500',reserved:'0'})
- const [totals]=await rawQuery(`select sum(mills) filter(where credit='revenue') revenue,sum(mills) filter(where debit='delivery_expense') cost,sum(case when credit='revenue' then mills when debit='delivery_expense' then -mills end) profit from communications.postings`)
- expect(totals).toEqual({revenue:'135000',cost:'70200',profit:'64800'})
- expect(await rawQuery(`select * from communications.reconciliation where available_difference<>0 or reserved_difference<>0 or promotional_difference<>0`)).toHaveLength(0)
- }
- expect((await run(db=>overview(db,ctx))).stats.spent).toBe('13500')
- await expect(rawQuery('delete from communications.ledger')).rejects.toThrow('Immutable')
-},120000)
-it('isolates members, rejects price tampering, revalidates consent and serializes competing budget claims',async()=>{
- const {ctx,p,w}=await setup()
- await fund(ctx)
- await expect(run(db=>wallet(db,{...ctx,groupId:randomUUID()},'view'))).rejects.toThrow()
- await expect(run(db=>quote(db,ctx,{...p,unit:1}))).rejects.toThrow()
- await run(db=>budget(db,ctx,{daily:100,monthly:200,preferred:10000,threshold:1000}))
- const make=()=>run(db=>quote(db,ctx,p))
- const first=await make()
- const hold=(quoteId:string)=>run(db=>reserve(db,ctx,{quoteId}))
- await run(db=>preferences(db,ctx,{category:'utility',allowed:false}))
- await expect(hold(first.id)).rejects.toThrow('Eligibility')
- await run(db=>preferences(db,ctx,{category:'utility',allowed:true}))
- const ids=[(await make()).id,(await make()).id]
- expect((await Promise.allSettled(ids.map(hold))).filter(r=>r.status==='fulfilled')).toHaveLength(1)
- for(const id of ids)await run(db=>cancel(db,ctx,id))
- expect(await balance(w.id)).toEqual({available:'10000',reserved:'0'})
-})
-it('deduplicates prompts, quarantines mismatches and refuses duplicate receipts',async()=>{
- const {ctx,w}=await setup()
- const a=await prompt(ctx,'TEST111111')
- await startTopup(ctx,a.input)
- expect(initiateStkPush).toHaveBeenCalledTimes(1)
- await expect(fulfillTopup(a.id,{...a.cb,CheckoutRequestID:'wrong'})).rejects.toThrow('Unmatched')
- await fulfillTopup(a.id,a.cb)
- const b=await prompt(ctx,'TEST111111')
- expect((await fulfillTopup(b.id,b.cb)).success).toBe(false)
- expect(await balance(w.id)).toEqual({available:'10000',reserved:'0'})
-})
-it('does not bill an ambiguous status or expose unmatched inbound',async()=>{
- const {ctx,w,p}=await setup()
- await fund(ctx)
- const q=await run(db=>quote(db,ctx,p))
- await run(db=>reserve(db,ctx,{quoteId:q.id}))
- await dispatchOne()
- const [m]=await rawQuery<{id:string;recipient_id:string}>('select wa_message_id id,to_phone recipient_id from whatsapp_messages')
- await status({...m,status:'read',timestamp:'1796745600'})
- await status({...m,status:'delivered',timestamp:'1796745600'})
- expect(await balance(w.id)).toEqual({available:'9900',reserved:'100'})
- await inbound({id:'inbound',from:m.recipient_id,type:'text'},'test-phone')
- expect((await rawQuery('select group_id from communications.inbox'))[0].group_id).toBeNull()
- await status({...m,status:'delivered',pricing:{type:'free_entry_point',category:'utility'},timestamp:'1796745600'})
- expect(await balance(w.id)).toEqual({available:'10000',reserved:'0'})
-})
-it('requires active organization access and never falls back to group funds',async()=>{
- const {ctx,p,w}=await setup()
- await fund(ctx)
- const {organizationId,coordinatorId}=await createTestOrganization()
- process.env.COMMUNICATION_PILOT_IDS+=','+organizationId
- const org={organizationId,groupId:'',userId:coordinatorId,role:'organization_coordinator'}
- const create=()=>run(db=>sponsor(db,org,{groupId:ctx.groupId,category:'utility',monthly:500,recipients:5,ends:new Date(Date.now()+86400000).toISOString(),roles:['chairperson'],priority:1}))
- await expect(create()).rejects.toThrow()
- await rawQuery(`insert into organization_group_access(organization_id,group_id,status,is_active,granted_by) values ($1,$2,'approved',true,$3)`,[organizationId,ctx.groupId,coordinatorId])
- const s=await create()
- const q=await run(db=>quote(db,ctx,{...p,sponsorId:s.id}))
- await expect(run(db=>reserve(db,ctx,{quoteId:q.id}))).rejects.toThrow('underfunded')
- expect(await balance(w.id)).toEqual({available:'10000',reserved:'0'})
-})
-import {analytics,manage} from '@/lib/communications/admin'
-import {GET as groupGet} from '@/app/api/v1/communications/[action]/route'
-import {GET as adminGet} from '@/app/api/admin/communications/[action]/route'
-import {authHeaders,backofficeHeaders,buildRequest} from './helpers/request'
+const balance = async (id: string) =>
+  (await rawQuery('select available,reserved from communications.wallets where id=$1', [id]))[0];
+const status = (event: Status) => recordStatus(event, 'test-business', 'test-phone');
+it('credits twice, authorizes 140, settles 135, releases 5 and survives replay', async () => {
+  const { ctx, w, p } = await setup(140);
+  await fund(ctx);
+  await fund(ctx);
+  expect(await balance(w.id)).toEqual({ available: '20000', reserved: '0' });
+  const q = await run((db) => quote(db, ctx, p));
+  expect(q.total).toBe('14000');
+  const confirm = () => run((db) => reserve(db, ctx, { quoteId: q.id }));
+  expect((await Promise.all([confirm(), confirm()])).filter((r) => r.duplicate)).toHaveLength(1);
+  expect(await balance(w.id)).toEqual({ available: '6000', reserved: '14000' });
+  while (await dispatchOne()) {
+    /* drain local mock */
+  }
+  expect(sendApprovedTemplate).toHaveBeenCalledTimes(140);
+  const events = (
+    await rawQuery<{ provider_id: string; to_phone: string }>(
+      'select provider_id,to_phone from communications.intents i join whatsapp_messages m on m.id=i.message_id',
+    )
+  ).map(({ provider_id, to_phone }, n): Status => ({
+    id: provider_id,
+    recipient_id: to_phone,
+    timestamp: '1796745600',
+    status: n < 135 ? 'delivered' : 'failed',
+    pricing: n < 135 ? { category: 'utility', type: 'regular' } : undefined,
+  }));
+  for (let pass = 0; pass < 2; pass++) {
+    for (const event of events) await status(event);
+    expect(await balance(w.id)).toEqual({ available: '6500', reserved: '0' });
+    const [totals] = await rawQuery(
+      `select sum(mills) filter(where credit='revenue') revenue,sum(mills) filter(where debit='delivery_expense') cost,sum(case when credit='revenue' then mills when debit='delivery_expense' then -mills end) profit from communications.postings`,
+    );
+    expect(totals).toEqual({ revenue: '135000', cost: '70200', profit: '64800' });
+    expect(
+      await rawQuery(
+        `select * from communications.reconciliation where available_difference<>0 or reserved_difference<>0 or promotional_difference<>0`,
+      ),
+    ).toHaveLength(0);
+  }
+  expect((await run((db) => overview(db, ctx))).stats.spent).toBe('13500');
+  await expect(rawQuery('delete from communications.ledger')).rejects.toThrow('Immutable');
+}, 120000);
+it('isolates members, rejects price tampering, revalidates consent and serializes competing budget claims', async () => {
+  const { ctx, p, w } = await setup();
+  await fund(ctx);
+  await expect(run((db) => wallet(db, { ...ctx, groupId: randomUUID() }, 'view'))).rejects.toThrow();
+  await expect(run((db) => quote(db, ctx, { ...p, unit: 1 }))).rejects.toThrow();
+  await run((db) => budget(db, ctx, { daily: 100, monthly: 200, preferred: 10000, threshold: 1000 }));
+  const make = () => run((db) => quote(db, ctx, p));
+  const first = await make();
+  const hold = (quoteId: string) => run((db) => reserve(db, ctx, { quoteId }));
+  await run((db) => preferences(db, ctx, { category: 'utility', allowed: false }));
+  await expect(hold(first.id)).rejects.toThrow('Eligibility');
+  await run((db) => preferences(db, ctx, { category: 'utility', allowed: true }));
+  const ids = [(await make()).id, (await make()).id];
+  expect((await Promise.allSettled(ids.map(hold))).filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  for (const id of ids) await run((db) => cancel(db, ctx, id));
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+});
+it('deduplicates prompts, quarantines mismatches and refuses duplicate receipts', async () => {
+  const { ctx, w } = await setup();
+  const a = await prompt(ctx, 'TEST111111');
+  await startTopup(ctx, a.input);
+  expect(initiateStkPush).toHaveBeenCalledTimes(1);
+  await expect(fulfillTopup(a.id, { ...a.cb, CheckoutRequestID: 'wrong' })).rejects.toThrow('Unmatched');
+  await fulfillTopup(a.id, a.cb);
+  const b = await prompt(ctx, 'TEST111111');
+  expect((await fulfillTopup(b.id, b.cb)).success).toBe(false);
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+});
+it('does not bill an ambiguous status or expose unmatched inbound', async () => {
+  const { ctx, w, p } = await setup();
+  await fund(ctx);
+  const q = await run((db) => quote(db, ctx, p));
+  await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  await dispatchOne();
+  const [m] = await rawQuery<{ id: string; recipient_id: string }>(
+    'select wa_message_id id,to_phone recipient_id from whatsapp_messages',
+  );
+  await status({ ...m, status: 'read', timestamp: '1796745600' });
+  await status({ ...m, status: 'delivered', timestamp: '1796745600' });
+  expect(await balance(w.id)).toEqual({ available: '9900', reserved: '100' });
+  await inbound({ id: 'inbound', from: m.recipient_id, type: 'text' }, 'test-phone');
+  expect((await rawQuery('select group_id from communications.inbox'))[0].group_id).toBeNull();
+  await status({
+    ...m,
+    status: 'delivered',
+    pricing: { type: 'free_entry_point', category: 'utility' },
+    timestamp: '1796745600',
+  });
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+});
+it('requires active organization access and never falls back to group funds', async () => {
+  const { ctx, p, w } = await setup();
+  await fund(ctx);
+  const { organizationId, coordinatorId } = await createTestOrganization();
+  process.env.COMMUNICATION_PILOT_IDS += ',' + organizationId;
+  const org = { organizationId, groupId: '', userId: coordinatorId, role: 'organization_coordinator' };
+  const create = () =>
+    run((db) =>
+      sponsor(db, org, {
+        groupId: ctx.groupId,
+        category: 'utility',
+        monthly: 500,
+        recipients: 5,
+        ends: new Date(Date.now() + 86400000).toISOString(),
+        roles: ['chairperson'],
+        priority: 1,
+      }),
+    );
+  await expect(create()).rejects.toThrow();
+  await rawQuery(
+    `insert into organization_group_access(organization_id,group_id,status,is_active,granted_by) values ($1,$2,'approved',true,$3)`,
+    [organizationId, ctx.groupId, coordinatorId],
+  );
+  const s = await create();
+  const q = await run((db) => quote(db, ctx, { ...p, sponsorId: s.id }));
+  await expect(run((db) => reserve(db, ctx, { quoteId: q.id }))).rejects.toThrow('underfunded');
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+});
+import { analytics, manage } from '@/lib/communications/admin';
+import { GET as groupGet } from '@/app/api/v1/communications/[action]/route';
+import { GET as adminGet } from '@/app/api/admin/communications/[action]/route';
+import { authHeaders, backofficeHeaders, buildRequest } from './helpers/request';
 
-it('enforces route scopes and independent approval with balanced compensation',async()=>{
- const {ctx,w}=await setup()
- const other=await addGroupOfficer(ctx.groupId,ctx.userId,'member')
- const request=(userId:string,role:string)=>groupGet(buildRequest('/api/v1/communications/wallet',{headers:authHeaders({...ctx,userId,role})}),{params:Promise.resolve({action:'wallet'})})
- expect((await request(other,'member')).status).toBe(403)
- expect((await request(other,'chairperson')).status).toBe(403)
- expect((await request(ctx.userId,ctx.role)).status).toBe(200)
- expect((await adminGet(buildRequest('/api/admin/communications/overview',{headers:backofficeHeaders({userId:other,platformRole:'support'})}),{params:Promise.resolve({action:'overview'})})).status).toBe(403)
- await fund(ctx)
- const [credit]=await rawQuery("select id from communications.ledger where kind='credit'")
- const adjustment=await run(db=>manage(db,ctx.userId,'adjustments',{kind:'refund',entryId:credit.id,reason:'Confirmed test refund'}))
- await expect(run(db=>manage(db,ctx.userId,'approve',adjustment))).rejects.toThrow('different approver')
- await run(db=>manage(db,other,'approve',adjustment))
- await expect(run(db=>manage(db,other,'approve',adjustment))).rejects.toThrow()
- expect(await balance(w.id)).toEqual({available:'0',reserved:'0'})
- expect((await run(analytics)).totals).toMatchObject({funding:'0',liability:'0',discrepancies:'0'})
-})
-it('does not send after a revoked opt-in or retry an ambiguous acceptance',async()=>{
- const {ctx,w,p}=await setup()
- await fund(ctx)
- const hold=async()=>{const q=await run(db=>quote(db,ctx,p));await run(db=>reserve(db,ctx,{quoteId:q.id}))}
- await hold()
- await run(db=>preferences(db,ctx,{category:'utility',allowed:false}))
- await dispatchOne()
- expect(sendApprovedTemplate).not.toHaveBeenCalled()
- await run(db=>preferences(db,ctx,{category:'utility',allowed:true}))
- await hold()
- jest.mocked(sendApprovedTemplate).mockResolvedValueOnce({status:'unknown'})
- await dispatchOne();await dispatchOne()
- expect(sendApprovedTemplate).toHaveBeenCalledTimes(1)
- expect(await balance(w.id)).toEqual({available:'9900',reserved:'100'})
-})
-it('keeps unverified and malformed payment outcomes off the balance',async()=>{
- const {ctx,w}=await setup()
- const a=await prompt(ctx)
- a.cb.CallbackMetadata.Item[0].Value='101'
- await fulfillTopup(a.id,a.cb)
- expect(await balance(w.id)).toEqual({available:'0',reserved:'0'})
- expect((await run(analytics)).exceptions[0].kind).toBe('payment')
-})
+it('enforces route scopes and independent approval with balanced compensation', async () => {
+  const { ctx, w } = await setup();
+  const other = await addGroupOfficer(ctx.groupId, ctx.userId, 'member');
+  const request = (userId: string, role: string) =>
+    groupGet(buildRequest('/api/v1/communications/wallet', { headers: authHeaders({ ...ctx, userId, role }) }), {
+      params: Promise.resolve({ action: 'wallet' }),
+    });
+  expect((await request(other, 'member')).status).toBe(403);
+  expect((await request(other, 'chairperson')).status).toBe(403);
+  expect((await request(ctx.userId, ctx.role)).status).toBe(200);
+  expect(
+    (
+      await adminGet(
+        buildRequest('/api/admin/communications/overview', {
+          headers: backofficeHeaders({ userId: other, platformRole: 'support' }),
+        }),
+        { params: Promise.resolve({ action: 'overview' }) },
+      )
+    ).status,
+  ).toBe(403);
+  await fund(ctx);
+  const [credit] = await rawQuery("select id from communications.ledger where kind='credit'");
+  const adjustment = await run((db) =>
+    manage(db, ctx.userId, 'adjustments', { kind: 'refund', entryId: credit.id, reason: 'Confirmed test refund' }),
+  );
+  await expect(run((db) => manage(db, ctx.userId, 'approve', adjustment))).rejects.toThrow('different approver');
+  await run((db) => manage(db, other, 'approve', adjustment));
+  await expect(run((db) => manage(db, other, 'approve', adjustment))).rejects.toThrow();
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+  expect((await run(analytics)).totals).toMatchObject({ funding: '0', liability: '0', discrepancies: '0' });
+});
+it('does not send after a revoked opt-in or retry an ambiguous acceptance', async () => {
+  const { ctx, w, p } = await setup();
+  await fund(ctx);
+  const hold = async () => {
+    const q = await run((db) => quote(db, ctx, p));
+    await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  };
+  await hold();
+  await run((db) => preferences(db, ctx, { category: 'utility', allowed: false }));
+  await dispatchOne();
+  expect(sendApprovedTemplate).not.toHaveBeenCalled();
+  await run((db) => preferences(db, ctx, { category: 'utility', allowed: true }));
+  await hold();
+  jest.mocked(sendApprovedTemplate).mockResolvedValueOnce({ status: 'unknown' });
+  await dispatchOne();
+  await dispatchOne();
+  expect(sendApprovedTemplate).toHaveBeenCalledTimes(1);
+  expect(await balance(w.id)).toEqual({ available: '9900', reserved: '100' });
+});
+it('keeps unverified and malformed payment outcomes off the balance', async () => {
+  const { ctx, w } = await setup();
+  const a = await prompt(ctx);
+  a.cb.CallbackMetadata.Item[0].Value = '101';
+  await fulfillTopup(a.id, a.cb);
+  expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
+  expect((await run(analytics)).exceptions[0].kind).toBe('payment');
+});

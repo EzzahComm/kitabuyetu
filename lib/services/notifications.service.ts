@@ -6,9 +6,8 @@
  * context to thread through smsService / whatsappService.
  *
  * Channel policy:
- *   1. WhatsApp first when WHATSAPP_PHONE_ID + WHATSAPP_ACCESS_TOKEN are set.
- *   2. SMS (TextSMS) as fallback when WhatsApp is unconfigured, dry_run,
- *      or fails outright.
+ *   1. Free text is preview-only. Paid templates use the prepaid outbox.
+ *   2. Preserve the existing SMS channel and its independent billing rules.
  *   3. If both fail or both are unconfigured, the row is logged and the
  *      handler moves on — never throw out of a cron handler over a single
  *      delivery failure.
@@ -202,7 +201,14 @@ async function notifyMemberInner(rcpt: NotifyRecipient): Promise<NotifyOutcome> 
   } else {
     // WA unconfigured: write a dry_run audit row so ops sees the message
     // is being routed to SMS, not silently swallowed.
-    await writeWhatsAppLog(rcpt, phone, 'dry_run', undefined, 'PREVIEW_ONLY', 'Live WhatsApp requires a reserved template');
+    await writeWhatsAppLog(
+      rcpt,
+      phone,
+      'dry_run',
+      undefined,
+      'PREVIEW_ONLY',
+      'Live WhatsApp requires a reserved template',
+    );
   }
 
   return sendSmsLeg(rcpt, phone);

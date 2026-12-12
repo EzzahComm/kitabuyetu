@@ -1,66 +1,133 @@
-import {z} from 'zod/v3'
-import {withAdminDb,type TenantContext} from '@/lib/db'
-import {env} from '@/lib/env'
-import {safeNormalizePhone} from '@/lib/utils/phone'
-import {ConflictError,ValidationError} from '@/lib/utils/errors'
-import {initiateStkPush,queryStkStatus} from '@/lib/services/daraja.service'
-import type {StkCallbackBody,StkCallbackResult} from '@/lib/services/mpesa-stk.service'
-import {controls,requireEnabled} from './controls'
-import {wallet} from './wallet'
+import { z } from 'zod/v3';
+import { withAdminDb, type TenantContext } from '@/lib/db';
+import { env } from '@/lib/env';
+import { safeNormalizePhone } from '@/lib/utils/phone';
+import { ConflictError, ValidationError } from '@/lib/utils/errors';
+import { initiateStkPush, queryStkStatus } from '@/lib/services/daraja.service';
+import type { StkCallbackBody, StkCallbackResult } from '@/lib/services/mpesa-stk.service';
+import { controls, requireEnabled } from './controls';
+import { wallet } from './wallet';
 
-export async function startTopup(ctx:TenantContext,input:unknown){
- const flags=controls(ctx.groupId||ctx.organizationId!)
- requireEnabled(flags.topups)
- const p=z.object({phone:z.string().regex(/^\+?[0-9 ]{9,18}$/),kes:z.number().int().min(flags.min).max(flags.max),requestId:z.string().uuid()}).strict().parse(input)
- const phone=safeNormalizePhone(p.phone)
- if(!phone) throw new ValidationError('Enter a valid Kenyan mobile number.')
- const attempt=await withAdminDb(async db=>{
- const w=await wallet(db,ctx,'topup',true)
- if(!['pending_activation','active'].includes(w.status))throw new ConflictError('Wallet cannot be funded.')
- const cents=String(BigInt(p.kes)*100n)
- const {rows:[existing]}=await db.query(`select * from communications.topups where wallet_id=$1 and request_id=$2`,[w.id,p.requestId])
- if(existing){
- if(existing.actor!==ctx.userId||existing.phone!==phone||existing.cents!==cents)throw new ConflictError('Top-up reference already used.')
- return {id:existing.id,state:existing.state,duplicate:true}
- }
- const {rows:[row]}=await db.query(`insert into communications.topups(wallet_id,actor,request_id,cents,phone,environment)
- select $1,$2,$3,$4,$5,$6 where (select count(*) from communications.topups where (phone=$5 or actor=$2) and created_at>now()-interval '10 minutes')<3 on conflict do nothing returning id,state`,[w.id,ctx.userId,p.requestId,cents,phone,env.MPESA_ENV])
- if(!row)throw new ConflictError('Check the pending payment before requesting another prompt.')
- return {id:row.id,state:row.state,duplicate:false}
- })
- if(attempt.duplicate)return attempt
- const response=await initiateStkPush({phone,amount:p.kes,accountReference:'KY'+attempt.id.slice(0,8),description:'KY Credits',communicationAttempt:attempt.id}).catch(()=>null)
- const accepted=response?.responseCode==='0'&&response.checkoutRequestId&&response.merchantRequestId
- const state=accepted?'pending':'reconciliation_required'
- await withAdminDb(db=>db.query(`update communications.topups set checkout_id=$2,merchant_id=$3,state=$4,updated_at=now() where id=$1 and state='initiated'`,[attempt.id,response?.checkoutRequestId,response?.merchantRequestId,state]))
- return {id:attempt.id,state}
+export async function startTopup(ctx: TenantContext, input: unknown) {
+  const flags = controls(ctx.groupId || ctx.organizationId!);
+  requireEnabled(flags.topups);
+  const p = z
+    .object({
+      phone: z.string().regex(/^\+?[0-9 ]{9,18}$/),
+      kes: z.number().int().min(flags.min).max(flags.max),
+      requestId: z.string().uuid(),
+    })
+    .strict()
+    .parse(input);
+  const phone = safeNormalizePhone(p.phone);
+  if (!phone) throw new ValidationError('Enter a valid Kenyan mobile number.');
+  const attempt = await withAdminDb(async (db) => {
+    const w = await wallet(db, ctx, 'topup', true);
+    if (!['pending_activation', 'active'].includes(w.status)) throw new ConflictError('Wallet cannot be funded.');
+    const cents = String(BigInt(p.kes) * 100n);
+    const {
+      rows: [existing],
+    } = await db.query(`select * from communications.topups where wallet_id=$1 and request_id=$2`, [w.id, p.requestId]);
+    if (existing) {
+      if (existing.actor !== ctx.userId || existing.phone !== phone || existing.cents !== cents)
+        throw new ConflictError('Top-up reference already used.');
+      return { id: existing.id, state: existing.state, duplicate: true };
+    }
+    const {
+      rows: [row],
+    } = await db.query(
+      `insert into communications.topups(wallet_id,actor,request_id,cents,phone,environment)
+ select $1,$2,$3,$4,$5,$6 where (select count(*) from communications.topups where (phone=$5 or actor=$2) and created_at>now()-interval '10 minutes')<3 on conflict do nothing returning id,state`,
+      [w.id, ctx.userId, p.requestId, cents, phone, env.MPESA_ENV],
+    );
+    if (!row) throw new ConflictError('Check the pending payment before requesting another prompt.');
+    return { id: row.id, state: row.state, duplicate: false };
+  });
+  if (attempt.duplicate) return attempt;
+  const response = await initiateStkPush({
+    phone,
+    amount: p.kes,
+    accountReference: 'KY' + attempt.id.slice(0, 8),
+    description: 'KY Credits',
+    communicationAttempt: attempt.id,
+  }).catch(() => null);
+  const accepted = response?.responseCode === '0' && response.checkoutRequestId && response.merchantRequestId;
+  const state = accepted ? 'pending' : 'reconciliation_required';
+  await withAdminDb((db) =>
+    db.query(
+      `update communications.topups set checkout_id=$2,merchant_id=$3,state=$4,updated_at=now() where id=$1 and state='initiated'`,
+      [attempt.id, response?.checkoutRequestId, response?.merchantRequestId, state],
+    ),
+  );
+  return { id: attempt.id, state };
 }
 
-type Callback=StkCallbackBody['Body']['stkCallback']
-const noCredit:StkCallbackResult={success:false,mpesaReceiptNumber:null,paymentId:null,amount:null}
-export async function fulfillTopup(id:string,cb:Callback):Promise<StkCallbackResult>{
- const row=await withAdminDb(async db=>(await db.query('select * from communications.topups where id=$1',[id])).rows[0])
- if(!row||!row.checkout_id||row.checkout_id!==cb.CheckoutRequestID||row.merchant_id!==cb.MerchantRequestID||row.environment!==env.MPESA_ENV)throw new ConflictError('Unmatched communication payment. Retry reconciliation.')
- if(['credited','reversed'].includes(row.state))return noCredit
- const status=await queryStkStatus(row.checkout_id)
- if(status.checkoutRequestId!==row.checkout_id||status.merchantRequestId!==row.merchant_id||String(status.responseCode)!=='0'||String(status.resultCode)!==String(cb.ResultCode))throw new ConflictError('STK confirmation pending.')
- return withAdminDb(async db=>{
- const {rows:[locked]}=await db.query('select * from communications.topups where id=$1 for update',[id])
- if(['credited','reversed'].includes(locked.state))return noCredit
- const transition=async(state:string)=>{await db.query('update communications.topups set state=$2,updated_at=now() where id=$1',[id,state]);return noCredit}
- if(cb.ResultCode!==0)return transition(cb.ResultCode===1032?'cancelled':cb.ResultCode===1037?'expired':'failed')
- const field=(key:string)=>{
- const items=cb.CallbackMetadata?.Item.filter(i=>i.Name===key)??[]
- return items.length===1?items[0].Value:undefined
- }
- const receipt=field('MpesaReceiptNumber')
- const amount=String(field('Amount'))
- if(typeof receipt!=='string'||!/^[A-Z0-9]{8,20}$/.test(receipt)||!/^\d{1,6}(?:\.0{1,2})?$/.test(amount)||
- BigInt(amount.split('.')[0])*100n!==BigInt(locked.cents)||safeNormalizePhone(String(field('PhoneNumber')))!==locked.phone)return transition('reconciliation_required')
- await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[receipt])
- if((await db.query(`select 1 from payments where mpesa_receipt_number=$1 or mpesa_checkout_request_id=$2 union all select 1 from communications.topups where receipt=$1`,[receipt,locked.checkout_id])).rowCount)return transition('reconciliation_required')
- await db.query(`update communications.topups set state='credited',receipt=$2,updated_at=now() where id=$1`,[id,receipt])
- await db.query(`insert into communications.ledger(wallet_id,kind,amount,topup_id,actor) values ($1,'credit',$2,$3,$4)`,[locked.wallet_id,locked.cents,id,locked.actor])
- return {success:true,mpesaReceiptNumber:receipt,amount:Number(amount),paymentId:null}
- })
+type Callback = StkCallbackBody['Body']['stkCallback'];
+const noCredit: StkCallbackResult = { success: false, mpesaReceiptNumber: null, paymentId: null, amount: null };
+export async function fulfillTopup(id: string, cb: Callback): Promise<StkCallbackResult> {
+  const row = await withAdminDb(
+    async (db) => (await db.query('select * from communications.topups where id=$1', [id])).rows[0],
+  );
+  if (
+    !row ||
+    !row.checkout_id ||
+    row.checkout_id !== cb.CheckoutRequestID ||
+    row.merchant_id !== cb.MerchantRequestID ||
+    row.environment !== env.MPESA_ENV
+  )
+    throw new ConflictError('Unmatched communication payment. Retry reconciliation.');
+  if (['credited', 'reversed'].includes(row.state)) return noCredit;
+  const status = await queryStkStatus(row.checkout_id);
+  if (
+    status.checkoutRequestId !== row.checkout_id ||
+    status.merchantRequestId !== row.merchant_id ||
+    String(status.responseCode) !== '0' ||
+    String(status.resultCode) !== String(cb.ResultCode)
+  )
+    throw new ConflictError('STK confirmation pending.');
+  return withAdminDb(async (db) => {
+    const {
+      rows: [locked],
+    } = await db.query('select * from communications.topups where id=$1 for update', [id]);
+    if (['credited', 'reversed'].includes(locked.state)) return noCredit;
+    const transition = async (state: string) => {
+      await db.query('update communications.topups set state=$2,updated_at=now() where id=$1', [id, state]);
+      return noCredit;
+    };
+    if (cb.ResultCode !== 0)
+      return transition(cb.ResultCode === 1032 ? 'cancelled' : cb.ResultCode === 1037 ? 'expired' : 'failed');
+    const field = (key: string) => {
+      const items = cb.CallbackMetadata?.Item.filter((i) => i.Name === key) ?? [];
+      return items.length === 1 ? items[0].Value : undefined;
+    };
+    const receipt = field('MpesaReceiptNumber');
+    const amount = String(field('Amount'));
+    if (
+      typeof receipt !== 'string' ||
+      !/^[A-Z0-9]{8,20}$/.test(receipt) ||
+      !/^\d{1,6}(?:\.0{1,2})?$/.test(amount) ||
+      BigInt(amount.split('.')[0]) * 100n !== BigInt(locked.cents) ||
+      safeNormalizePhone(String(field('PhoneNumber'))) !== locked.phone
+    )
+      return transition('reconciliation_required');
+    await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [receipt]);
+    if (
+      (
+        await db.query(
+          `select 1 from payments where mpesa_receipt_number=$1 or mpesa_checkout_request_id=$2 union all select 1 from communications.topups where receipt=$1`,
+          [receipt, locked.checkout_id],
+        )
+      ).rowCount
+    )
+      return transition('reconciliation_required');
+    await db.query(`update communications.topups set state='credited',receipt=$2,updated_at=now() where id=$1`, [
+      id,
+      receipt,
+    ]);
+    await db.query(
+      `insert into communications.ledger(wallet_id,kind,amount,topup_id,actor) values ($1,'credit',$2,$3,$4)`,
+      [locked.wallet_id, locked.cents, id, locked.actor],
+    );
+    return { success: true, mpesaReceiptNumber: receipt, amount: Number(amount), paymentId: null };
+  });
 }

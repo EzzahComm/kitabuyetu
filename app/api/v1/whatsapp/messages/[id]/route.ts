@@ -10,7 +10,7 @@ interface RouteParams {
 
 export async function GET(req: NextRequest, { params }: RouteParams): Promise<Response> {
   const { id } = await params;
-  return withOneOf(req, ['chairperson','secretary','treasurer'], async (auth) => {
+  return withOneOf(req, ['chairperson', 'secretary', 'treasurer'], async (auth) => {
     const msg = await whatsappService.get({ userId: auth.userId, groupId: auth.groupId, role: auth.role }, id);
     return ok(msg);
   });

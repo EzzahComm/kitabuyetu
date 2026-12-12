@@ -6,7 +6,7 @@ import { SendWhatsAppMessageSchema, WhatsAppQuerySchema } from '@/lib/validators
 import { created, ok } from '@/lib/utils/response';
 
 export async function GET(req: NextRequest): Promise<Response> {
-  return withOneOf(req, ['chairperson','secretary','treasurer'], async (auth) => {
+  return withOneOf(req, ['chairperson', 'secretary', 'treasurer'], async (auth) => {
     const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role };
     const params = WhatsAppQuerySchema.parse(Object.fromEntries(req.nextUrl.searchParams));
     const result = await whatsappService.list(ctx, params);
