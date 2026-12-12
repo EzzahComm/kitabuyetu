@@ -126,28 +126,31 @@ export default function WhatsAppPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="WhatsApp"
-        description="Send WhatsApp Business messages and review the delivery log."
-      />
+      <PageHeader title="WhatsApp" description="Send WhatsApp Business messages and review the delivery log." />
 
       {!statusQ.data || statusQ.isError ? (
         <Alert>
           <AlertTitle>{statusQ.isError ? 'Cannot verify sending mode' : 'Checking sending mode…'}</AlertTitle>
-          {statusQ.isError && <Button type="button" onClick={() => void statusQ.refetch()}>Retry</Button>}
+          {statusQ.isError && (
+            <Button type="button" onClick={() => void statusQ.refetch()}>
+              Retry
+            </Button>
+          )}
         </Alert>
-      ) : !configured && (
-        <Alert>
-          <Info size={14} />
-          <AlertTitle>Dry-run mode</AlertTitle>
-          <AlertDescription>
-            Live sending is disabled. Messages submitted here are logged with status{' '}
-            <Badge variant="warning" className="mx-1">
-              dry_run
-            </Badge>{' '}
-            and never leave the system.
-          </AlertDescription>
-        </Alert>
+      ) : (
+        !configured && (
+          <Alert>
+            <Info size={14} />
+            <AlertTitle>Dry-run mode</AlertTitle>
+            <AlertDescription>
+              Live sending is disabled. Messages submitted here are logged with status{' '}
+              <Badge variant="warning" className="mx-1">
+                dry_run
+              </Badge>{' '}
+              and never leave the system.
+            </AlertDescription>
+          </Alert>
+        )
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -209,7 +212,11 @@ export default function WhatsAppPage() {
                 </div>
               </div>
 
-              <Button type="submit" disabled={isSubmitting || !statusQ.data || statusQ.isError || statusQ.isFetching} className="w-full">
+              <Button
+                type="submit"
+                disabled={isSubmitting || !statusQ.data || statusQ.isError || statusQ.isFetching}
+                className="w-full"
+              >
                 {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                 {configured ? 'Send' : 'Send (dry run)'}
               </Button>

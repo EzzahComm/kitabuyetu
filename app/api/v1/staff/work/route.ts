@@ -6,6 +6,10 @@ import { z } from 'zod/v3';
 export function GET(req: NextRequest) {
   return withAuth(req, async (ctx) => {
     const doc = req.nextUrl.searchParams.get('document');
-    return ok(doc ? await employeeDocument(ctx.userId, z.string().uuid().parse(doc)) : await staffWork(ctx.userId));
+    const response = ok(
+      doc ? await employeeDocument(ctx.userId, z.string().uuid().parse(doc)) : await staffWork(ctx.userId),
+    );
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
   });
 }

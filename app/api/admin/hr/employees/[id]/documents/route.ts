@@ -15,6 +15,8 @@ export function GET(req: NextRequest, { params }: { params: Promise<{ id: string
     const doc = req.nextUrl.searchParams.get('document');
     if (!doc) return ok(docs.rows);
     if (!docs.rows.some((d) => d.id === doc)) return notFound('Document');
-    return ok(await employeeDocument(ctx.userId, doc, true));
+    const response = ok(await employeeDocument(ctx.userId, doc, true));
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
   });
 }
