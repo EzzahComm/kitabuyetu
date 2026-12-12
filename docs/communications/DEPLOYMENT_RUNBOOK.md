@@ -38,6 +38,10 @@ All new spending gates require explicit true and identified pilot owners. Absent
 3. Rotate all previously shared credentials in secure configuration. Confirm Meta business ownership, approved templates, sender, permissions, delegated access and signed webhook subscription. Verify Daraja callback token and query correlation on the sandbox. Use a separate synthetic database for test messages. Check shortcode limits, tax, retention and invoicing with finance and legal.
 4. After explicit authorization, pilot only approved group and organization IDs with budgets. Use manual daily reconciliation. Observe error and duplicate counts, outbox backlog, held funds, unknown attempts, margin, opt-outs and provider quality. Scale only after separate owner sign-off and resolution of the tracker’s launch blockers.
 
+## Backup and recovery
+
+Follow the [encrypted database recovery procedure](DATABASE_RECOVERY.md). Record an independently recoverable full backup, validate the managed schemas and external storage, then record recovery and finance sign-off before production authorization. An application fixture alone leaves the release blocked.
+
 ## Receipt ownership migration
 
 After 230, run [the read-only preflight](../../scripts/ops/preflight-mpesa-claims.sql) using a privileged session. Expect zero rows. Stop on any count, investigate in the restricted environment and obtain finance sign-off on any historical correction. Never select an owner by row age or silently discard duplicate history.

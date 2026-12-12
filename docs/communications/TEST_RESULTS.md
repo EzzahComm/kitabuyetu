@@ -30,7 +30,15 @@ Tests used independent reviewers and checked concurrent proposals and approvals,
 
 Chromium with intercepted APIs exercised the review form, required confirmation, decision and closed case at 375, 768 and 1,440 pixels. The independent database and route tests exercised authorization and real persistence.
 
-The connected Supabase project listed only its main branch. No production snapshot was used. Local results do not establish production restore readiness, historical consistency or lock duration.
+The connected Supabase project listed only its main branch. The physical fixture was synthetic. A later rehearsal used a separate masked snapshot of payment identifier relationships with synthetic values for all other fields. Original customer identifiers stayed at the source. Neither exercise restored an entire production database.
+
+## Encrypted logical recovery
+
+On 12 December 2026 the [recovery utility](../../scripts/ops/postgres-recovery.py) exported the masked pre-230 PostgreSQL 17.6 application fixture with PostgreSQL 17.12 clients. The role dump excluded passwords. The export streamed directly to age encryption with a disposable test recipient. The source server was stopped before the final restore. A newly initialized PostgreSQL cluster accepted only a private Unix socket. All 198 public table fingerprints, policies, constraint inventory and extension versions matched. Applying 230–232 on the recovered cluster preserved the original table fingerprints and passed the payment verification query.
+
+The drill rejected an incorrect decryption identity, altered verification pin, truncated archive, unavailable source and missing remote connection configuration. The failed export left no partial backup. The rehearsal removed its scratch cluster. PostgreSQL rewrote 29 CHECK expressions on the initial logical restore. Their identities matched. The tool compares CHECK inventory and validation properties, not expression equivalence.
+
+The production catalog showed 42 additional managed tables, which were outside this fixture. Full hosted recovery remains blocked. See [requirements and verification limits](DATABASE_RECOVERY.md).
 
 ## Acceptance cases
 
