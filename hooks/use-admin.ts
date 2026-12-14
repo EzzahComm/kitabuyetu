@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getStoredAccessToken } from '@/lib/api/client';
+import { ApiError, getStoredAccessToken } from '@/lib/api/client';
 import type {
   getPlatformStats,
   getRevenueTrend,
@@ -217,7 +217,7 @@ export async function adminFetch<T>(path: string, opts?: { method?: string; json
     body: opts?.json ? JSON.stringify(opts.json) : undefined,
   });
   const json = await res.json();
-  if (!res.ok) throw new Error(json?.error ?? 'Request failed');
+  if (!res.ok) throw new ApiError(json?.error ?? 'Request failed', json?.code ?? 'REQUEST_FAILED', res.status);
   // Admin routes return the standard { success, data } envelope. Unwrap it so
   // callers get the payload directly (pages read `data.items`, not
   // `data.data.items`). Fall back to the raw body for any un-enveloped route.

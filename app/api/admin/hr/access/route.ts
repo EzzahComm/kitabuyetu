@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withSuperAdminRole } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
 import { ok } from '@/lib/utils/response';
 import { ValidationError } from '@/lib/utils/errors';
 import { z } from 'zod/v3';
 
 export function GET(req: NextRequest) {
-  return withPlatformRole(req, 'super_admin', async () =>
+  return withSuperAdminRole(req, async () =>
     ok(
       await withAdminDb(
         async (db) =>
@@ -22,7 +22,7 @@ export function GET(req: NextRequest) {
   );
 }
 export function PUT(req: NextRequest) {
-  return withPlatformRole(req, 'super_admin', async (ctx) => {
+  return withSuperAdminRole(req, async (ctx) => {
     const data = z.object({ id: z.string().uuid(), grant: z.boolean() }).parse(await req.json());
     await withAdminDb(async (db) => {
       if (data.grant) {

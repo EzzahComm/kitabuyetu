@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import type { PlatformRole } from '@/types/enums';
 
 /**
  * Header set matching exactly what proxy.ts stamps from a verified JWT
@@ -44,7 +45,7 @@ export function authHeaders(input: AuthHeaderInput): Record<string, string> {
  */
 export function backofficeHeaders(input: {
   userId: string;
-  platformRole: 'super_admin' | 'support' | 'organization_coordinator';
+  platformRole: Exclude<PlatformRole, 'member'>;
   organizationId?: string;
 }): Record<string, string> {
   const headers: Record<string, string> = {

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withPlatformRole, withSuperAdminRole } from '@/lib/auth/middleware';
 import { ok, notFound, badRequest } from '@/lib/utils/response';
 import { getAdminMemberDetail, updateMemberProfile } from '@/lib/services/admin.service';
 
@@ -36,7 +36,7 @@ const profileSchema = z
 
 /** PATCH — super_admin only; `support` is read-only across the admin surface. */
 export function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string; memberId: string }> }) {
-  return withPlatformRole(req, 'super_admin', async (auth) => {
+  return withSuperAdminRole(req, async (auth) => {
     const { id: groupId, memberId } = await params;
     const parsed = profileSchema.safeParse(await req.json());
     if (!parsed.success) return badRequest(parsed.error.errors[0].message);
