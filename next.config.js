@@ -7,6 +7,8 @@ const nextConfig = {
     // These packages use Node.js native modules / dynamic requires — exclude from bundling.
     'pg',
     'pg-native',
+    // Keep ExcelJS on Node. Its archive reader optionally loads the AWS SDK for S3 only.
+    'exceljs',
     'ioredis',
     'jsonwebtoken',
     'bcryptjs',
