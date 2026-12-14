@@ -1,5 +1,6 @@
 'use client';
 
+import { workspaceNavLabel, type WorkspaceTemplateId } from '@/lib/groups/workspace-templates';
 import { canUseWorkspacePage, type WorkspaceModules } from '@/lib/groups/workspace';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -13,7 +14,6 @@ import {
   Coins,
   Contact,
   CreditCard,
-  Ellipsis,
   Gauge,
   GitCommitVertical,
   Heart,
@@ -138,6 +138,7 @@ interface SidebarProps {
   open: boolean;
   onClose: () => void;
   workspaceModules: WorkspaceModules;
+  templateId: WorkspaceTemplateId | null;
 }
 
 // Every `requires` value used in NAV above needs its own hook call (rules of
@@ -155,10 +156,12 @@ function resolveNav(
   sections: ConfigNavSection[],
   granted: Record<string, boolean>,
   modules: WorkspaceModules,
+  templateId: WorkspaceTemplateId | null,
 ): PortalNavSection[] {
   const allowed = (item: ConfigNavItem) => canUseWorkspacePage(modules, item.href);
   const resolveItem = (item: ConfigNavItem): PortalNavItem => ({
     ...item,
+    label: workspaceNavLabel(templateId, item.href, item.label),
     disabled: item.disabled || (item.requires ? !granted[item.requires] : false),
     children: item.children?.filter(allowed).map(resolveItem),
   });
@@ -171,7 +174,7 @@ function resolveNav(
   }));
 }
 
-export function Sidebar({ open, onClose, workspaceModules }: SidebarProps) {
+export function Sidebar({ open, onClose, workspaceModules, templateId }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const granted = usePermissionMap();
@@ -183,7 +186,7 @@ export function Sidebar({ open, onClose, workspaceModules }: SidebarProps) {
   // portal at /enterprise/funding, where the rest of the organization surface
   // lives — this is the GROUP portal, and a funder's view of their programs
   // was never a group-scoped screen.
-  const sections = resolveNav(NAV, granted, workspaceModules);
+  const sections = resolveNav(NAV, granted, workspaceModules, templateId);
 
   return (
     <PortalSidebar
