@@ -37,9 +37,6 @@ export async function POST(req: NextRequest): Promise<Response> {
       applicantPhone: form.get('applicantPhone') || undefined,
       coverNote: form.get('coverNote') || undefined,
     });
-    const suppressed = await reserveApplicationEmail(input.applicantEmail, input.jobSlug);
-    if (suppressed > 0) return created({ status: 'submitted' });
-
     const vacancy = await acceptingVacancy(input.jobSlug).catch(() => undefined);
     if (vacancy === undefined) return busy(60, 503);
     if (!vacancy) return notFound('This vacancy is no longer accepting applications.');
@@ -47,7 +44,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (vacancy.cvRequired && !resume)
       return errorResponse('A PDF CV is required for this vacancy.', 'CV_REQUIRED', 422);
 
-    await submitApplication({ ...input, jobTitle: vacancy.title }, resume);
+    // Invalid or incomplete CVs should not consume the address/vacancy allowance.
+    const addressWait = await reserveApplicationEmail(input.applicantEmail, input.jobSlug);
+    if (addressWait > 0) return busy(addressWait, 429);
+
+    const application = await submitApplication({ ...input, jobTitle: vacancy.title }, resume);
+    if (!application?.id) return busy(60, 503);
     return created({ status: 'submitted' });
   } catch (error) {
     if (error instanceof Error && 'statusCode' in error && error.statusCode === 503) return busy(60, 503);

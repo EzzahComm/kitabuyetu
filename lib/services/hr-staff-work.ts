@@ -49,12 +49,12 @@ export async function employeeDocument(actor: string, id: string, asHr = false) 
       [id, actor, asHr],
     );
     if (!row.rowCount) throw new NotFoundError('Document');
-    const sb = getSupabaseAdminClient();
+    const sb = getSupabaseAdminClient(10000);
     if (!sb) throw new ServiceUnavailableError();
     const signed = await sb.storage
       .from('hr-documents')
       .createSignedUrl(row.rows[0].employee_id + '/' + id + '.pdf', 300, { download: true });
-    if (signed.error) throw new ServiceUnavailableError();
+    if (signed.error || !signed.data?.signedUrl) throw new ServiceUnavailableError();
     await db.query(
       "INSERT INTO audit_logs(actor_id,action,resource_type,resource_id) VALUES($1,'hr_document.read','hr_document',$2)",
       [actor, id],
