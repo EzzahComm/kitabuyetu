@@ -2,7 +2,6 @@ import type { PoolClient } from 'pg';
 import { withDb, withTransaction, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { normalizePhone, isValidKenyanPhone } from '@/lib/utils/phone';
-import { sendText, isWhatsAppConfigured } from '@/lib/integrations/whatsapp-client';
 import type {
   SendWhatsAppMessageInput,
   WhatsAppQueryInput,
@@ -41,30 +40,19 @@ export interface WhatsAppMessage {
 // ── Service ────────────────────────────────────────────────────────────
 
 export const whatsappService = {
-  /** Whether the Cloud API is configured. UI uses this to render a banner. */
+  /** Free text is preview-only. Prepaid templates have independent controls. */
   isConfigured(): boolean {
-    return isWhatsAppConfigured();
+    return false;
   },
 
   async send(ctx: TenantContext, input: SendWhatsAppMessageInput): Promise<WhatsAppMessage> {
+    if (input.mode !== 'dry_run') throw new ValidationError('Use Communications to send a prepaid template.');
     return withTransaction(ctx, async (client) => {
       const { memberId } = input;
       const member = await fetchGroupMemberWithPhone(client, ctx.groupId, memberId);
       if (!isValidKenyanPhone(member.phone)) throw new ValidationError('Member needs a valid mobile number');
       const toPhone = normalizePhone(member.phone);
-      if ((input.mode === 'live') !== isWhatsAppConfigured()) {
-        throw new ValidationError('Sending mode changed. Refresh WhatsApp and review your message.');
-      }
-
-      // Hit Meta first — we want the provider's verdict before deciding the
-      // row status. Failures still get logged (status='failed') so users can
-      // see what happened.
-      const result =
-        input.mode === 'dry_run' ? { status: 'dry_run' as const } : await sendText({ to: toPhone, body: input.body });
-
-      const status: WhatsAppMessageStatus =
-        result.status === 'sent' ? 'sent' : result.status === 'failed' ? 'failed' : 'dry_run';
-
+      const status = 'dry_run';
       const { rows } = await client.query<WhatsAppMessage>(
         `INSERT INTO whatsapp_messages (
            group_id, member_id, direction, to_phone,
@@ -73,24 +61,9 @@ export const whatsappService = {
            sent_by, sent_at, failed_at
          ) VALUES (
            $1, $2, 'outbound', $3,
-           'text', $4, $5::whatsapp_message_status, $6,
-           $7, $8,
-           $9,
-           CASE WHEN $5 = 'sent' THEN NOW() ELSE NULL END,
-           CASE WHEN $5 = 'failed'              THEN NOW() ELSE NULL END
-         )
-         RETURNING *`,
-        [
-          ctx.groupId,
-          memberId,
-          toPhone,
-          input.body,
-          status,
-          result.status === 'sent' ? result.waMessageId : null,
-          result.status === 'failed' ? result.errorCode : null,
-          result.status === 'failed' ? result.errorMessage : null,
-          ctx.userId,
-        ],
+           'text', $4, 'dry_run', NULL, NULL, NULL, $5, NULL, NULL
+         ) RETURNING *`,
+        [ctx.groupId, memberId, toPhone, input.body, ctx.userId],
       );
 
       // Audit-log only the act of sending; the message body itself is
@@ -99,7 +72,7 @@ export const whatsappService = {
         to_phone: toPhone,
         member_id: memberId,
         status,
-        wa_message_id: result.status === 'sent' ? result.waMessageId : null,
+        wa_message_id: null,
       });
 
       return rows[0];
@@ -180,7 +153,7 @@ async function fetchGroupMemberWithPhone(
     `SELECT m.id, m.phone
        FROM members m
        JOIN group_members gm ON gm.member_id = m.id AND gm.group_id = $1
-      WHERE m.id = $2 AND gm.status = 'active'`,
+      WHERE m.id = $2 AND gm.status = 'active' AND gm.is_active AND m.is_active`,
     [groupId, memberId],
   );
   if (!rows[0]) throw new NotFoundError('Group member', memberId);

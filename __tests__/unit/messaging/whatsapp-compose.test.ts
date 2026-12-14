@@ -4,13 +4,11 @@ import { MemberQuerySchema } from '@/lib/validators/member.schema';
 
 const mockQuery = jest.fn();
 const mockSend = jest.fn();
-const mockConfigured = jest.fn();
 jest.mock('@/lib/db', () => ({
   withTransaction: (_ctx: unknown, fn: (client: unknown) => unknown) => fn({ query: mockQuery }),
 }));
 jest.mock('@/lib/integrations/whatsapp-client', () => ({
   sendText: (...args: unknown[]) => mockSend(...args),
-  isWhatsAppConfigured: () => mockConfigured(),
 }));
 
 const ctx = { groupId: 'current', userId: 'officer', role: 'secretary' };
@@ -30,34 +28,24 @@ it('rejects raw recipients, blank messages and old clients without an explicit m
 });
 it('checks active membership in the selected group before sending', async () => {
   mockQuery.mockResolvedValueOnce({ rows: [] });
-  mockConfigured.mockReturnValue(true);
-  await expect(whatsappService.send(ctx, { ...input, mode: 'live' })).rejects.toThrow();
+  await expect(whatsappService.send(ctx, input)).rejects.toThrow();
   expect(mockQuery).toHaveBeenCalledWith(expect.stringMatching(/gm.group_id = \$1[\s\S]*gm.status = 'active'/), [
     ctx.groupId,
     input.memberId,
   ]);
   expect(mockSend).not.toHaveBeenCalled();
 });
-it('blocks a stale dry run after live activation', async () => {
-  mockQuery.mockResolvedValueOnce(member);
-  mockConfigured.mockReturnValue(true);
-  await expect(whatsappService.send(ctx, input)).rejects.toThrow('Sending mode changed');
+it('rejects direct live requests before opening a transaction', async () => {
+  await expect(whatsappService.send(ctx, { ...input, mode: 'live' })).rejects.toThrow('Communications');
   expect(mockSend).not.toHaveBeenCalled();
-  expect(mockQuery).toHaveBeenCalledTimes(1);
+  expect(mockQuery).not.toHaveBeenCalled();
 });
 it('records a simulation without invoking the WhatsApp adapter', async () => {
-  mockConfigured.mockReturnValue(false);
   mockQuery
     .mockResolvedValueOnce(member)
     .mockResolvedValueOnce({ rows: [{ id: 'log', status: 'dry_run' }] })
     .mockResolvedValueOnce({});
   await expect(whatsappService.send(ctx, input)).resolves.toMatchObject({ status: 'dry_run' });
-  expect(mockQuery.mock.calls[1][1].slice(0, 5)).toEqual([
-    ctx.groupId,
-    input.memberId,
-    '254712345678',
-    input.body,
-    'dry_run',
-  ]);
+  expect(mockQuery.mock.calls[1][1].slice(0, 4)).toEqual([ctx.groupId, input.memberId, '254712345678', input.body]);
   expect(mockSend).not.toHaveBeenCalled();
 });

@@ -55,6 +55,7 @@ const uiModules: Record<string, WorkspaceModule> = {
   marketing: 'outreach',
   sms: 'outreach',
   whatsapp: 'outreach',
+  communications: 'outreach',
   campaigns: 'outreach',
   payouts: 'savings',
 };

@@ -107,7 +107,7 @@ function GroupWhatsApp({ scope }: { scope: string }) {
       if (!statusQ.data || statusQ.isError || statusQ.isFetching || !members.some((m) => m.id === v.memberId)) return;
       const message = await api.post<WhatsAppMessage>('/whatsapp/messages', {
         ...v,
-        mode: configured ? 'live' : 'dry_run',
+        mode: 'dry_run',
       });
       setLogPage(1);
       if (message.status === 'failed') {
@@ -135,7 +135,13 @@ function GroupWhatsApp({ scope }: { scope: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="WhatsApp" description="Send WhatsApp Business messages and review the delivery log." />
+      <PageHeader
+        title="WhatsApp"
+        description="Preview a message or check delivery. Use Communications to fund the group wallet and send approved templates."
+      />
+      <Button asChild variant="outline">
+        <a href="/communications">Open prepaid communications</a>
+      </Button>
 
       {!statusQ.data || statusQ.isError ? (
         <Alert>
@@ -152,7 +158,7 @@ function GroupWhatsApp({ scope }: { scope: string }) {
             <Info size={14} />
             <AlertTitle>Dry-run mode</AlertTitle>
             <AlertDescription>
-              Live sending is disabled. Messages submitted here are logged with status{' '}
+              Free text is preview only. Messages submitted here are logged with status{' '}
               <Badge variant="warning" className="mx-1">
                 dry_run
               </Badge>{' '}
@@ -240,6 +246,7 @@ function GroupWhatsApp({ scope }: { scope: string }) {
               <Button
                 type="submit"
                 disabled={
+                  configured ||
                   !members.length ||
                   membersQ.isError ||
                   isSubmitting ||
@@ -250,7 +257,7 @@ function GroupWhatsApp({ scope }: { scope: string }) {
                 className="w-full"
               >
                 {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                {configured ? 'Send' : 'Send (dry run)'}
+                Save preview · no charge
               </Button>
             </form>
           </CardContent>

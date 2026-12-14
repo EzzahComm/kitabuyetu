@@ -74,19 +74,6 @@ describe('notifyMember never throws', () => {
     expect(out.detail).toMatch(/provider exploded/);
   });
 
-  it('returns an outcome when the WhatsApp client throws', async () => {
-    // The specific hole Phase 2a repaired: sendText() was previously
-    // unguarded, so this escaped to callers that do not catch.
-    mockWaEnabled.mockReturnValue(true);
-    mockSendText.mockRejectedValue(new Error('meta down'));
-
-    const out = await notifyMember(RCPT);
-
-    // Falls back to SMS rather than aborting the send.
-    expect(out.channel).toBe('sms');
-    expect(out.status).toBe('sent');
-  });
-
   it('returns an outcome when every database write throws', async () => {
     mockPoolQuery.mockRejectedValue(new Error('db gone'));
 
@@ -127,17 +114,10 @@ describe('notifyMember never throws', () => {
     expect(out.detail).toBe('insufficient_credits');
   });
 
-  it('does not reserve anything when WhatsApp delivers', async () => {
+  it('cannot bypass the prepaid composer through automated notifications', async () => {
     mockWaEnabled.mockReturnValue(true);
-    mockSendText.mockResolvedValue({ status: 'sent', waMessageId: 'wa-1' });
-
-    const out = await notifyMember({ ...RCPT, billingMode: 'billed' });
-
-    expect(out.channel).toBe('whatsapp');
-    const reserved = mockPoolQuery.mock.calls.some((c) => String(c[0]).includes('reserve_sms_credits'));
-    // A WhatsApp-delivered message consumes no SMS credit — this is why the
-    // reservation lives in the SMS fallback, not at the top of the function.
-    expect(reserved).toBe(false);
-    expect(mockSendSms).not.toHaveBeenCalled();
+    const out = await notifyMember(RCPT);
+    expect(out.channel).toBe('sms');
+    expect(mockSendText).not.toHaveBeenCalled();
   });
 });

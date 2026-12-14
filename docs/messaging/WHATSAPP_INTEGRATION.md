@@ -6,11 +6,9 @@ Audit date 2026-12-11. Application repository `EzzahComm/kitabuyetu`, baseline `
 
 [Meta approved the messaging request](https://developers.facebook.com/apps/1694575645554961/app-review/submissions/feedback/?submission_id=1694590945553431) for Kitabu Yetu. The submission demonstrated an authorized secretary replying to a member and checking delivery status. Meta listed no corrective actions. Keep the integration scoped to `whatsapp_business_messaging`. Treat management of customer-owned accounts as a separate future review.
 
-For manual replies, sign in as an authorized officer, open Engage → WhatsApp, choose an active group member and compose a reply. Check the sending mode before submitting. Use **Refresh status** in the log to check delivery. A dry run only records the draft. An accepted send does not confirm delivery.
+The original audit below is historical. See [the prepaid tracker](../communications/IMPLEMENTATION_TRACKER.md) for the current rollout. Free text in Engage → WhatsApp is preview-only. Officers can select an active member, save a preview and refresh the log. The manual endpoint requires `mode=dry_run`, `memberId` and `body`. It refuses direct live requests and raw phone input.
 
-API clients must send `memberId`, `body` and the displayed `mode` (`dry_run` or `live`) to `POST /api/v1/whatsapp/messages`. Direct phone input is no longer accepted. The log and detail routes use the same secretary-level authorization as sending. Deploy the UI and routes together and refresh old clients.
-
-Keep live dispatch disabled until sender credentials, explicit consent, reply window checks, prepaid authorization, status reconciliation and a separate automated notification policy are in place. App review did not test live delivery or billing.
+Use **Open prepaid communications** to access the group wallet, payment confirmation, approved templates, quotes and reservations. Production rollout remains gated on credential rotation, provider tests, approved rates and the migration rehearsal. App Review did not test payment settlement.
 
 ## Capability matrix and implementation order
 
