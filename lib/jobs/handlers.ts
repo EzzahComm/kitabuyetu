@@ -124,9 +124,8 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
     }
 
     case 'enterprise_outreach_inbox_sync': {
-      const { readEnterpriseMailbox } = await import('@/lib/enterprise-outreach-imap');
-      const { persistEnterpriseOutreachMessages } = await import('@/lib/services/enterprise-outreach-inbox.service');
-      const result = await persistEnterpriseOutreachMessages(await readEnterpriseMailbox());
+      const { syncEnterpriseOutreachInbox } = await import('@/lib/services/enterprise-outreach-inbox.service');
+      const result = await syncEnterpriseOutreachInbox();
       return { message: 'Enterprise outreach inbox sync completed', ...result };
     }
 
