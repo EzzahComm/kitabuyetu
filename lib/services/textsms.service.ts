@@ -227,6 +227,7 @@ export async function sendSingleSms(input: SingleSmsInput): Promise<SmsResponse>
   }>(`${BASE_URL}/api/services/sendsms/`, payload, {
     headers: { 'Content-Type': 'application/json' },
     timeout: 20_000,
+    maxRedirects: 0,
   });
 
   const r = data.responses?.[0];
@@ -264,6 +265,7 @@ export async function sendBulkSms(items: BulkSmsItem[]): Promise<BulkSmsResult> 
     {
       headers: { 'Content-Type': 'application/json' },
       timeout: 60_000,
+      maxRedirects: 0,
     },
   );
 
@@ -324,6 +326,7 @@ export async function getDeliveryReport(messageId: string): Promise<DlrResult> {
   const { data } = await axios.get<Record<string, unknown>>(`${BASE_URL}/api/services/getdlr/`, {
     params: { apikey: API_KEY, partnerID: PARTNER_ID, messageID: messageId },
     timeout: 15_000,
+    maxRedirects: 0,
     validateStatus: (s) => (s >= 200 && s < 300) || s === 404,
   });
 
@@ -386,6 +389,7 @@ export async function getProviderBalance(): Promise<BalanceResult> {
     {
       params: { apikey: API_KEY, partnerID: PARTNER_ID },
       timeout: 15_000,
+      maxRedirects: 0,
     },
   );
 
