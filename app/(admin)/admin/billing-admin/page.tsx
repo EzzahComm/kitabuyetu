@@ -72,7 +72,8 @@ interface RecentPaymentRow {
 
 export default function BillingAdminPage() {
   const { user } = useAuth();
-  if (user?.platformRole !== 'super_admin') return <p>Billing Operations requires platform finance access.</p>;
+  if (user?.platformRole !== 'super_admin' && user?.platformRole !== 'ceo')
+    return <p>Billing Operations requires platform finance access.</p>;
   return <BillingOperations />;
 }
 function BillingOperations() {

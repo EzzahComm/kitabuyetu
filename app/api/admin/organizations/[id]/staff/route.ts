@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withPlatformRole, withSuperAdminRole } from '@/lib/auth/middleware';
 import { ok, badRequest } from '@/lib/utils/response';
 import { listOrgStaff, addOrgStaff } from '@/lib/services/organization-members.service';
 
@@ -24,7 +24,7 @@ export function GET(req: NextRequest, { params }: { params: Promise<{ id: string
 
 /** POST — add a staff member to this organization. */
 export function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return withPlatformRole(req, 'super_admin', async (auth) => {
+  return withSuperAdminRole(req, async (auth) => {
     const { id } = await params;
     const body = await req.json();
     const parsed = addStaffSchema.safeParse(body);

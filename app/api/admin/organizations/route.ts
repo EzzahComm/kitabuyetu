@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withPlatformRole, withSuperAdminRole } from '@/lib/auth/middleware';
 import { ok, created, badRequest } from '@/lib/utils/response';
 import { listOrganizations, createOrganization, ORGANIZATION_TYPES } from '@/lib/services/admin-organizations.service';
 import { assignOrganizationPlan } from '@/lib/services/organization-plan.service';
@@ -60,7 +60,7 @@ const createSchema = z
   });
 
 export function POST(req: NextRequest) {
-  return withPlatformRole(req, 'super_admin', async (auth) => {
+  return withSuperAdminRole(req, async (auth) => {
     const body = await req.json();
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) return badRequest(parsed.error.errors[0].message);

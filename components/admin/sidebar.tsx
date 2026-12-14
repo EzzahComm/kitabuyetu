@@ -75,6 +75,13 @@ const NAV: PortalNavSection[] = [
     ],
   },
   {
+    title: 'Marketing',
+    items: [
+      { href: '/admin/marketing/enterprise-outreach', label: 'Enterprise Outreach', icon: Mail },
+      { href: '/admin/newsletter', label: 'Newsletter', icon: Mail },
+    ],
+  },
+  {
     title: 'Operations',
     items: [
       { href: '/admin/support', label: 'Support Center', icon: Headphones },
@@ -83,8 +90,6 @@ const NAV: PortalNavSection[] = [
       { href: '/admin/audit-logs', label: 'Audit Logs', icon: ScrollText },
       { href: '/admin/activity', label: 'Platform Activity', icon: BellRing },
       { href: '/admin/feature-flags', label: 'Feature Flags', icon: Flag },
-      { href: '/admin/enterprise-outreach', label: 'Enterprise Outreach', icon: Mail },
-      { href: '/admin/newsletter', label: 'Newsletter', icon: Mail },
     ],
   },
   {
@@ -118,10 +123,13 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
           ? NAV
           : NAV.map((section) => ({
               ...section,
-              items: section.items.filter(
-                (item) =>
-                  !['/admin/communications', '/admin/billing-admin', '/admin/enterprise-outreach'].includes(item.href),
-              ),
+              items: section.items.filter((item) => {
+                if (item.href === '/admin/communications') return false;
+                return (
+                  user?.platformRole === 'ceo' ||
+                  !['/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(item.href)
+                );
+              }),
             }))
       }
       isActive={isActive}

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withSuperAdminRole } from '@/lib/auth/middleware';
 import { ok, badRequest, handleError } from '@/lib/utils/response';
 import { assignGroupMemberRole } from '@/lib/services/member-roles.service';
 
@@ -21,7 +21,7 @@ const schema = z.object({
  * recorded in audit_logs.
  */
 export function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return withPlatformRole(req, 'super_admin', async (ctx) => {
+  return withSuperAdminRole(req, async (ctx) => {
     try {
       const { id: memberId } = await params;
       const parsed = schema.safeParse(await req.json());

@@ -123,8 +123,14 @@ describe('super_admin edits a member', () => {
     await resetDatabase();
   });
 
+  async function createSuperAdminGroup() {
+    const group = await createTestGroup('chairperson');
+    await rawQuery("UPDATE members SET platform_role = 'super_admin' WHERE id = $1", [group.officerId]);
+    return group;
+  }
+
   it('renames a member AND propagates the name to the cross-group person record', async () => {
-    const { groupId, officerId } = await createTestGroup('chairperson');
+    const { groupId, officerId } = await createSuperAdminGroup();
 
     const res = await memberPatch(
       buildRequest(`/api/admin/groups/${groupId}/members/${officerId}`, {
@@ -155,8 +161,8 @@ describe('super_admin edits a member', () => {
   });
 
   it('answers 409 when the new email is already taken by another member', async () => {
-    const a = await createTestGroup('chairperson');
-    const b = await createTestGroup('chairperson');
+    const a = await createSuperAdminGroup();
+    const b = await createSuperAdminGroup();
     await rawQuery(`UPDATE members SET email = 'taken@example.com' WHERE id = $1`, [a.officerId]);
 
     const res = await memberPatch(
@@ -172,7 +178,7 @@ describe('super_admin edits a member', () => {
   });
 
   it('REFUSES a phone change outright — phone is the login identity', async () => {
-    const { groupId, officerId } = await createTestGroup('chairperson');
+    const { groupId, officerId } = await createSuperAdminGroup();
     const [{ phone: before }] = await rawQuery<{ phone: string }>(`SELECT phone FROM members WHERE id = $1`, [
       officerId,
     ]);

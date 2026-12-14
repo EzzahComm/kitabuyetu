@@ -2,13 +2,13 @@ import type { NextRequest } from 'next/server';
 import { withAdminDb } from '@/lib/db';
 import { ok, notFound } from '@/lib/utils/response';
 type Params = { params: Promise<{ action: string }> };
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { withSuperAdminRole } from '@/lib/auth/middleware';
 import { reconcileTopup } from '@/lib/communications/topups';
 import { disputes, reviewDispute } from '@/lib/communications/disputes';
 import { analytics, manage } from '@/lib/communications/admin';
 import { requireEnabled } from '@/lib/communications/controls';
 export async function GET(req: NextRequest, { params }: Params) {
-  return withPlatformRole(req, 'super_admin', async (ctx) => {
+  return withSuperAdminRole(req, async (ctx) => {
     requireEnabled(process.env.COMMUNICATION_WALLET_ENABLED === 'true');
     const { action } = await params;
     if (action === 'disputes')
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   });
 }
 export async function POST(req: NextRequest, { params }: Params) {
-  return withPlatformRole(req, 'super_admin', async (ctx) => {
+  return withSuperAdminRole(req, async (ctx) => {
     requireEnabled(process.env.COMMUNICATION_WALLET_ENABLED === 'true');
     const { action } = await params;
     const input: unknown = await req.json();
