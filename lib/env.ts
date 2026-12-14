@@ -106,7 +106,10 @@ const envObjectSchema = z.object({
   WHATSAPP_PHONE_ID: z.string().optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
   WHATSAPP_BUSINESS_ID: z.string().optional(),
-  WHATSAPP_GRAPH_VERSION: z.string().regex(/^v[1-9]\d*\.0$/).optional(),
+  WHATSAPP_GRAPH_VERSION: z
+    .string()
+    .regex(/^v[1-9]\d*\.0$/)
+    .optional(),
   WHATSAPP_LIVE_SENDS: z.enum(['true', 'false']).default('false'),
   // Webhook (E10.2): VERIFY_TOKEN echoed back during the Meta subscribe handshake;
   // APP_SECRET signs the POST payload as X-Hub-Signature-256: sha256=<hex(hmac)>.
