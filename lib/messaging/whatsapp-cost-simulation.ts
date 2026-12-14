@@ -42,7 +42,7 @@ function ceilDivide(amount: bigint, divisor: bigint): bigint {
   return (amount + divisor - 1n) / divisor;
 }
 
-function sellingPriceCents(rate: SimulationRate): bigint {
+export function sellingPriceCents(rate: SimulationRate): bigint {
   const { pricing, landedCostMills, minimumPriceCents = 0n } = rate;
   if (landedCostMills < 0n || minimumPriceCents < 0n) throw new RangeError('Negative costs or floors are invalid');
   const costFloor = ceilDivide(landedCostMills, MILLS_PER_CENT);

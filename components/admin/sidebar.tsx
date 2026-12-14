@@ -43,6 +43,7 @@ const NAV: PortalNavSection[] = [
       { href: '/admin/groups', label: 'Groups', icon: Building2 },
       { href: '/admin/users', label: 'Members', icon: Users },
       { href: '/admin/billing-admin', label: 'Billing', icon: CreditCard },
+      { href: '/admin/communications', label: 'Communications', icon: Wallet },
       { href: '/admin/sms-pricing', label: 'SMS Pricing', icon: Coins },
       { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/admin/geography', label: 'Geography', icon: MapPin },
@@ -118,13 +119,17 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
       widthExpanded="w-[240px]"
       widthCollapsed="w-[60px]"
       sections={
-        user?.platformRole === 'super_admin' || user?.platformRole === 'ceo'
+        user?.platformRole === 'super_admin'
           ? NAV
           : NAV.map((section) => ({
               ...section,
-              items: section.items.filter(
-                (item) => !['/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(item.href),
-              ),
+              items: section.items.filter((item) => {
+                if (item.href === '/admin/communications') return false;
+                return (
+                  user?.platformRole === 'ceo' ||
+                  !['/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(item.href)
+                );
+              }),
             }))
       }
       isActive={isActive}

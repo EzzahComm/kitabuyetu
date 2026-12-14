@@ -103,6 +103,7 @@ const NAV: ConfigNavSection[] = [
           { href: '/marketing/automation', label: 'Automation', icon: Zap },
           { href: '/marketing/analytics', label: 'Marketing analytics', icon: ScatterChart },
           { href: '/sms', label: 'SMS', icon: MessageSquare },
+          { href: '/communications', label: 'Communications', icon: MessageSquare },
           { href: '/whatsapp', label: 'WhatsApp', icon: MessageSquare },
           { href: '/email', label: 'Email', icon: Mail },
         ],

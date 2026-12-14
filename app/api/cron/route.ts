@@ -69,7 +69,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const enqueued = await enqueueTimeBasedJobs();
 
     // 2. Process the next batch of pending jobs (claim + execute + update)
-    const processed = await processJobBatch();
+    const [processed] = await Promise.all([
+      processJobBatch(),
+      process.env.COMMUNICATION_WALLET_ENABLED === 'true'
+        ? import('@/lib/communications/worker').then((m) => m.runCommunicationsBatch())
+        : Promise.resolve(),
+    ]);
 
     return NextResponse.json({
       ok: true,
