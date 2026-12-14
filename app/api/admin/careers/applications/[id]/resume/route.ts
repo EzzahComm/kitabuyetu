@@ -9,6 +9,8 @@ export function GET(req: NextRequest, { params }: { params: Promise<{ id: string
   return withHrAccess(req, async (ctx) => {
     const url = await getResumeUrl((await params).id, ctx.userId);
     if (!url) return notFound('No resume on file for this application');
-    return ok({ url });
+    const response = ok({ url });
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
   });
 }
