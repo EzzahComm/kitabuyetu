@@ -449,7 +449,7 @@ export default function OrganizationDetailPage({ params }: { params: Promise<{ i
                 {planLoading
                   ? '—'
                   : planData?.subscription
-                    ? `${planData.subscription.plan_type.replace('_', '+')} · ${formatKES(planData.subscription.monthly_fee)}/mo`
+                    ? `${planData.subscription.plan_type.replace('_plus', '+')} · ${formatKES(planData.subscription.monthly_fee)}/mo`
                     : 'No plan assigned'}
               </p>
             </div>

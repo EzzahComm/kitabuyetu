@@ -231,7 +231,7 @@ export const SHOWCASE: ShowcaseItem[] = [
     body: 'Confirmations, reminders and announcements sent from the same place the money is kept.',
     points: [
       'SMS confirmations, reminders and announcements',
-      'WhatsApp and email for groups that prefer them',
+      'Ask about WhatsApp Business API access',
       'PDF receipts and member statements',
       'Meeting notices and birthday greetings',
     ],

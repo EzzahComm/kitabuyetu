@@ -6,7 +6,8 @@
 import { PoolClient } from 'pg';
 import { withDb, withAdminDb, type TenantContext } from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { NotFoundError } from '@/lib/utils/errors';
+import type { Schedule } from '@/lib/opportunity-schedule';
+import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 
 export interface Partner {
   id: string;
@@ -29,7 +30,8 @@ export interface Opportunity {
   partner_id: string;
   title: string;
   description: string;
-  opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service';
+  opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service' | 'programme';
+  schedule?: Schedule;
   category?: string;
   amount_min?: number;
   amount_max?: number;
@@ -200,7 +202,8 @@ export async function createOpportunity(
   data: {
     title: string;
     description: string;
-    opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service';
+    opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service' | 'programme';
+    schedule?: Schedule;
     category?: string;
     amount_min?: number;
     amount_max?: number;
@@ -215,8 +218,8 @@ export async function createOpportunity(
     const result = await db.query<Opportunity>(
       `INSERT INTO ecosystem_opportunities
         (partner_id, title, description, opportunity_type, category, amount_min, amount_max,
-         currency, terms_summary, eligibility_rules, application_url, featured, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         currency, terms_summary, eligibility_rules, application_url, featured, status,schedule)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,$14)
        RETURNING *`,
       [
         partnerId,
@@ -232,6 +235,7 @@ export async function createOpportunity(
         data.application_url,
         data.featured || false,
         'draft',
+        JSON.stringify(data.schedule ?? {}),
       ],
     );
 
@@ -268,6 +272,7 @@ export async function updateOpportunity(
       | 'eligibility_rules'
       | 'application_url'
       | 'featured'
+      | 'schedule'
     >
   >,
 ) {
@@ -337,16 +342,30 @@ export async function listAllOpportunities(): Promise<Opportunity[]> {
   });
 }
 
-export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunity_type'> & { partner_name: string };
+const visibleListing = `o.status = 'published' AND (o.published_at IS NULL OR o.published_at <= now())
+ AND EXISTS (SELECT 1 FROM ecosystem_partners p WHERE p.id=o.partner_id AND p.is_active)`;
+export async function getPublishedListing(db: PoolClient, id: string) {
+  const { rows } = await db.query<Opportunity>(
+    `SELECT o.* FROM ecosystem_opportunities o WHERE o.id=$1 AND ${visibleListing}`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunity_type' | 'schedule'> & {
+  partner_name: string;
+};
 
 /** Small anonymous projection. Never load applicant data or eligibility rules on the homepage. */
 export async function listFeaturedOpportunities(): Promise<FeaturedOpportunity[]> {
   return withAdminDb(async (db) => {
     const { rows } = await db.query<FeaturedOpportunity>(
-      `SELECT o.id, o.title, o.opportunity_type, p.name AS partner_name
+      `SELECT o.id, o.title, o.opportunity_type, o.schedule, p.name AS partner_name
        FROM ecosystem_opportunities o
        JOIN ecosystem_partners p ON p.id = o.partner_id AND p.is_active
        WHERE o.status = 'published' AND o.featured AND o.published_at <= now()
+         AND COALESCE((o.schedule->>'end')::date,
+                      CASE WHEN o.schedule->>'start' IS NULL THEN (o.schedule->>'closes')::date END,
+                      'infinity'::date) >= (now() AT TIME ZONE 'Africa/Nairobi')::date
        ORDER BY o.published_at DESC, o.id LIMIT 3`,
     );
     return rows;
@@ -357,8 +376,8 @@ export async function listPublishedOpportunities(
   db: PoolClient,
   filters?: { type?: string; category?: string; featured_only?: boolean },
 ): Promise<Opportunity[]> {
-  let query = `SELECT * FROM ecosystem_opportunities WHERE status = $1`;
-  const params: unknown[] = ['published'];
+  let query = `SELECT o.* FROM ecosystem_opportunities o WHERE ${visibleListing}`;
+  const params: unknown[] = [];
 
   if (filters?.type) {
     query += ` AND opportunity_type = $${params.length + 1}`;
@@ -564,7 +583,7 @@ export async function submitApplication(
       ],
     );
 
-    if (!result.rows.length) throw new Error('Failed to submit application');
+    if (!result.rows.length) throw new ValidationError('This opportunity is not accepting applications.');
 
     await logAudit(db, ctx, 'application_submitted', 'ecosystem_opportunity_application', result.rows[0].id, {
       opportunity_id: opportunityId,

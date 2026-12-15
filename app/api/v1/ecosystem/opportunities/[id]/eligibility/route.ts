@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { withAuth } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
 import {
-  getOpportunityById,
+  getPublishedListing,
   getGroupEligibilityData,
   evaluateEligibilityDetailed,
 } from '@/lib/services/ecosystem.service';
@@ -17,10 +17,10 @@ import { ok, notFound } from '@/lib/utils/response';
  * stated criteria, not a hard system-level entitlement check the way loan
  * eligibility or subscription entitlements are elsewhere in this codebase.
  */
-export async function GET(request: NextRequest, { params }: { params: { id: string } }): Promise<Response> {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   return withAuth(request, async (auth) => {
     return withAdminDb(async (db) => {
-      const opportunity = await getOpportunityById(db, params.id);
+      const opportunity = await getPublishedListing(db, (await params).id);
       if (!opportunity || opportunity.status !== 'published') return notFound('Opportunity not found');
 
       const groupData = await getGroupEligibilityData(db, auth.groupId);

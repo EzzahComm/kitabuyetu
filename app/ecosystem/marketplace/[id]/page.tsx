@@ -1,10 +1,12 @@
 export const dynamic = 'force-dynamic';
+import { opportunityTiming } from '@/lib/opportunity-schedule';
+import Link from 'next/link';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PageShell } from '@/components/marketing/page-shell';
 import { OpportunityApplicationForm } from '@/components/ecosystem/opportunity-application-form';
 import { withAdminDb } from '@/lib/db';
-import { getOpportunityById, getPartnerById } from '@/lib/services/ecosystem.service';
+import { getPublishedListing, getPartnerById } from '@/lib/services/ecosystem.service';
 import { marketingMetadata } from '@/components/marketing/page-metadata';
 
 interface OpportunityDetailPageProps {
@@ -12,6 +14,7 @@ interface OpportunityDetailPageProps {
 }
 
 const TYPE_LABELS: Record<string, string> = {
+  programme: 'Programme',
   grant: 'Grant',
   loan: 'Loan',
   insurance: 'Insurance',
@@ -20,7 +23,7 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 async function getPublishedOpportunity(id: string) {
-  const opportunity = await withAdminDb((db) => getOpportunityById(db, id));
+  const opportunity = await withAdminDb((db) => getPublishedListing(db, id));
   return opportunity && opportunity.status === 'published' ? opportunity : null;
 }
 
@@ -45,6 +48,7 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
 
   const partner = await getPartnerById(opportunity.partner_id);
 
+  const timing = opportunityTiming(opportunity.schedule);
   const amountDisplay =
     opportunity.amount_min && opportunity.amount_max
       ? `${opportunity.currency} ${opportunity.amount_min.toLocaleString()} – ${opportunity.amount_max.toLocaleString()}`
@@ -60,7 +64,16 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
       <div className="not-prose grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
           <div className="prose prose-sm max-w-none text-finanza-text">
+            <p className="font-semibold">
+              {[timing.phase, timing.dates, opportunity.schedule?.location].filter(Boolean).join(' · ')}
+            </p>
             <p>{opportunity.description}</p>
+            {opportunity.schedule?.eligibility && (
+              <>
+                <h2>Who can apply</h2>
+                <p>{opportunity.schedule.eligibility}</p>
+              </>
+            )}
           </div>
 
           {opportunity.terms_summary && (
@@ -95,7 +108,10 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
               <p className="mt-1 text-lg font-semibold text-finanza-dark">{amountDisplay}</p>
             </div>
 
-            {opportunity.application_url ? (
+            <p className="font-semibold text-brand-700">{timing.applications}</p>
+            {!timing.canApply ? (
+              <Link href="/ecosystem/marketplace">Browse opportunities</Link>
+            ) : opportunity.application_url ? (
               <a
                 href={opportunity.application_url}
                 target="_blank"

@@ -45,3 +45,11 @@ Template revisions are immutable identifiers such as `rotary-club@1`. Add a new 
 ## Validation
 
 Run the repository quality checks and both PostgreSQL jobs in `.github/workflows/ci.yml`. Use disposable local databases only. Integration fixtures clear tenant records. Include the workspace template tests, product entitlement tests and the separate app_tenant suite. Review changes on a branch, then verify the deployment checklist above before any activation. Resource and cost estimates remain planning assumptions until the staging and workflow review.
+
+## Opportunities and Enterprise rollout
+
+Apply migration 236 before deploying the Opportunities changes. Rehearse it on staging with the normal migration owner and tenant role. Existing offers receive an empty schedule. No member, payment, invoice or subscription data changes. The insert trigger checks availability without granting group users access to partner records. Confirm that one open application succeeds and one expired application returns 422 before promoting the change. If the application is rolled back, leave the additive schedule and deadline check in place. Older clients cannot display programme dates.
+
+Use Admin → Ecosystem → Opportunities to create a draft with an active partner. Add public details only. Publish to the existing /ecosystem/marketplace address. Use the featured checkbox for the homepage. Dates include the final day in Nairobi. A programme may remain visible after applications close. Set an end date to retire it automatically or close the listing manually. Without an explicit application deadline, the programme end date applies. Without either date, close it manually. External partners control submissions on their own sites. Check their deadlines before publishing.
+
+Enterprise standard fees and SMS allowances come from the same constants used for plan assignment. New organisations receive the seven-day trial defined by migration 220. Premium+ pricing and branding depend on the contract. Website development is a separate one-time item, managed hosting is monthly and domain fees follow registrar costs. The public site and billing admin use the same setup catalogue. Confirm commercial terms before release. Paid WhatsApp still requires separate configuration and approval.

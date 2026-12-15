@@ -121,7 +121,7 @@ export default function OrganizationBillingPage() {
               <Sparkles className="text-muted-foreground" size={18} />
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground capitalize">
-                  {planLoading ? '—' : plan ? plan.plan_type.replace('_', '+') : 'No plan assigned'}
+                  {planLoading ? '—' : plan ? plan.plan_type.replace('_plus', '+') : 'No plan assigned'}
                 </p>
                 <p className="text-lg font-semibold text-foreground">
                   {planLoading || !plan ? '—' : `${formatKES(plan.monthly_fee)}/mo`}
@@ -133,7 +133,7 @@ export default function OrganizationBillingPage() {
                 {CAP_LABEL(plan.max_linked_groups)} groups · {CAP_LABEL(plan.max_staff)} staff ·{' '}
                 {CAP_LABEL(plan.max_funding_programs)} funding programs ·{' '}
                 {Number(plan.sms_allowance_included).toLocaleString()} SMS/mo included ·{' '}
-                <span className="capitalize">{plan.support_tier.replace('_', '+')}</span> support
+                <span className="capitalize">{plan.support_tier.replace('_plus', '+')}</span> support
                 {plan.white_label_branding && ' · White-label'}
               </p>
             )}

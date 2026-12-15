@@ -12,6 +12,7 @@ import { displayFont } from '@/components/marketing/display-font';
 import { marketingMetadata } from '@/components/marketing/page-metadata';
 import { signUpUrl } from '@/lib/app-links';
 import { PLAN_MONTHLY_FEES, PLAN_SMS_ALLOWANCE, PLAN_COPY, SELF_SERVE_PLANS } from '@/types/enums';
+import { ROUTES } from '@/components/marketing/routes';
 import { PHOTOS } from '@/components/marketing/photos';
 
 export const metadata: Metadata = marketingMetadata({
@@ -43,7 +44,13 @@ export default function ChamaReminderPage() {
               Contributions on time. <em className="not-italic text-brand-500">No follow-up calls.</em>
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-finanza-text">
-              Send SMS reminders and announcements straight to members’ phones.
+              Send SMS reminders and announcements to members.
+            </p>
+            <p className="mt-3 text-sm text-finanza-text">
+              <Link className="text-brand-700 underline" href={ROUTES.contact}>
+                Ask about WhatsApp Business API access
+              </Link>{' '}
+              and separate pricing.
             </p>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
               <Link

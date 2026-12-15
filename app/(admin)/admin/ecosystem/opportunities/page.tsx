@@ -21,9 +21,17 @@ import {
 } from '@/hooks/use-admin-ecosystem';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage, formatDate } from '@/lib/utils';
+import { ScheduleFields } from '@/components/ecosystem/schedule-fields';
 import type { Opportunity, EligibilityRule } from '@/lib/services/ecosystem.service';
 
-const OPPORTUNITY_TYPES: Opportunity['opportunity_type'][] = ['grant', 'loan', 'insurance', 'training', 'service'];
+const OPPORTUNITY_TYPES: Opportunity['opportunity_type'][] = [
+  'programme',
+  'grant',
+  'loan',
+  'insurance',
+  'training',
+  'service',
+];
 
 const STATUS_VARIANT: Record<Opportunity['status'], 'default' | 'secondary' | 'outline' | 'destructive'> = {
   draft: 'outline',
@@ -43,6 +51,7 @@ const EMPTY_FORM = {
   currency: 'KES',
   terms_summary: '',
   application_url: '',
+  schedule: {},
   featured: false,
 };
 
@@ -72,6 +81,7 @@ export default function AdminEcosystemOpportunitiesPage() {
         terms_summary: form.terms_summary || undefined,
         eligibility_rules: { rules },
         application_url: form.application_url || undefined,
+        schedule: form.schedule,
         featured: form.featured,
       });
       toast({ title: 'Opportunity created', description: 'It is saved as a draft — publish it to make it visible.' });
@@ -216,6 +226,7 @@ export default function AdminEcosystemOpportunitiesPage() {
                     placeholder="Leave blank to use the in-app application form"
                   />
                 </div>
+                <ScheduleFields value={form.schedule} onChange={(schedule) => setForm({ ...form, schedule })} />
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     type="checkbox"

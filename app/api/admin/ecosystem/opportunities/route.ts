@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { scheduleSchema } from '@/lib/opportunity-schedule';
 import { NextRequest } from 'next/server';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { createOpportunity, listAllOpportunities } from '@/lib/services/ecosystem.service';
@@ -14,6 +15,8 @@ export async function GET(request: NextRequest): Promise<Response> {
 export async function POST(request: NextRequest): Promise<Response> {
   return withPlatformRole(request, 'super_admin', async (ctx) => {
     const body = await request.json();
+    const parsed = scheduleSchema.optional().safeParse(body.schedule);
+    if (!parsed.success) return badRequest(parsed.error.issues[0].message);
     const {
       partner_id,
       title,
@@ -34,6 +37,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     }
 
     const opportunity = await createOpportunity({ userId: ctx.userId }, partner_id, {
+      schedule: parsed.data,
       title,
       description,
       opportunity_type,
