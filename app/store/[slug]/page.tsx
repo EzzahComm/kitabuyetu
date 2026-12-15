@@ -9,7 +9,7 @@ import { FinanzaSection, btnPrimary } from '@/components/marketing/finanza';
 import { marketingMetadata } from '@/components/marketing/page-metadata';
 type Props = { params: Promise<{ slug: string }> };
 const find = cache(async (slug: string) => {
-  const products = await getStoreProducts();
+  const products = await getStoreProducts(slug);
   if (!products) throw Error('Store unavailable');
   return products.find((p) => p.slug === slug) ?? notFound();
 });

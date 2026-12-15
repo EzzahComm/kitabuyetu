@@ -62,12 +62,11 @@ export function eventState(e: CommunityEvent, now: number) {
   if (now >= Date.parse(e.endsAt)) return 'Past';
   return now >= Date.parse(e.startsAt) ? 'Ongoing' : 'Upcoming';
 }
+export function registrationDeadline(e: CommunityEvent) {
+  return Math.min(Date.parse(e.endsAt), Date.parse(e.registrationClosesAt ?? e.startsAt));
+}
 export function registrationOpen(e: CommunityEvent, now: number) {
-  return (
-    e.status === 'Scheduled' &&
-    !!e.registrationUrl &&
-    now < Math.min(Date.parse(e.endsAt), Date.parse(e.registrationClosesAt ?? e.startsAt))
-  );
+  return e.status === 'Scheduled' && !!e.registrationUrl && now < registrationDeadline(e);
 }
 export function eventGroups(events: CommunityEvent[], now: number) {
   const visible = events.filter((e) => Date.parse(e.visibleFrom) <= now);

@@ -32,13 +32,13 @@ export interface Opportunity {
   description: string;
   opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service' | 'programme';
   schedule?: Schedule;
-  category?: string;
-  amount_min?: number;
-  amount_max?: number;
+  category?: string | null;
+  amount_min?: number | null;
+  amount_max?: number | null;
   currency: string;
-  terms_summary?: string;
+  terms_summary?: string | null;
   eligibility_rules: EligibilityRules;
-  application_url?: string;
+  application_url?: string | null;
   featured: boolean;
   status: 'draft' | 'published' | 'closed' | 'archived';
   published_at?: Date;
@@ -342,6 +342,11 @@ export async function listAllOpportunities(): Promise<Opportunity[]> {
   });
 }
 
+// Keep public discovery in sync across the homepage, Marketplace, sitemap
+// and list API. The original detail link remains readable after intake closes.
+const withinListingDates = `COALESCE((o.schedule->>'end')::date,
+                      CASE WHEN o.schedule->>'start' IS NULL THEN (o.schedule->>'closes')::date END,
+                      'infinity'::date) >= (now() AT TIME ZONE 'Africa/Nairobi')::date`;
 const visibleListing = `o.status = 'published' AND (o.published_at IS NULL OR o.published_at <= now())
  AND EXISTS (SELECT 1 FROM ecosystem_partners p WHERE p.id=o.partner_id AND p.is_active)`;
 export async function getPublishedListing(db: PoolClient, id: string) {
@@ -363,9 +368,7 @@ export async function listFeaturedOpportunities(): Promise<FeaturedOpportunity[]
        FROM ecosystem_opportunities o
        JOIN ecosystem_partners p ON p.id = o.partner_id AND p.is_active
        WHERE o.status = 'published' AND o.featured AND o.published_at <= now()
-         AND COALESCE((o.schedule->>'end')::date,
-                      CASE WHEN o.schedule->>'start' IS NULL THEN (o.schedule->>'closes')::date END,
-                      'infinity'::date) >= (now() AT TIME ZONE 'Africa/Nairobi')::date
+         AND ${withinListingDates}
        ORDER BY o.published_at DESC, o.id LIMIT 3`,
     );
     return rows;
@@ -376,7 +379,7 @@ export async function listPublishedOpportunities(
   db: PoolClient,
   filters?: { type?: string; category?: string; featured_only?: boolean },
 ): Promise<Opportunity[]> {
-  let query = `SELECT o.* FROM ecosystem_opportunities o WHERE ${visibleListing}`;
+  let query = `SELECT o.* FROM ecosystem_opportunities o WHERE ${visibleListing} AND ${withinListingDates}`;
   const params: unknown[] = [];
 
   if (filters?.type) {

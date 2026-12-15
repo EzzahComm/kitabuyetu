@@ -28,7 +28,9 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { canUseWorkspacePage } from '@/lib/groups/workspace';
+import { workspaceNavLabel } from '@/lib/groups/workspace-templates';
 import { useEntitlements } from '@/hooks/use-entitlements';
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
 import { useAuth } from '@/lib/auth/context';
 import { authApi } from '@/lib/api/endpoints';
 import { createCommandPalette, type CommandPaletteGroup } from '@/components/shared/command-palette';
@@ -44,6 +46,7 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
   const router = useRouter();
   const { logout, refreshToken } = useAuth();
   const { workspaceModules } = useEntitlements();
+  const templateId = useWorkspaceTemplate()?.templateId ?? null;
 
   const go = React.useCallback((href: string) => () => router.push(href), [router]);
 
@@ -105,6 +108,13 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
         { id: 'reports', label: 'Reports', icon: BarChart2, keywords: 'statements exports', run: go('/reports') },
         { id: 'meetings', label: 'Meetings', icon: Calendar, keywords: 'minutes attendance', run: go('/meetings') },
         { id: 'sms', label: 'SMS', icon: MessageSquare, keywords: 'text messages templates', run: go('/sms') },
+        {
+          id: 'communications',
+          label: 'Communications',
+          icon: MessageSquare,
+          keywords: 'outreach wallet',
+          run: go('/communications'),
+        },
         { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, keywords: 'messages chat', run: go('/whatsapp') },
         { id: 'email', label: 'Email', icon: Mail, keywords: 'campaigns templates logs', run: go('/email') },
         {
@@ -115,6 +125,13 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
           run: go('/data-import'),
         },
         { id: 'settings', label: 'Settings', icon: Settings, keywords: 'profile preferences', run: go('/settings') },
+        {
+          id: 'settings/workspace',
+          label: 'Workspace modules',
+          icon: LayoutDashboard,
+          keywords: 'settings templates terminology',
+          run: go('/settings/workspace'),
+        },
       ],
     };
 
@@ -158,11 +175,17 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
       ],
     };
 
-    return [
-      { ...goTo, commands: goTo.commands.filter(({ id }) => canUseWorkspacePage(workspaceModules, `/${id}`)) },
-      actions,
-    ];
-  }, [go, logout, refreshToken, workspaceModules]);
+    const commands = goTo.commands
+      .filter(({ id }) => canUseWorkspacePage(workspaceModules, `/${id}`))
+      .map((command) => {
+        const label = workspaceNavLabel(templateId, `/${command.id}`, command.label);
+        // Keep the standard term searchable when a group chooses different wording.
+        return label === command.label
+          ? command
+          : { ...command, label, keywords: `${command.label} ${command.keywords ?? ''}` };
+      });
+    return [{ ...goTo, commands }, actions];
+  }, [go, logout, refreshToken, workspaceModules, templateId]);
 }
 
 export const { CommandPalette, openCommandPalette } = createCommandPalette(
