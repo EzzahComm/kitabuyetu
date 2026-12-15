@@ -1,4 +1,6 @@
 'use client';
+import { WhatsAppPreferences, usePreferences } from './preferences';
+import { Setup, type GroupStatus } from './readiness';
 import { Statement } from './statement';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -11,14 +13,8 @@ import { Panel, Metrics, Feedback, Field, kes, when, useCommand, selectStyle, ty
 import type { controls } from '@/lib/communications/controls';
 
 type Flags = ReturnType<typeof controls>;
-type Prefs = {
-  flags: Flags;
-  canView: boolean;
-  canSend: boolean;
-  canBudget: boolean;
-  consents: { category: string; allowed: boolean }[];
-};
 type Data = {
+  readiness?: GroupStatus;
   wallet: {
     available: string;
     reserved: string;
@@ -92,12 +88,7 @@ export function WalletPage({ organization = false }: { organization?: boolean })
 function Account({ organization, scope }: { organization: boolean; scope: string }) {
   const base = organization ? '/organization/communications' : '/communications';
   const command = useCommand(scope, base, organization);
-  const prefs = useQuery({
-    queryKey: ['communications', scope, 'preferences'],
-    queryFn: () => api.get<Prefs>('/communications/preferences'),
-    enabled: !organization,
-    retry: false,
-  });
+  const prefs = usePreferences(scope, !organization);
   const p = prefs.data;
   const wallet = useQuery({
     queryKey: ['communications', scope, 'wallet'],
@@ -133,6 +124,8 @@ function Account({ organization, scope }: { organization: boolean; scope: string
           Prepaid messaging is unavailable for this group. Existing SMS credits remain separate.
         </p>
       )}
+      {d?.readiness && <Setup group={d.readiness} />}
+      {p && <WhatsAppPreferences p={p} command={command} />}
       {d && (
         <>
           <Metrics
@@ -155,7 +148,7 @@ function Account({ organization, scope }: { organization: boolean; scope: string
               </span>
             )}
           </div>
-          {BigInt(d.wallet.available) <= BigInt(d.wallet.threshold) && (
+          {d.flags.topups && BigInt(d.wallet.available) <= BigInt(d.wallet.threshold) && (
             <p className="rounded-lg border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
               {d.wallet.status === 'pending_activation'
                 ? 'Activate WhatsApp messaging with your first confirmed top-up.'
@@ -217,27 +210,6 @@ function Account({ organization, scope }: { organization: boolean; scope: string
             </div>
           )}
         </>
-      )}
-      {p && (
-        <Panel title="My WhatsApp preferences">
-          <p>
-            Choose which WhatsApp messages this group may send to your registered number. You can withdraw consent at
-            any time.
-          </p>
-          {categories.map((category) => (
-            <label className="flex items-center gap-2 capitalize" key={category}>
-              <input
-                type="checkbox"
-                disabled={command.isPending}
-                checked={!!p.consents.find((c) => c.category === category)?.allowed}
-                onChange={(e) =>
-                  command.mutate({ action: 'preferences', body: { category, allowed: e.target.checked } })
-                }
-              />
-              {category}
-            </label>
-          ))}
-        </Panel>
       )}
     </div>
   );
@@ -429,6 +401,8 @@ function Sponsors({ d, command }: Section) {
 }
 function Composer({ d, command }: Section) {
   const [id, setId] = useState('');
+  const [filter, setFilter] = useState('');
+  const visible = d.members.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const [selected, setSelected] = useState<string[]>([]);
   const [params, setParams] = useState<string[]>([]);
   const [payer, setPayer] = useState('');
@@ -546,16 +520,30 @@ function Composer({ d, command }: Section) {
               )}
             </div>
             <div>
+              <Input
+                type="search"
+                className="mb-3"
+                aria-label="Find a member"
+                placeholder="Find a member"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
               <label className="flex gap-2 pb-2">
                 <input
                   type="checkbox"
-                  checked={selected.length === d.members.length && !!selected.length}
-                  onChange={(e) => setSelected(e.target.checked ? d.members.map((m) => m.id) : [])}
+                  disabled={!visible.length}
+                  checked={!!visible.length && visible.every((m) => selected.includes(m.id))}
+                  onChange={(e) => {
+                    const ids = new Set(visible.map((m) => m.id));
+                    setSelected(
+                      e.target.checked ? [...new Set([...selected, ...ids])] : selected.filter((id) => !ids.has(id)),
+                    );
+                  }}
                 />
-                Select all listed members · {selected.length} selected
+                Select all {visible.length} shown · {selected.length} selected in total
               </label>
               <div className="max-h-56 overflow-auto rounded-lg border p-3">
-                {d.members.map((m) => (
+                {visible.map((m) => (
                   <label key={m.id} className="flex items-center gap-2 py-2">
                     <input
                       type="checkbox"
@@ -607,7 +595,12 @@ function Composer({ d, command }: Section) {
               {q.overBudget ? (
                 <p>Spending limit exceeded.</p>
               ) : q.shortfall !== '0' ? (
-                <p>Short by {kes(q.shortfall)}. Top up the selected wallet, then review cost again.</p>
+                <p>
+                  Short by {kes(q.shortfall)}.{' '}
+                  {d.flags.topups
+                    ? 'Top up the selected wallet, then review cost again.'
+                    : 'Payment prompts are paused.'}
+                </p>
               ) : (
                 !q.funded && <p>Wallet unavailable.</p>
               )}

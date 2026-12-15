@@ -5,7 +5,8 @@ import type { TenantContext } from '@/lib/db';
 import { ConflictError, ForbiddenError, ValidationError } from '@/lib/utils/errors';
 import { safeNormalizePhone } from '@/lib/utils/phone';
 import { category } from './pricing';
-import { controls, permissions, requireEnabled, monthStart } from './controls';
+import { groupReadiness } from './readiness';
+import { controls, groupRollout, permissions, requireEnabled, monthStart } from './controls';
 
 export async function audit(db: PoolClient, actor: string, action: string, target: string, details: unknown = {}) {
   await db.query('insert into communications.audit(actor,action,target,details) values($1,$2,$3,$4)', [
@@ -57,7 +58,7 @@ export async function wallet(db: PoolClient, ctx: TenantContext, permission: key
   await authorize(db, ctx, permission);
   const column = ctx.groupId ? 'group_id' : 'organization_id';
   const owner = ctx.groupId || ctx.organizationId!;
-  requireEnabled(controls(owner).wallet);
+  requireEnabled(controls(owner, ctx.groupId ? 'group' : 'organization').wallet);
   await db.query(`insert into communications.wallets(${column}) values($1) on conflict (${column}) do nothing`, [
     owner,
   ]);
@@ -114,9 +115,13 @@ export async function budget(db: PoolClient, ctx: TenantContext, input: unknown)
 
 export async function overview(db: PoolClient, ctx: TenantContext) {
   const w = await wallet(db, ctx, 'view');
+  const readiness = ctx.groupId ? (await groupReadiness(db, ctx.groupId))[0] : undefined;
   const org = !ctx.groupId;
-  const flags = controls(ctx.groupId || ctx.organizationId!);
-  flags.topups = flags.topups && flags.dispatch && (await productAvailable(db, ctx));
+  const flags = controls(ctx.groupId || ctx.organizationId!, org ? 'organization' : 'group');
+  flags.topups =
+    flags.topups &&
+    ['pending_activation', 'active'].includes(w.status) &&
+    (org ? await productAvailable(db, ctx) : !!readiness?.canFund);
   const finance = org || permissions.statement.includes(ctx.role);
   const query = async (sql: string, id = w.id) => (await db.query(sql, [id])).rows;
   const [stats] = await query(`select count(*) filter(where dispatch in ('delivered','read')) delivered,
@@ -143,10 +148,12 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
     : [];
   const templates = org
     ? []
-    : await query(
-        `select id,name,category,body,language,variables,version from communications.templates where group_id=$1 and archived_at is null order by name`,
-        ctx.groupId,
-      );
+    : (
+        await db.query(
+          `select id,name,category,body,language,variables,version from communications.templates where group_id=$1 and archived_at is null and business_id=$2 and sender_id=$3 and category <> 'authentication' order by name`,
+          [ctx.groupId, env.WHATSAPP_BUSINESS_ID, env.WHATSAPP_PHONE_ID],
+        )
+      ).rows;
   const members =
     org || !permissions.send.includes(ctx.role)
       ? []
@@ -174,6 +181,7 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
       );
   return {
     wallet: w,
+    readiness,
     draft,
     stats: { ...stats, ...spend },
     payments,
@@ -188,7 +196,7 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
 
 export async function sponsor(db: PoolClient, ctx: TenantContext, input: unknown) {
   const w = await wallet(db, ctx, 'budget', true);
-  requireEnabled(controls(w.organization_id).sponsorship);
+  requireEnabled(controls(w.organization_id, 'organization').sponsorship);
   const p = z
     .object({
       groupId: z.string().uuid(),
@@ -229,6 +237,7 @@ export async function sponsor(db: PoolClient, ctx: TenantContext, input: unknown
 }
 
 export async function productAvailable(db: PoolClient, ctx: TenantContext) {
+  if (ctx.groupId) return !!(await groupReadiness(db, ctx.groupId))[0]?.canFund;
   const {
     rows: [row],
   } = await db.query(
@@ -237,21 +246,21 @@ export async function productAvailable(db: PoolClient, ctx: TenantContext) {
  where t.archived_at is null and t.sender_id=$1 and t.business_id=$2
  and r.market='KE' and r.channel='whatsapp' and r.verified and r.minimum_quantity=1
  and r.effective_at<=now() and r.expires_at>now()
- and (r.organization_id is null or r.organization_id=$4)
- and (t.group_id=$3 or ($3::uuid is null and exists(
+ and t.category <> 'authentication' and (r.organization_id is null or r.organization_id=$3)
+ and exists(
  select 1 from communications.sponsorships s join organization_group_access a
  on a.organization_id=s.organization_id and a.group_id=s.group_id and a.status='approved' and a.is_active
- where s.group_id=t.group_id and s.organization_id=$4 and s.category=t.category and s.revoked_at is null
- and now() between s.starts_at and s.ends_at and s.group_id::text=any($5::text[]))))) ready`,
+ where s.group_id=t.group_id and s.organization_id=$3 and s.category=t.category and s.revoked_at is null
+ and now() between s.starts_at and s.ends_at and ($5::boolean or s.group_id::text=any($4::text[])))) ready`,
     [
       env.WHATSAPP_PHONE_ID,
       env.WHATSAPP_BUSINESS_ID,
-      ctx.groupId || null,
       ctx.organizationId ?? null,
       process.env.COMMUNICATION_PILOT_IDS?.split(',').map((id) => id.trim()) ?? [],
+      groupRollout() === 'all',
     ],
   );
-  return Boolean(row.ready) && (!ctx.organizationId || controls(ctx.organizationId).sponsorship);
+  return Boolean(row.ready) && (!ctx.organizationId || controls(ctx.organizationId, 'organization').sponsorship);
 }
 
 export async function statementPage(db: PoolClient, ctx: TenantContext, query: URLSearchParams) {
