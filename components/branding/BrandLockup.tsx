@@ -12,6 +12,7 @@ interface BrandLockupProps {
   layout?: 'horizontal' | 'stacked';
   /** Show the uppercase tagline under the wordmark. */
   tagline?: boolean;
+  taglineClassName?: string;
   className?: string;
 }
 
@@ -29,6 +30,7 @@ export function BrandLockup({
   tone = 'light',
   layout = 'horizontal',
   tagline = false,
+  taglineClassName,
   className,
 }: BrandLockupProps) {
   const c = BRAND_TONES[tone];
@@ -51,7 +53,7 @@ export function BrandLockup({
         <BrandWordmark fontSize={wordSize} tone={tone} />
         {tagline && (
           <span
-            className={cn(taglineFont.className, 'mt-1.5 whitespace-nowrap uppercase leading-none')}
+            className={cn(taglineFont.className, 'mt-1.5 whitespace-nowrap uppercase leading-none', taglineClassName)}
             style={{ fontSize: taglineSize, letterSpacing: BRAND_FONTS.tagline.letterSpacingPx, color: c.tagline }}
           >
             {BRAND_TAGLINE}
