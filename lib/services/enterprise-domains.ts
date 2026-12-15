@@ -1,0 +1,110 @@
+import { Resolver } from 'node:dns/promises';
+import { withAdminDb, withDb, type TenantContext } from '@/lib/db';
+import { ConflictError, ForbiddenError, ValidationError } from '@/lib/utils/errors';
+import { assertWhiteLabelAccess } from './organization-plan.service';
+import { domainName, platformHosts, safeLogo, type DomainRecord, type PortalBrand } from '@/lib/enterprise-host';
+
+const verificationCutoff = "now() - interval '90 days'";
+const fields = `id,hostname,challenge,verified_at AS "verifiedAt",verified_at + interval '90 days' AS "expiresAt",
+  CASE WHEN verified_at IS NULL THEN 'pending'
+       WHEN verified_at <= ${verificationCutoff} THEN 'expired'
+       ELSE 'verified' END AS status`;
+function org(ctx: TenantContext) {
+  if (!ctx.organizationId || !['organization_coordinator', 'super_admin'].includes(ctx.role))
+    throw new ForbiddenError();
+  return ctx.organizationId;
+}
+export async function domainSettings(ctx: TenantContext) {
+  const id = org(ctx);
+  return withDb(ctx, async (db) => {
+    await assertWhiteLabelAccess(db, id);
+    return (
+      await db.query<DomainRecord>(
+        `SELECT ${fields} FROM enterprise_domains WHERE organization_id=$1 ORDER BY verified_at NULLS LAST`,
+        [id],
+      )
+    ).rows;
+  });
+}
+
+export type DomainAction = { action: 'request'; hostname: string } | { action: 'verify' | 'remove'; id: string };
+export async function changeDomain(ctx: TenantContext, action: DomainAction) {
+  const id = org(ctx);
+  // DNS requests run outside the database transaction. Recheck the exact
+  // challenge and entitlement under lock before replacing an existing address.
+  let proof: DomainRecord | undefined;
+  if (action.action === 'verify') {
+    proof = (await domainSettings(ctx)).find((row) => row.id === action.id);
+    if (!proof || !domainName(proof.hostname)) throw new ValidationError('Request a new verification record.');
+    const resolver = new Resolver({ timeout: 2500, tries: 1 });
+    const records = await resolver.resolveTxt('_kitabuyetu.' + proof.hostname + '.').catch(() => []);
+    if (!records.some((parts) => parts.join('') === 'ky=' + proof!.challenge))
+      throw new ValidationError('TXT record not found. Check the name and value, then retry after DNS updates.');
+  }
+  try {
+    return await withDb(ctx, async (db) => {
+      await assertWhiteLabelAccess(db, id);
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id]);
+      let host: string;
+      if (action.action === 'request') {
+        const normalized = domainName(action.hostname);
+        if (!normalized) throw new ValidationError('Enter a public hostname without a scheme, port or path.');
+        host = normalized;
+        await db.query('DELETE FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NULL', [id]);
+        await db.query('INSERT INTO enterprise_domains (organization_id,hostname) VALUES ($1,$2)', [id, host]);
+      } else {
+        const current = (
+          await db.query<DomainRecord>(
+            `SELECT ${fields} FROM enterprise_domains WHERE organization_id=$1 AND id=$2 FOR UPDATE`,
+            [id, action.id],
+          )
+        ).rows[0];
+        if (!current) throw new ValidationError('This address is no longer configured.');
+        host = current.hostname;
+        if (action.action === 'remove') {
+          await db.query('DELETE FROM enterprise_domains WHERE organization_id=$1 AND id=$2', [id, action.id]);
+        } else {
+          if (!proof || proof.challenge !== current.challenge)
+            throw new ConflictError('Verification changed. Try again.');
+          await db.query(
+            'DELETE FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NOT NULL AND id<>$2',
+            [id, action.id],
+          );
+          await db.query('UPDATE enterprise_domains SET verified_at=now() WHERE organization_id=$1 AND id=$2', [
+            id,
+            action.id,
+          ]);
+        }
+      }
+      await db.query(
+        `INSERT INTO audit_logs (organization_id,actor_id,action,resource_type,resource_id,new_values) VALUES ($1,$2,$3,'organization',$1,$4)`,
+        [id, ctx.userId, 'organization.domain.' + action.action, JSON.stringify({ hostname: host })],
+      );
+      return { hostname: host };
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505')
+      throw new ConflictError('This address already has a verified owner. Contact support.');
+    throw e;
+  }
+}
+
+// Public projection is resolved afresh. A hostname never establishes identity.
+export async function publicBrand(input: string): Promise<PortalBrand | null> {
+  const host = domainName(input);
+  if (!host || !platformHosts().length) return null;
+  return withAdminDb(async (db) => {
+    const row = (
+      await db.query<PortalBrand>(
+        `SELECT o.name,o.logo_url AS "logoUrl",o.primary_color AS "primaryColor"
+ FROM enterprise_domains d JOIN organizations o ON o.id=d.organization_id AND o.is_active
+ JOIN organization_subscriptions s ON s.organization_id=o.id AND s.status='active' AND s.plan_type='premium_plus' AND s.white_label_branding
+ JOIN enterprise_coverage c ON c.organization_id=o.id
+ WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
+ AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())`,
+        [host],
+      )
+    ).rows[0];
+    return row ? { ...row, logoUrl: safeLogo(row.logoUrl) } : null;
+  });
+}

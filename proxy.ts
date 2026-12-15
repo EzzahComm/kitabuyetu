@@ -1,3 +1,4 @@
+import { entryHost } from '@/lib/enterprise-host';
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify, type JWTPayload } from 'jose';
 
@@ -144,6 +145,24 @@ function sanitizedHeaders(req: NextRequest): Headers {
 // ─── Main proxy: rate limiting + JWT verification ─────────────────────────────
 export async function proxy(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
+  const custom = entryHost(req.headers.get('host'));
+  if (custom !== undefined) {
+    const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
+    if (
+      !custom ||
+      !['GET', 'HEAD'].includes(req.method) ||
+      !['/', '/enterprise', '/enterprise/login'].includes(pathname)
+    )
+      return new NextResponse(null, { status: 404, headers });
+    const target = req.nextUrl.clone();
+    target.pathname = '/enterprise-entry';
+    // Next may replace Host with the internal rewrite origin. Discard any
+    // caller-supplied query and pass only the normalized original hostname.
+    target.search = '';
+    target.searchParams.set('domain', custom);
+    return NextResponse.rewrite(target, { headers });
+  }
+  if (!pathname.startsWith('/api/')) return NextResponse.next();
 
   const isMpesaCallback =
     pathname.startsWith('/api/v1/mpesa/callback') ||
@@ -410,5 +429,5 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ['/api/:path*'],
+  matcher: ['/((?!_next/static/|_next/image/|favicon.ico$).*)'],
 };

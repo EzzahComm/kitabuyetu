@@ -814,10 +814,10 @@ export const organizationApi = {
     adminApi.get<PaginatedResult<OrganizationAuditLogRow>>(`/organization/audit-logs${buildQuery(params ?? {})}`),
 
   // ORGANIZATION_LOGIN_ARCHITECTURE_AUDIT.md Phase 4 — branding page.
-  // New backend (migration 109 + organization.service.ts's getBranding/
-  // setBranding). Scope: logo + primary color only (decision recorded in
-  // the audit doc's Phase 4 section) — no custom domain.
-  branding: () => adminApi.get<OrganizationBranding>('/organization/branding'),
+  branding: () =>
+    adminApi.get<OrganizationBranding & { name: string; enabled: boolean; organizationId: string }>(
+      '/organization/branding',
+    ),
   setBranding: (body: BrandingPayload) => adminApi.put<OrganizationBranding>('/organization/branding', body),
 
   // Phase 5 gap analysis — geography rollup, the last missing item on the

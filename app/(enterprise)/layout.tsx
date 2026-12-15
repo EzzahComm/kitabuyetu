@@ -22,6 +22,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/context';
+import { PortalMark, accent, portalTheme } from '@/components/enterprise/brand';
 import { WorkspaceSwitcher } from '@/components/enterprise/workspace-switcher';
 import { PortalSidebar, type PortalNavSection } from '@/components/shared/portal-sidebar';
 
@@ -120,6 +121,13 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
     enabled: ready && !!organizationId,
     refetchInterval: 60000,
   });
+  const branding = useQuery({
+    queryKey: enterpriseKeys.branding(organizationId),
+    queryFn: organizationApi.branding,
+    enabled: ready && !!organizationId,
+    retry: false,
+    refetchInterval: 60000,
+  });
   const needsBilling = billing?.state === 'awaiting_payment' || billing?.state === 'unassigned';
   React.useEffect(() => {
     if (ready && needsBilling && pathname !== '/enterprise/billing') router.replace('/enterprise/billing');
@@ -140,10 +148,14 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
 
   // `ready` already proved user is non-null; narrowing again keeps TS happy
   // below without a non-null assertion.
+  const brand =
+    !needsBilling && !branding.isError && branding.data?.enabled && branding.data.organizationId === organizationId
+      ? branding.data
+      : null;
   const initials = `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || '?';
 
   return (
-    <div className="flex h-screen overflow-hidden bg-muted/30">
+    <div style={portalTheme(brand)} className="flex h-screen overflow-hidden bg-muted/30">
       {/* UX_UI_OPTIMIZATION_AUDIT_2026-08.md H4 — this portal used to hand-roll
           its own drawer/backdrop. It now shares PortalSidebar with (dashboard)
           and (admin), so a11y/focus work lands here too. Side effect worth
@@ -161,21 +173,30 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
             <WorkspaceSwitcher />
           </div>
         }
-        logo={() => (
-          <Link href="/enterprise" className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-500 text-sm font-bold text-white">
-              K
-            </span>
-            <span className="text-sm font-semibold text-foreground">
-              Kitabu <span className="text-brand-600">Enterprise</span>
-            </span>
-          </Link>
-        )}
+        logo={(compact) =>
+          brand ? (
+            <Link className="flex min-w-0" aria-label={brand.name} href="/enterprise">
+              <PortalMark brand={brand} compact={compact} />
+            </Link>
+          ) : (
+            <Link href="/enterprise" className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-500 text-sm font-bold text-white">
+                K
+              </span>
+              <span className="text-sm font-semibold text-foreground">
+                Kitabu <span className="text-brand-600">Enterprise</span>
+              </span>
+            </Link>
+          )
+        }
       />
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background px-4">
+        <header
+          style={brand ? { borderTop: '4px solid ' + accent(brand.primaryColor).backgroundColor } : undefined}
+          className="flex h-14 shrink-0 items-center gap-3 border-b bg-background px-4"
+        >
           <button
             type="button"
             onClick={() => setOpen(true)}
@@ -191,6 +212,11 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
               than no control, so it is gone until there is something behind it.
               The avatar was hardcoded "EA" for every user; it now shows the
               signed-in user's own initials. */}
+          {brand && (
+            <div className="min-w-0 lg:hidden">
+              <PortalMark brand={brand} />
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden text-right leading-tight sm:block">
               <p className="text-xs font-medium text-foreground">
@@ -200,6 +226,7 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
             </div>
             <span
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-blue-600 text-xs font-bold text-white"
+              style={brand ? accent(brand.primaryColor) : undefined}
               title={`${user.firstName} ${user.lastName}`}
             >
               {initials}
