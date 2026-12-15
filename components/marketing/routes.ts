@@ -154,12 +154,12 @@ export const ECOSYSTEM_ITEMS: NavLink[] = [
   {
     label: 'Marketplace',
     href: ROUTES.ecosystemMarketplace,
-    description: 'A developing network of relevant suppliers, service providers and partners.',
+    description: 'Explore partner grants, training and services.',
   },
   {
-    label: 'Programs',
+    label: 'Community fundraisers',
     href: ROUTES.ecosystemPrograms,
-    description: 'A developing pathway for programmes, learning and opportunities.',
+    description: 'Support active Changi$ha campaigns.',
   },
 ];
 
@@ -187,21 +187,40 @@ export const PRICING_ITEMS: NavLink[] = [
 ];
 
 /**
- * Primary navigation. About, Products, Ecosystem, and Pricing are dropdowns
+ * Primary navigation. About, Products, Enterprise, Resources and Pricing are dropdowns
  * (`NavGroup`); everything else is a direct link. `isNavGroup` narrows which
  * is which in the header, so it stays a single typed array rather than two
  * parallel lists that can drift apart.
  */
 export const NAV_ITEMS: NavEntry[] = [
-  // No "Home" item: the logo links home, and the slot goes to the Marketplace,
-  // which otherwise sat two clicks deep under Ecosystem.
-  { label: 'About', items: ABOUT_ITEMS },
-  { label: 'Products', items: PRODUCT_ITEMS },
-  { label: 'Ecosystem', items: ECOSYSTEM_ITEMS },
-  { label: 'How It Works', href: '/how-it-works' },
+  {
+    label: 'Products',
+    items: [
+      ...PRODUCT_ITEMS.filter((item) => item.href !== ROUTES.enterprise),
+      { label: 'How it works', href: '/how-it-works' },
+    ],
+  },
+  {
+    label: 'Enterprise',
+    items: [
+      { label: 'Enterprise overview', href: ROUTES.enterprise },
+      { label: 'Websites and integrations', href: `${ROUTES.enterprise}#enterprise-services` },
+      { label: 'Enterprise plans', href: `${ROUTES.enterprise}#enterprise-plans` },
+      { label: 'Request a quote', href: ROUTES.contact },
+    ],
+  },
+  { label: 'Opportunities', href: ROUTES.ecosystemMarketplace },
   { label: 'Pricing', items: PRICING_ITEMS },
-  { label: 'Resources', href: ROUTES.resources },
-  { label: 'Contact', href: ROUTES.contact },
+  {
+    label: 'Resources',
+    items: [
+      { label: 'Blog and guides', href: ROUTES.resources },
+      { label: 'Ecosystem', href: ROUTES.ecosystem },
+      { label: 'Help centre', href: ROUTES.support },
+      { label: 'Contact', href: ROUTES.contact },
+    ],
+  },
+  { label: 'About', items: ABOUT_ITEMS },
 ];
 
 /** Flattened for anywhere that still just needs "every real nav destination"

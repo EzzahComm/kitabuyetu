@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { revalidatePath } from 'next/cache';
 import { NextRequest } from 'next/server';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
@@ -20,15 +21,17 @@ type OpportunityUpdates = Partial<
   >
 >;
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }): Promise<Response> {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+  const { id } = await params;
   return withPlatformRole(request, 'super_admin', async () => {
-    const opportunity = await withAdminDb((db) => getOpportunityById(db, params.id));
+    const opportunity = await withAdminDb((db) => getOpportunityById(db, id));
     if (!opportunity) return notFound('Opportunity not found');
     return ok(opportunity);
   });
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }): Promise<Response> {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+  const { id } = await params;
   return withPlatformRole(request, 'super_admin', async (ctx) => {
     const body = await request.json();
     const {
@@ -54,7 +57,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     if (application_url !== undefined) updates.application_url = application_url;
     if (featured !== undefined) updates.featured = featured;
 
-    const opportunity = await updateOpportunity({ userId: ctx.userId }, params.id, updates);
+    const opportunity = await updateOpportunity({ userId: ctx.userId }, id, updates);
+    revalidatePath('/');
     return ok(opportunity);
   });
 }

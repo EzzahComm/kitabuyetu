@@ -11,6 +11,10 @@ Use `EzzahComm/kitabuyetu` as the shared source for the public site, Enterprise,
 - No direct Vercel or Supabase control plane was available for this audit. Before a pilot, verify production project and branch mappings, preview targets, connected domains, project references, migration versions, tenant role, backups and restore evidence. Compare staging and production database identities without recording connection strings. If they match or staging is absent, provision a separate staging project with synthetic tenants before enabling pilots. Confirm separate storage, Redis namespaces, worker schedules and provider sandboxes. Never run integration resets there.
 - Keep the existing Sanity editorial workflow (`lib/cms/sanity.ts`, existing kitabuyetu-studio post, job and table schemas). The separate Kitabu-Yetu-UI checkout is not the target of these changes. Confirm current CMS dataset and publishing owner before extending it. Review partner logo permissions and obtain actual event dates, approved photographs, replay links and open grant notices before publication.
 
+### Local replay order
+
+Use a fresh PostgreSQL cluster, bootstrap the Supabase roles, apply migrations in filename order and then provision `app_tenant` per CI. Replaying into a second database on a cluster where that role already existed stopped at migration 133 because the expected outbox policy was missing. A fresh cluster succeeded. Resolve pre-existing role and policy differences before staging. Do not edit historical migrations or drop a shared role.
+
 ## Reuse map and engineering backlog
 
 | Order                             | Existing resources                                                                                                                                          | Increment and exit condition                                                                                                                                                                                                                                                                                                                              |
