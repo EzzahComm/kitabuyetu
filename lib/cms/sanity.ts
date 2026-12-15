@@ -1,3 +1,5 @@
+import type { ZodType } from 'zod/v3';
+import { EventSchema, ProductSchema } from './community';
 /**
  * Read-only client for Sanity (kitabuyetu-studio — see project memory) that
  * backs the public Resources hub. Provisioned through Vercel's Marketplace
@@ -183,3 +185,43 @@ export async function getApplicationVacancy(slug: string): Promise<Pick<Job, 'ti
       { cache: 'no-store' },
     );
 }
+
+// Public editorial content only. Never merge these with private group meetings or ledgers.
+
+async function publicDocuments<T>(
+  query: string,
+  schema: ZodType<T>,
+  { slug, cacheSeconds }: { slug?: string; cacheSeconds?: number } = {},
+): Promise<T[] | null> {
+  if (!client) return [];
+  try {
+    const rows = await client
+      .withConfig({ useCdn: false, perspective: 'published', timeout: 4000 })
+      .fetch<unknown[]>(
+        query,
+        { slug: slug ?? null },
+        cacheSeconds ? { next: { revalidate: cacheSeconds } } : { cache: 'no-store' },
+      );
+    return rows.flatMap((row) => {
+      const parsed = schema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    });
+  } catch {
+    return null;
+  }
+}
+
+export const getCommunityEvents = ({ home = false, slug }: { home?: boolean; slug?: string } = {}) =>
+  publicDocuments(
+    `*[_type=="communityEvent" && dateTime(visibleFrom)<=dateTime(now()) && ($slug == null || slug.current == $slug)] | order(startsAt asc) {
+   "slug":slug.current,title,summary,organiser,kind,venue,startsAt,endsAt,visibleFrom,status,registrationClosesAt,registrationUrl,admission,featured,banner,replayUrl,highlights,gallery
+  }`,
+    EventSchema,
+    { slug, cacheSeconds: home ? 60 : undefined },
+  );
+export const getStoreProducts = (slug?: string) =>
+  publicDocuments(
+    `*[_type=="storeProduct" && ($slug == null || slug.current == $slug)] | order(title asc) {"slug":slug.current,title,category,description,photo,delivery,variants[]{label,priceKes,inStock}}`,
+    ProductSchema,
+    { slug },
+  );

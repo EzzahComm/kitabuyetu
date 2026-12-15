@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import { EventsSection } from '@/components/marketing/community-events';
 import { FeaturedOpportunities } from '@/components/marketing/sections/opportunities';
 import { ORGANIZATION_PLAN_MONTHLY_FEES } from '@/types/enums';
 import { ENTERPRISE_SETUP_SERVICES } from '@/lib/billing/enterprise-setup-services';
@@ -88,6 +89,7 @@ export default function Home() {
       <main id="main">
         <HeroCarousel />
 
+        <EventsSection home />
         <FeaturedOpportunities />
 
         <div id={SECTION_IDS.solution}>
