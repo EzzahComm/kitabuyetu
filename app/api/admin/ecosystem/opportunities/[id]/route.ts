@@ -1,10 +1,11 @@
 export const dynamic = 'force-dynamic';
 import { revalidatePath } from 'next/cache';
+import { scheduleSchema } from '@/lib/opportunity-schedule';
 import { NextRequest } from 'next/server';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
 import { getOpportunityById, updateOpportunity, type Opportunity } from '@/lib/services/ecosystem.service';
-import { ok, notFound } from '@/lib/utils/response';
+import { ok, notFound, badRequest } from '@/lib/utils/response';
 
 type OpportunityUpdates = Partial<
   Pick<
@@ -18,6 +19,7 @@ type OpportunityUpdates = Partial<
     | 'eligibility_rules'
     | 'application_url'
     | 'featured'
+    | 'schedule'
   >
 >;
 
@@ -34,6 +36,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params;
   return withPlatformRole(request, 'super_admin', async (ctx) => {
     const body = await request.json();
+    const parsed = scheduleSchema.optional().safeParse(body.schedule);
+    if (!parsed.success) return badRequest(parsed.error.issues[0].message);
     const {
       title,
       description,
@@ -55,6 +59,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (terms_summary !== undefined) updates.terms_summary = terms_summary;
     if (eligibility_rules !== undefined) updates.eligibility_rules = eligibility_rules;
     if (application_url !== undefined) updates.application_url = application_url;
+    if (parsed.data) updates.schedule = parsed.data;
     if (featured !== undefined) updates.featured = featured;
 
     const opportunity = await updateOpportunity({ userId: ctx.userId }, id, updates);

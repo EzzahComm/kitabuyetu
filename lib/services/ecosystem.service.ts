@@ -6,7 +6,8 @@
 import { PoolClient } from 'pg';
 import { withDb, withAdminDb, type TenantContext } from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { NotFoundError } from '@/lib/utils/errors';
+import type { Schedule } from '@/lib/opportunity-schedule';
+import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 
 export interface Partner {
   id: string;
@@ -29,14 +30,15 @@ export interface Opportunity {
   partner_id: string;
   title: string;
   description: string;
-  opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service';
-  category?: string;
-  amount_min?: number;
-  amount_max?: number;
+  opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service' | 'programme';
+  schedule?: Schedule;
+  category?: string | null;
+  amount_min?: number | null;
+  amount_max?: number | null;
   currency: string;
-  terms_summary?: string;
+  terms_summary?: string | null;
   eligibility_rules: EligibilityRules;
-  application_url?: string;
+  application_url?: string | null;
   featured: boolean;
   status: 'draft' | 'published' | 'closed' | 'archived';
   published_at?: Date;
@@ -194,13 +196,30 @@ export async function listPartners(filters?: { is_active?: boolean }): Promise<P
 // OPPORTUNITY MANAGEMENT
 // ============================================================================
 
+// The app can roll out ahead of migration 236. Never cache a missing column
+// or silently discard dates supplied by an editor.
+async function supportsSchedule(db: PoolClient) {
+  const { rows } = await db.query(
+    `SELECT 1 FROM pg_attribute WHERE attrelid = 'ecosystem_opportunities'::regclass
+      AND attname = 'schedule' AND NOT attisdropped`,
+  );
+  return rows.length > 0;
+}
+
+function requireLegacyOffer(schedule?: Schedule, type?: Opportunity['opportunity_type']) {
+  if (type === 'programme' || Object.keys(schedule ?? {}).length) {
+    throw new ValidationError('Programmes and schedule fields require the Opportunities database update.');
+  }
+}
+
 export async function createOpportunity(
   ctx: AdminActionContext,
   partnerId: string,
   data: {
     title: string;
     description: string;
-    opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service';
+    opportunity_type: 'grant' | 'loan' | 'insurance' | 'training' | 'service' | 'programme';
+    schedule?: Schedule;
     category?: string;
     amount_min?: number;
     amount_max?: number;
@@ -212,11 +231,13 @@ export async function createOpportunity(
   },
 ) {
   return withAdminDb(async (db) => {
+    const hasScheduleColumn = await supportsSchedule(db);
+    if (!hasScheduleColumn) requireLegacyOffer(data.schedule, data.opportunity_type);
     const result = await db.query<Opportunity>(
       `INSERT INTO ecosystem_opportunities
         (partner_id, title, description, opportunity_type, category, amount_min, amount_max,
-         currency, terms_summary, eligibility_rules, application_url, featured, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         currency, terms_summary, eligibility_rules, application_url, featured, status${hasScheduleColumn ? ', schedule' : ''})
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13${hasScheduleColumn ? ', $14' : ''})
        RETURNING *`,
       [
         partnerId,
@@ -232,6 +253,7 @@ export async function createOpportunity(
         data.application_url,
         data.featured || false,
         'draft',
+        ...(hasScheduleColumn ? [JSON.stringify(data.schedule ?? {})] : []),
       ],
     );
 
@@ -268,11 +290,16 @@ export async function updateOpportunity(
       | 'eligibility_rules'
       | 'application_url'
       | 'featured'
+      | 'schedule'
     >
   >,
 ) {
   return withAdminDb(async (db) => {
-    const keys = Object.keys(updates) as (keyof typeof updates)[];
+    let keys = Object.keys(updates) as (keyof typeof updates)[];
+    if (keys.includes('schedule') && !(await supportsSchedule(db))) {
+      requireLegacyOffer(updates.schedule);
+      keys = keys.filter((key) => key !== 'schedule');
+    }
     if (!keys.length) return null;
 
     const setClause = keys.map((k, i) => `${k} = $${i + 2}${k === 'eligibility_rules' ? '::jsonb' : ''}`).join(', ');
@@ -337,16 +364,34 @@ export async function listAllOpportunities(): Promise<Opportunity[]> {
   });
 }
 
-export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunity_type'> & { partner_name: string };
+// Keep public discovery in sync across the homepage, Marketplace, sitemap
+// and list API. The original detail link remains readable after intake closes.
+const withinListingDates = `COALESCE((o.schedule->>'end')::date,
+                      CASE WHEN o.schedule->>'start' IS NULL THEN (o.schedule->>'closes')::date END,
+                      'infinity'::date) >= (now() AT TIME ZONE 'Africa/Nairobi')::date`;
+const visibleListing = `o.status = 'published' AND (o.published_at IS NULL OR o.published_at <= now())
+ AND EXISTS (SELECT 1 FROM ecosystem_partners p WHERE p.id=o.partner_id AND p.is_active)`;
+export async function getPublishedListing(db: PoolClient, id: string) {
+  const { rows } = await db.query<Opportunity>(
+    `SELECT o.* FROM ecosystem_opportunities o WHERE o.id=$1 AND ${visibleListing}`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunity_type' | 'schedule'> & {
+  partner_name: string;
+};
 
 /** Small anonymous projection. Never load applicant data or eligibility rules on the homepage. */
 export async function listFeaturedOpportunities(): Promise<FeaturedOpportunity[]> {
   return withAdminDb(async (db) => {
+    const hasScheduleColumn = await supportsSchedule(db);
     const { rows } = await db.query<FeaturedOpportunity>(
-      `SELECT o.id, o.title, o.opportunity_type, p.name AS partner_name
+      `SELECT o.id, o.title, o.opportunity_type, ${hasScheduleColumn ? 'o.schedule' : "'{}'::jsonb"} AS schedule, p.name AS partner_name
        FROM ecosystem_opportunities o
        JOIN ecosystem_partners p ON p.id = o.partner_id AND p.is_active
        WHERE o.status = 'published' AND o.featured AND o.published_at <= now()
+         ${hasScheduleColumn ? `AND ${withinListingDates}` : ''}
        ORDER BY o.published_at DESC, o.id LIMIT 3`,
     );
     return rows;
@@ -357,8 +402,9 @@ export async function listPublishedOpportunities(
   db: PoolClient,
   filters?: { type?: string; category?: string; featured_only?: boolean },
 ): Promise<Opportunity[]> {
-  let query = `SELECT * FROM ecosystem_opportunities WHERE status = $1`;
-  const params: unknown[] = ['published'];
+  let query = `SELECT o.* FROM ecosystem_opportunities o WHERE ${visibleListing}`;
+  if (await supportsSchedule(db)) query += ` AND ${withinListingDates}`;
+  const params: unknown[] = [];
 
   if (filters?.type) {
     query += ` AND opportunity_type = $${params.length + 1}`;
@@ -564,7 +610,7 @@ export async function submitApplication(
       ],
     );
 
-    if (!result.rows.length) throw new Error('Failed to submit application');
+    if (!result.rows.length) throw new ValidationError('This opportunity is not accepting applications.');
 
     await logAudit(db, ctx, 'application_submitted', 'ecosystem_opportunity_application', result.rows[0].id, {
       opportunity_id: opportunityId,

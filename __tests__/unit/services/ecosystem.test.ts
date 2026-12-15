@@ -9,13 +9,16 @@
 import type { PoolClient } from 'pg';
 import { withAdminDb } from '@/lib/db';
 import {
+  createOpportunity,
   evaluateEligibility,
   evaluateEligibilityDetailed,
   getGroupEligibilityData,
+  listFeaturedOpportunities,
+  listPublishedOpportunities,
   updateOpportunity,
   type Opportunity,
 } from '@/lib/services/ecosystem.service';
-import { NotFoundError } from '@/lib/utils/errors';
+import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 
 jest.mock('@/lib/db', () => ({
   withAdminDb: jest.fn(),
@@ -215,6 +218,44 @@ describe('getGroupEligibilityData', () => {
       cash_balance: 12000,
       county: 'Nairobi',
     });
+  });
+});
+
+describe('Opportunities before migration 236', () => {
+  const ctx = { userId: 'admin-1' };
+
+  it('keeps the public listing filters and homepage projection without querying a missing column', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    await listPublishedOpportunities(mockClient as unknown as PoolClient, { type: 'grant' });
+    await listFeaturedOpportunities();
+    const [feed, params] = mockQuery.mock.calls[1];
+    expect(feed).toContain("o.status = 'published'");
+    expect(feed).toContain('p.is_active');
+    expect(params).toEqual(['grant']);
+    expect(feed).not.toContain('o.schedule');
+    const [homepage] = mockQuery.mock.calls[3];
+    expect(homepage).toContain("'{}'::jsonb AS schedule");
+    expect(homepage).not.toContain('o.schedule');
+  });
+
+  it('accepts an empty schedule on ordinary edits but never discards new dates or programme types', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 'offer' }] })
+      .mockResolvedValue({ rows: [] });
+    await updateOpportunity(ctx, 'offer', { title: 'Edited', schedule: {} });
+    expect(mockQuery.mock.calls[1][0]).not.toContain('schedule');
+    await expect(updateOpportunity(ctx, 'offer', { schedule: { closes: '2027-02-03' } })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(
+      createOpportunity(ctx, 'partner', {
+        title: 'Training',
+        description: 'Details',
+        opportunity_type: 'programme',
+        eligibility_rules: { rules: [] },
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 });
 

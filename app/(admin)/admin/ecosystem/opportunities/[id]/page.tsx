@@ -20,6 +20,7 @@ import {
 } from '@/hooks/use-admin-ecosystem';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/utils';
+import { ScheduleFields } from '@/components/ecosystem/schedule-fields';
 import type { EligibilityRule, Opportunity } from '@/lib/services/ecosystem.service';
 
 const STATUS_VARIANT: Record<Opportunity['status'], 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -46,6 +47,7 @@ export default function AdminOpportunityDetailPage() {
     amount_max: '',
     terms_summary: '',
     application_url: '',
+    schedule: {},
     featured: false,
   });
   const [rules, setRules] = useState<EligibilityRule[]>([]);
@@ -62,6 +64,7 @@ export default function AdminOpportunityDetailPage() {
       amount_max: opportunity.amount_max != null ? String(opportunity.amount_max) : '',
       terms_summary: opportunity.terms_summary ?? '',
       application_url: opportunity.application_url ?? '',
+      schedule: opportunity.schedule ?? {},
       featured: opportunity.featured,
     });
     setRules(opportunity.eligibility_rules?.rules ?? []);
@@ -75,11 +78,12 @@ export default function AdminOpportunityDetailPage() {
       await updateOpportunity.mutateAsync({
         title: form.title,
         description: form.description,
-        category: form.category || undefined,
-        amount_min: form.amount_min ? Number(form.amount_min) : undefined,
-        amount_max: form.amount_max ? Number(form.amount_max) : undefined,
-        terms_summary: form.terms_summary || undefined,
-        application_url: form.application_url || undefined,
+        category: form.category.trim() || null,
+        amount_min: form.amount_min ? Number(form.amount_min) : null,
+        amount_max: form.amount_max ? Number(form.amount_max) : null,
+        terms_summary: form.terms_summary.trim() || null,
+        application_url: form.application_url.trim() || null,
+        schedule: form.schedule,
         featured: form.featured,
         eligibility_rules: { rules },
       });
@@ -200,6 +204,7 @@ export default function AdminOpportunityDetailPage() {
             />
           </div>
 
+          <ScheduleFields value={form.schedule} onChange={(schedule) => setForm({ ...form, schedule })} />
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"

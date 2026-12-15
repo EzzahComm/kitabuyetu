@@ -83,6 +83,7 @@ export function useCreateOpportunity() {
       terms_summary?: string;
       eligibility_rules: EligibilityRules;
       application_url?: string;
+      schedule?: Opportunity['schedule'];
       featured?: boolean;
     }) => adminFetch<Opportunity>('/api/admin/ecosystem/opportunities', { method: 'POST', json: data }),
     onSuccess: () => qc.invalidateQueries({ queryKey: OPPORTUNITIES_KEY }),
@@ -113,6 +114,7 @@ export function useUpdateOpportunity(id: string) {
           | 'eligibility_rules'
           | 'application_url'
           | 'featured'
+          | 'schedule'
         >
       >,
     ) => adminFetch<Opportunity>(`/api/admin/ecosystem/opportunities/${id}`, { method: 'PATCH', json: data }),

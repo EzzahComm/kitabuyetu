@@ -4,7 +4,7 @@ import { withAuth } from '@/lib/auth/middleware';
 import { submitApplication } from '@/lib/services/ecosystem.service';
 import { created, badRequest } from '@/lib/utils/response';
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<Response> {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   return withAuth(request, async (auth) => {
     const body = await request.json();
     const {
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role, organizationId: auth.organizationId };
 
-    const application = await submitApplication(ctx, params.id, auth.groupId, {
+    const application = await submitApplication(ctx, (await params).id, auth.groupId, {
       group_name,
       group_member_count,
       group_registration_number,

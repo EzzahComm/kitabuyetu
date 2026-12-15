@@ -53,8 +53,7 @@ export default function EnterpriseSolutionsPage() {
   return (
     <PageShell title="Kitabu Yetu Enterprise" description="Multi-group oversight and programme reporting.">
       <p className="text-lg leading-relaxed">
-        NGOs, development institutions, networks and federations can coordinate programmes across locations while each
-        community organisation retains control of its own records and operations.
+        Coordinate clubs, branches and programmes. Each group keeps control of its records.
       </p>
       <p className="text-sm">
         Organisation wallet deposits and transfers to participating groups are currently unavailable.
@@ -106,21 +105,12 @@ export default function EnterpriseSolutionsPage() {
         ))}
       </div>
 
-      <h2>Who it serves</h2>
-      <p>
-        Enterprise is designed for NGOs, foundations, community development programmes, cooperative networks,
-        federations, faith-based networks and other institutions supporting multiple community organisations.
-      </p>
-
       <section aria-labelledby="enterprise-plans" className="scroll-mt-28 space-y-4">
         <h2 id="enterprise-plans">Enterprise plans</h2>
-        <p>
-          Start online with Enterprise Starter. Contact our team to arrange Growth, Premium or a custom Premium+
-          agreement.
-        </p>
+        <p>Start a seven-day trial on Starter. Contact us for Growth, Premium or Premium+.</p>
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {standardPlans.map((plan) => {
-            const { maxLinkedGroups, maxStaff } = ORGANIZATION_PLAN_FEATURES[plan];
+            const { maxLinkedGroups, maxStaff, smsAllowanceIncluded } = ORGANIZATION_PLAN_FEATURES[plan];
 
             return (
               <li key={plan} className="rounded-lg border border-brand-100 bg-brand-50/40 p-4">
@@ -131,52 +121,67 @@ export default function EnterpriseSolutionsPage() {
                 <p className="mt-1 text-sm">
                   {maxLinkedGroups === null ? 'Unlimited linked groups' : `Up to ${maxLinkedGroups} linked groups`}
                   {' · '}
-                  {maxStaff} staff seats
+                  {maxStaff} staff seats ·{' '}
+                  {smsAllowanceIncluded
+                    ? smsAllowanceIncluded.toLocaleString('en-KE') + ' SMS credits/month'
+                    : 'Pay-as-you-go SMS'}
                 </p>
               </li>
             );
           })}
           <li className="rounded-lg border border-brand-100 bg-brand-50/40 p-4">
             <h3>Premium+</h3>
-            <p className="mt-1 font-semibold text-finanza-dark">From {formatKes(25_000)} / month</p>
-            <p className="mt-1 text-sm">Custom terms, branding and support.</p>
+            <p className="mt-1 font-semibold text-finanza-dark">Request a quote</p>
+            <p className="mt-1 text-sm">Agree pricing, white-label branding and support in your contract.</p>
           </li>
         </ul>
         <p>
           Group subscriptions are billed separately and carry over when groups link to Enterprise. Institutions can
-          sponsor them. SMS usage and payment fees are separate. <Link href={ROUTES.pricing}>See group pricing</Link>.
+          sponsor them. Extra SMS and payment fees are separate. <Link href={ROUTES.pricing}>See group pricing</Link>.
         </p>
       </section>
 
       <section aria-labelledby="enterprise-services" className="scroll-mt-28 space-y-4">
-        <h2 id="enterprise-services">Setup and integration services</h2>
-        <p>
-          Before activating payment or API integrations, we confirm the provider, credentials, workflows and testing.
-          Quotes list applicable taxes and third-party fees.
-        </p>
-        <dl className="divide-y divide-brand-100 rounded-lg border border-brand-100">
-          {ENTERPRISE_SETUP_SERVICES.map(({ name, price, description }) => (
-            <div key={name} className="grid gap-x-4 px-4 py-4 sm:grid-cols-[1fr_auto]">
-              <dt className="font-semibold text-finanza-dark">{name}</dt>
-              <dd className="font-semibold text-finanza-dark">{price}</dd>
-              <dd className="mt-1 text-sm sm:col-span-2">{description}</dd>
-            </div>
-          ))}
-        </dl>
+        <h2 id="enterprise-services">Websites and integrations</h2>
+        <p>Build a new site or connect your existing one. Website services are separate from your subscription.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <article className="rounded-lg border border-brand-100 p-4">
+            <h3>New website</h3>
+            {ENTERPRISE_SETUP_SERVICES.filter((s) => s.category === 'website').map((s) => (
+              <p key={s.name} className="text-sm">
+                <strong>
+                  {s.name} · {s.price}
+                </strong>
+                <br />
+                {s.description}
+              </p>
+            ))}
+          </article>
+          <article className="rounded-lg border border-brand-100 p-4">
+            <h3>Existing website</h3>
+            <p>Keep your domain and design. Link to group registration or ask us to scope a custom integration.</p>
+            <Link href={ROUTES.contact}>Discuss your website</Link>
+          </article>
+        </div>
+        <details>
+          <summary className="cursor-pointer font-semibold">Setup, messaging and integration fees</summary>
+          <dl className="divide-y divide-brand-100 rounded-lg border border-brand-100">
+            {ENTERPRISE_SETUP_SERVICES.filter((s) => s.category !== 'website').map(({ name, price, description }) => (
+              <div key={name} className="grid gap-x-4 px-4 py-4 sm:grid-cols-[1fr_auto]">
+                <dt className="font-semibold text-finanza-dark">{name}</dt>
+                <dd className="font-semibold text-finanza-dark">{price}</dd>
+                <dd className="mt-1 text-sm sm:col-span-2">{description}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>Quotes list taxes and third-party fees. Integrations require provider approval and testing.</p>
+        </details>
         <Link href={ROUTES.contact}>Request an implementation quote</Link>
       </section>
 
       <section aria-labelledby="enterprise-onboarding" className="space-y-3">
         <h2 id="enterprise-onboarding">Branded group onboarding</h2>
-        <p>
-          Ask about a dedicated signup address on your domain, such as <code>join.yourorganisation.example</code>.
-          Custom-domain group and member signup is planned. When available, the planned rate is {formatKes(2_000)} /
-          month on Starter, with one subdomain included on Growth and Premium.
-        </p>
-        <p>
-          For now, you can create an Enterprise workspace, use standard Kitabu Yetu signup links and request to link
-          existing groups. Contact us to scope branded onboarding for your programme.
-        </p>
+        <p>Use Kitabu Yetu signup links and request access to existing groups. Custom signup domains are planned.</p>
       </section>
 
       <h2>Data responsibility by design</h2>

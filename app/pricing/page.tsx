@@ -132,8 +132,15 @@ const FAQS: [string, string][] = [
     'How is our data kept private?',
     'Your data is stored encrypted and locked to your group. No other group can ever see it.',
   ],
-  ['Can we change plan later?', 'Yes. Pay for a different plan by M-Pesa and it switches on immediately. No contract.'],
-  ['What if we use up our SMS?', 'Nothing stops. Your SMS renew every month, and you can top up any time.'],
+  [
+    'Can we change our group plan later?',
+    'Yes. Pay for a different plan by M-Pesa and it switches on immediately. No contract.',
+  ],
+  ['What if we use up our SMS?', 'Top up your SMS credits or wait for the next monthly allowance.'],
+  [
+    'Does my plan include WhatsApp?',
+    'SMS credits cover SMS only. Contact us about WhatsApp Business API availability, approved templates and rates.',
+  ],
   [
     'Which product should we start with?',
     'Chama Reminder if you only need to reach members. Bookkeeper if you also need to keep the money records.',
@@ -143,14 +150,17 @@ const FAQS: [string, string][] = [
     'What does Changi$ha cost?',
     `A monthly plan from KES ${PLAN_MONTHLY_FEES.changisha.starter} (Starter), ${PLAN_MONTHLY_FEES.changisha.growth} (Growth) or ${PLAN_MONTHLY_FEES.changisha.premium} (Premium) lets your group create and launch campaigns. When the group withdraws raised funds, a standard ${CHANGISHA_PRICING.platformFeePct}% platform fee and Safaricom's M-Pesa transfer charge are deducted. Donors pay nothing extra.`,
   ],
-  ['Is there a free plan?', 'No. Plans start from a low monthly price, paid by M-Pesa.'],
+  [
+    'How does Enterprise billing work?',
+    'New organisations get a seven-day trial. Your assigned monthly fee appears in Enterprise billing. Group subscriptions and website services are separate.',
+  ],
 ];
 
 export default function PricingPage() {
   return (
     <PageShell
       title="Pricing"
-      description="One price for the whole group — not per member. Pay by M-Pesa. No contract. No hidden fees."
+      description="Compare monthly group and Enterprise plans. Pay by M-Pesa."
       layout="sections"
     >
       <FinanzaSection labelledBy="kitabu-yetu-heading" className="pt-4 lg:pt-8">
@@ -247,8 +257,8 @@ export default function PricingPage() {
               <span className="ml-2 text-base font-medium">/ month</span>
             </p>
             <p className="mt-2 flex-1 text-brand-100/85">
-              For organizations overseeing multiple groups, with portfolio reports and programme funding. Group products
-              and implementation services are priced separately.
+              Oversee groups and programmes. Group subscriptions, website setup, hosting and domains are billed
+              separately.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
@@ -261,7 +271,7 @@ export default function PricingPage() {
                 href={`${ROUTES.enterprise}#enterprise-services`}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-white/60 px-8 py-3 font-medium text-white transition-colors hover:bg-white/10"
               >
-                See setup and integration fees <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                Website and setup fees <ArrowRight aria-hidden="true" className="h-4 w-4" />
               </Link>
             </div>
           </section>
