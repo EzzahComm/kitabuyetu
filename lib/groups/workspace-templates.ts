@@ -54,6 +54,8 @@ export function workspaceNavLabel(id: WorkspaceTemplateId | null, href: string, 
       return template.modules.projects ?? fallback;
     case '/meetings':
       return template.modules.meetings ?? fallback;
+    case '/communications':
+      return template.modules.outreach ?? fallback;
     case '/welfare':
       return template.modules.welfare ?? fallback;
     default:
