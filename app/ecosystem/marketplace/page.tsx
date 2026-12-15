@@ -55,7 +55,6 @@ async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?
   // these into a client component or otherwise serializes it whole.
   const published: PublicOpportunity[] = opportunities.map(toPublicOpportunity).filter((o) => {
     const t = opportunityTiming(o.schedule, today);
-    if (t.phase === 'Completed' || (!t.phase && t.closed)) return false;
     if (filter === 'Grants') return o.opportunity_type === 'grant';
     if (filter === 'Applications open') return t.canApply;
     return filter === 'All' || filter === t.phase;

@@ -1,3 +1,4 @@
+import { GET as getOffers } from '@/app/api/v1/ecosystem/opportunities/route';
 import { POST as apply } from '@/app/api/v1/ecosystem/opportunities/[id]/apply/route';
 import { GET as getDetail } from '@/app/api/v1/ecosystem/opportunities/[id]/route';
 import { revalidatePath } from 'next/cache';
@@ -51,6 +52,9 @@ it('keeps drafts private, publishes selected offers, and removes closed offers',
         body: {
           partner_id: partner.id,
           title: 'Public grant',
+          application_url: 'https://example.org/apply',
+          amount_min: 1200,
+          category: 'Training',
           description: 'Example',
           opportunity_type: 'grant',
           eligibility_rules: { rules: [] },
@@ -70,6 +74,9 @@ it('keeps drafts private, publishes selected offers, and removes closed offers',
     expect(await listFeaturedOpportunities()).toHaveLength(0);
     expect((await publish(buildRequest(path + '/publish', { method: 'PUT', headers }), ctx)).status).toBe(200);
     expect((await listFeaturedOpportunities()).map((o) => o.id)).toEqual([id]);
+    const clear = { application_url: null, category: null, amount_min: null };
+    const edited = await PATCH(buildRequest(path, { method: 'PATCH', headers, body: clear }), ctx);
+    expect((await edited.json()).data).toMatchObject({ ...clear, featured: true });
     expect((await closeOffer(buildRequest(path + '/close', { method: 'PUT', headers }), ctx)).status).toBe(200);
     expect(await listFeaturedOpportunities()).toHaveLength(0);
     expect(revalidatePath).toHaveBeenCalledWith('/');
@@ -127,6 +134,40 @@ it('keeps ongoing programmes visible after applications close and enforces the w
     expect((await applyNow()).status).toBe(201);
     await rawQuery('UPDATE ecosystem_partners SET is_active=false WHERE id=$1', [partner.id]);
     expect((await detail()).status).toBe(404);
+  } finally {
+    await rawQuery('DELETE FROM ecosystem_partners WHERE id=$1', [partner.id]);
+  }
+});
+
+it('retires listings together on the homepage and public feed while keeping published details readable', async () => {
+  const [partner] = await rawQuery<{ id: string }>(
+    "INSERT INTO ecosystem_partners (name,type) VALUES (gen_random_uuid()::text,'trainer') RETURNING id",
+  );
+  try {
+    const rows = await rawQuery<{ id: string; title: string }>(
+      `
+      WITH calendar AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS today)
+      INSERT INTO ecosystem_opportunities
+        (partner_id, title, description, opportunity_type, status, featured, published_at, schedule)
+      SELECT $1, sample.title, 'Example', 'programme', 'published', true, now(), sample.schedule
+      FROM calendar CROSS JOIN LATERAL (VALUES
+        ('Final day',jsonb_build_object('start',today-2,'end',today,'closes',today-1)),
+        ('Completed',jsonb_build_object('start',today-2,'end',today-1)),
+        ('Deadline only',jsonb_build_object('closes',today-1)),
+        ('Upcoming',jsonb_build_object('start',today+1,'closes',today-1))
+      ) AS sample(title,schedule) RETURNING id,title`,
+      [partner.id],
+    );
+    const list = await getOffers(buildRequest('/api/v1/ecosystem/opportunities?featured=true'));
+    const { data } = await list.json();
+    expect(data.opportunities.map((o: { title: string }) => o.title).sort()).toEqual(['Final day', 'Upcoming']);
+    expect(data.count).toBe(2);
+    expect((await listFeaturedOpportunities()).map((o) => o.title).sort()).toEqual(['Final day', 'Upcoming']);
+    const id = rows.find((r) => r.title === 'Completed')!.id;
+    expect(
+      (await getDetail(buildRequest('/api/v1/ecosystem/opportunities/' + id), { params: Promise.resolve({ id }) }))
+        .status,
+    ).toBe(200);
   } finally {
     await rawQuery('DELETE FROM ecosystem_partners WHERE id=$1', [partner.id]);
   }
