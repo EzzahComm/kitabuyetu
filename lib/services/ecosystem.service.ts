@@ -196,6 +196,22 @@ export async function listPartners(filters?: { is_active?: boolean }): Promise<P
 // OPPORTUNITY MANAGEMENT
 // ============================================================================
 
+// The app can roll out ahead of migration 236. Never cache a missing column
+// or silently discard dates supplied by an editor.
+async function supportsSchedule(db: PoolClient) {
+  const { rows } = await db.query(
+    `SELECT 1 FROM pg_attribute WHERE attrelid = 'ecosystem_opportunities'::regclass
+      AND attname = 'schedule' AND NOT attisdropped`,
+  );
+  return rows.length > 0;
+}
+
+function requireLegacyOffer(schedule?: Schedule, type?: Opportunity['opportunity_type']) {
+  if (type === 'programme' || Object.keys(schedule ?? {}).length) {
+    throw new ValidationError('Programmes and schedule fields require the Opportunities database update.');
+  }
+}
+
 export async function createOpportunity(
   ctx: AdminActionContext,
   partnerId: string,
@@ -215,11 +231,13 @@ export async function createOpportunity(
   },
 ) {
   return withAdminDb(async (db) => {
+    const hasScheduleColumn = await supportsSchedule(db);
+    if (!hasScheduleColumn) requireLegacyOffer(data.schedule, data.opportunity_type);
     const result = await db.query<Opportunity>(
       `INSERT INTO ecosystem_opportunities
         (partner_id, title, description, opportunity_type, category, amount_min, amount_max,
-         currency, terms_summary, eligibility_rules, application_url, featured, status,schedule)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,$14)
+         currency, terms_summary, eligibility_rules, application_url, featured, status${hasScheduleColumn ? ', schedule' : ''})
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13${hasScheduleColumn ? ', $14' : ''})
        RETURNING *`,
       [
         partnerId,
@@ -235,7 +253,7 @@ export async function createOpportunity(
         data.application_url,
         data.featured || false,
         'draft',
-        JSON.stringify(data.schedule ?? {}),
+        ...(hasScheduleColumn ? [JSON.stringify(data.schedule ?? {})] : []),
       ],
     );
 
@@ -277,7 +295,11 @@ export async function updateOpportunity(
   >,
 ) {
   return withAdminDb(async (db) => {
-    const keys = Object.keys(updates) as (keyof typeof updates)[];
+    let keys = Object.keys(updates) as (keyof typeof updates)[];
+    if (keys.includes('schedule') && !(await supportsSchedule(db))) {
+      requireLegacyOffer(updates.schedule);
+      keys = keys.filter((key) => key !== 'schedule');
+    }
     if (!keys.length) return null;
 
     const setClause = keys.map((k, i) => `${k} = $${i + 2}${k === 'eligibility_rules' ? '::jsonb' : ''}`).join(', ');
@@ -363,12 +385,13 @@ export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunit
 /** Small anonymous projection. Never load applicant data or eligibility rules on the homepage. */
 export async function listFeaturedOpportunities(): Promise<FeaturedOpportunity[]> {
   return withAdminDb(async (db) => {
+    const hasScheduleColumn = await supportsSchedule(db);
     const { rows } = await db.query<FeaturedOpportunity>(
-      `SELECT o.id, o.title, o.opportunity_type, o.schedule, p.name AS partner_name
+      `SELECT o.id, o.title, o.opportunity_type, ${hasScheduleColumn ? 'o.schedule' : "'{}'::jsonb"} AS schedule, p.name AS partner_name
        FROM ecosystem_opportunities o
        JOIN ecosystem_partners p ON p.id = o.partner_id AND p.is_active
        WHERE o.status = 'published' AND o.featured AND o.published_at <= now()
-         AND ${withinListingDates}
+         ${hasScheduleColumn ? `AND ${withinListingDates}` : ''}
        ORDER BY o.published_at DESC, o.id LIMIT 3`,
     );
     return rows;
@@ -379,7 +402,8 @@ export async function listPublishedOpportunities(
   db: PoolClient,
   filters?: { type?: string; category?: string; featured_only?: boolean },
 ): Promise<Opportunity[]> {
-  let query = `SELECT o.* FROM ecosystem_opportunities o WHERE ${visibleListing} AND ${withinListingDates}`;
+  let query = `SELECT o.* FROM ecosystem_opportunities o WHERE ${visibleListing}`;
+  if (await supportsSchedule(db)) query += ` AND ${withinListingDates}`;
   const params: unknown[] = [];
 
   if (filters?.type) {
