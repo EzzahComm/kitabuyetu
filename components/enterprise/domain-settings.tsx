@@ -37,7 +37,7 @@ export function DomainSettings({
   const [hostname, setHostname] = useState('');
   const client = useQueryClient();
   const path = backoffice ? `/organizations/${organizationId}/domains` : '/organization/domains';
-  const key = ['enterprise', 'domains', organizationId, path];
+  const key = [backoffice ? 'backoffice' : 'enterprise', 'domains', organizationId];
   const query = useQuery({ queryKey: key, queryFn: () => adminApi.get<DomainRecord[]>(path) });
   const change = useMutation({
     mutationFn: (action: DomainAction) => adminApi.post(path, action),
