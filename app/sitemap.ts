@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getPosts, getOpenJobs } from '@/lib/cms/sanity';
+import { getPosts, getOpenJobs, getStoreProducts, getCommunityEvents } from '@/lib/cms/sanity';
 import { SITE_URL } from '@/components/marketing/page-metadata';
 import { logger } from '@/lib/logger';
 
@@ -16,6 +16,8 @@ export const dynamic = 'force-dynamic';
  */
 const ROUTES: { path: string; priority: number; changeFrequency: 'monthly' | 'weekly' }[] = [
   { path: '/', priority: 1.0, changeFrequency: 'weekly' },
+  { path: '/events', priority: 0.8, changeFrequency: 'weekly' },
+  { path: '/store', priority: 0.8, changeFrequency: 'weekly' },
   { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/products', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/bookkeeper', priority: 0.8, changeFrequency: 'monthly' },
@@ -104,6 +106,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // No /ecosystem/programs/[slug]: it duplicates /fundraise/[slug] and canonicalizes to it.
   const dynamicEntries = await Promise.all([
+    entriesFrom(
+      'events',
+      async () => (await getCommunityEvents()) ?? [],
+      (e) => ({ url: SITE_URL + '/events/' + e.slug }),
+    ),
+    entriesFrom(
+      'store',
+      async () => (await getStoreProducts()) ?? [],
+      (p) => ({ url: SITE_URL + '/store/' + p.slug }),
+    ),
     entriesFrom('resources posts', getPosts, (post) => ({
       url: `${SITE_URL}/resources/${post.slug}`,
       ...lastModifiedOf(post.publishedAt),

@@ -15,6 +15,8 @@ import { CAREERS_EMAIL, DEPARTMENTS } from '@/lib/departments';
 
 export const ROUTES = {
   home: '/',
+  events: '/events',
+  store: '/store',
   signIn: '/login',
   forgotPassword: '/forgot-password',
   startGroup: '/register',
@@ -209,18 +211,21 @@ export const NAV_ITEMS: NavEntry[] = [
       { label: 'Request a quote', href: ROUTES.contact },
     ],
   },
+  { label: 'Events', href: ROUTES.events },
+  { label: 'Store', href: ROUTES.store },
   { label: 'Opportunities', href: ROUTES.ecosystemMarketplace },
   { label: 'Pricing', items: PRICING_ITEMS },
   {
     label: 'Resources',
     items: [
+      { label: 'About us', href: ROUTES.about },
+      { label: 'Careers', href: ROUTES.careers },
       { label: 'Blog and guides', href: ROUTES.resources },
       { label: 'Ecosystem', href: ROUTES.ecosystem },
       { label: 'Help centre', href: ROUTES.support },
       { label: 'Contact', href: ROUTES.contact },
     ],
   },
-  { label: 'About', items: ABOUT_ITEMS },
 ];
 
 /** Flattened for anywhere that still just needs "every real nav destination"
@@ -265,7 +270,7 @@ export const LEGAL_ITEMS: NavLink[] = [
 export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     heading: 'Products',
-    links: PRODUCT_ITEMS,
+    links: [...PRODUCT_ITEMS, { label: 'Events', href: ROUTES.events }, { label: 'Store', href: ROUTES.store }],
   },
   {
     heading: 'Ecosystem',
