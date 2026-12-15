@@ -2,12 +2,21 @@ import { env } from '@/lib/env';
 import { isWhatsAppConfigured } from '@/lib/integrations/whatsapp-client';
 import { ForbiddenError } from '@/lib/utils/errors';
 
-export function controls(owner: string) {
+// Keep the original pilot when a deployment has no rollout setting.
+export function groupRollout() {
+  const mode = process.env.COMMUNICATION_GROUP_ROLLOUT ?? 'pilot';
+  return mode === 'setup' || mode === 'pilot' || mode === 'all' ? mode : 'off';
+}
+
+export function controls(owner: string, scope: 'group' | 'organization' = 'group') {
+  const rollout = groupRollout();
   const pilot =
     process.env.COMMUNICATION_PILOT_IDS?.split(',')
       .map((s) => s.trim())
       .includes(owner) === true;
-  const wallet = process.env.COMMUNICATION_WALLET_ENABLED === 'true' && pilot;
+  const groupAccess = scope === 'group' && (rollout === 'setup' || rollout === 'all');
+  const wallet =
+    !!owner && rollout !== 'off' && process.env.COMMUNICATION_WALLET_ENABLED === 'true' && (groupAccess || pilot);
   const pricing = wallet && process.env.COMMUNICATION_PRICING_ENABLED === 'true';
   const billing =
     pricing && process.env.COMMUNICATION_BILLING_ENABLED === 'true' && process.env.WHATSAPP_BILLING_ENABLED === 'true';
@@ -18,6 +27,8 @@ export function controls(owner: string) {
       ? process.env.VERCEL_ENV !== 'production' && process.env.COMMUNICATION_TEST_SENDER_ID === env.WHATSAPP_PHONE_ID
       : process.env.VERCEL_ENV === 'production' && process.env.COMMUNICATION_TEST_SENDER_ID !== env.WHATSAPP_PHONE_ID;
   const dispatch =
+    rollout !== 'setup' &&
+    (rollout !== 'all' || process.env.WHATSAPP_INBOUND_ENABLED === 'true') &&
     environmentMatches &&
     billing &&
     !!env.WHATSAPP_PHONE_ID &&
@@ -35,6 +46,7 @@ export function controls(owner: string) {
     process.env.COMMUNICATION_TOPUPS_ENABLED === 'true' &&
     (env.MPESA_ENV === 'sandbox' || process.env.COMMUNICATION_LIVE_PAYMENTS_ENABLED === 'true');
   return {
+    rollout,
     wallet,
     pricing,
     dispatch,
@@ -59,8 +71,10 @@ export const permissions = {
 };
 export const monthStart = "date_trunc('month',now(),'Africa/Nairobi')";
 
-// Production stays restricted until the pilot has been reconciled. The same
-// restrictions can be exercised on a synthetic wallet without live credentials.
+// Only an explicit full release removes the production pilot limits.
+// A rehearsal can still force those limits on a synthetic wallet.
 export function singleUsePilot() {
-  return env.MPESA_ENV === 'production' || process.env.COMMUNICATION_SINGLE_USE_TEST === 'true';
+  return (
+    process.env.COMMUNICATION_SINGLE_USE_TEST === 'true' || (env.MPESA_ENV === 'production' && groupRollout() !== 'all')
+  );
 }

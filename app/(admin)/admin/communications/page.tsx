@@ -14,12 +14,15 @@ import {
   selectStyle,
   type Command,
 } from '@/components/communications/common';
+import { Rollout, type GroupStatus } from '@/components/communications/readiness';
 import { Disputes } from '@/components/communications/disputes';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { simulateWhatsAppUsage, kenyaLaunchSimulation } from '@/lib/messaging/whatsapp-cost-simulation';
 
 type Report = {
+  groups: GroupStatus[];
+  rollout: string;
   totals: Record<string, string>;
   breakdown: {
     version: string;
@@ -80,6 +83,7 @@ export default function Page() {
               'Gross margin': t.margin == null ? '—' : t.margin + '%',
             }}
           />
+          <Rollout groups={d.groups} mode={d.rollout} />
           <Disputes scope={scope} />
           <Panel title="WhatsApp activity">
             {!d.breakdown.length && <p>No activity this month.</p>}
@@ -150,7 +154,7 @@ export default function Page() {
               ))}
             </Panel>
           </div>
-          <TemplateRegistry command={command} templates={d.templates} />
+          <TemplateRegistry groups={d.groups} command={command} templates={d.templates} />
           <RateForm command={command} />
           <Panel title="Request an adjustment">
             <form
@@ -305,7 +309,16 @@ function Simulation() {
     </Panel>
   );
 }
-function TemplateRegistry({ command, templates }: { command: Command; templates: Report['templates'] }) {
+function TemplateRegistry({
+  command,
+  templates,
+  groups,
+}: {
+  command: Command;
+  templates: Report['templates'];
+  groups: GroupStatus[];
+}) {
+  const eligible = groups.filter((g) => g.eligible);
   return (
     <Panel title="Approved WhatsApp templates">
       <details>
@@ -314,22 +327,45 @@ function TemplateRegistry({ command, templates }: { command: Command; templates:
           className="mt-4 grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const fields = Object.fromEntries(new FormData(e.currentTarget));
-            command.mutate({
-              action: 'templates',
-              body: {
-                ...fields,
-                verified: true,
-                version: Number(fields.version),
-                variables: String(fields.variables)
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
+            const form = e.currentTarget;
+            const data = new FormData(form);
+            const target = data.get('groupId');
+            data.delete('groupId');
+            const fields = Object.fromEntries(data);
+            command.mutate(
+              {
+                action: 'templates',
+                body: {
+                  ...fields,
+                  ...(target === 'all' ? { groupIds: eligible.map((g) => g.id) } : { groupId: target }),
+                  verified: true,
+                  version: Number(fields.version),
+                  variables: String(fields.variables)
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                },
               },
-            });
+              { onSuccess: () => form.reset() },
+            );
           }}
         >
-          <Field label="Eligible group ID" name="groupId" />
+          <label>
+            Eligible groups
+            <select required className={selectStyle} name="groupId" defaultValue="">
+              <option value="" disabled>
+                Choose where to register
+              </option>
+              {eligible.length > 1 && eligible.length <= 500 && (
+                <option value="all">All {eligible.length} eligible groups</option>
+              )}
+              {eligible.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} · {g.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
           <Field label="Provider template ID" name="providerId" />
           <Field label="Exact template name" name="name" />
           <Field label="Language code" name="language" />
@@ -337,7 +373,7 @@ function TemplateRegistry({ command, templates }: { command: Command; templates:
           <label>
             Approved category
             <select name="category" className={selectStyle}>
-              {['utility', 'authentication', 'marketing'].map((c) => (
+              {['utility', 'marketing'].map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -366,7 +402,7 @@ function TemplateRegistry({ command, templates }: { command: Command; templates:
                 {t.name} · v{t.version} · {t.category} · {t.language}
               </strong>
               <p>
-                Group {t.group_id} · verified {when(t.verified_at)}
+                {groups.find((g) => g.id === t.group_id)?.name ?? t.group_id} · verified {when(t.verified_at)}
               </p>
             </div>
             <Button

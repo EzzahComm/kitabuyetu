@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { sendApprovedTemplate, type TemplateRequest } from '@/lib/integrations/whatsapp-client';
 import { ConflictError, ForbiddenError } from '@/lib/utils/errors';
 import { authorize } from './wallet';
-import { controls, requireEnabled } from './controls';
+import { controls, requireEnabled, singleUsePilot } from './controls';
 import { eligible, payer, template, type Recipient } from './quotes';
 import { settle } from './settlement';
 
@@ -27,7 +27,10 @@ async function claim(): Promise<TemplateRequest | false | null> {
       rows: [i],
     } =
       await db.query(`select i.id,i.wallet_id,i.member_id,q.group_id,q.actor,q.scheduled_at,q.parameters,q.template_id,q.sponsor_id,
- gm.role,q.quantity,q.recipients,r.expires_at,i.deadline,exists(select 1 from subscriptions where group_id=q.group_id and status in ('active','trial') and product='kitabu_yetu') entitled
+ gm.role,q.quantity,q.unit_cents,q.cost_mills,q.recipients,r.expires_at,i.deadline,
+ exists(select 1 from subscriptions s join groups g on g.id=s.group_id where s.group_id=q.group_id
+ and (g.workspace_modules is null or 'outreach'=any(g.workspace_modules))
+ and s.status in ('active','trial') and s.product='kitabu_yetu') entitled
  from communications.intents i join communications.quotes q on q.id=i.quote_id
  join communications.rates r on r.id=q.rate_id join group_members gm on gm.group_id=q.group_id and gm.member_id=q.actor
  where i.dispatch='queued' and i.billing='reserved' and i.run_at<=now() order by i.run_at,i.id limit 1 for update of i skip locked`);
@@ -46,6 +49,18 @@ async function claim(): Promise<TemplateRequest | false | null> {
       if (i.quantity > 1) await authorize(db, ctx, 'send_bulk');
       if (i.scheduled_at) await authorize(db, ctx, 'schedule');
       const t = await template(db, i.group_id, i.template_id);
+      if (singleUsePilot()) {
+        requireEnabled(
+          !i.sponsor_id &&
+            !i.scheduled_at &&
+            i.quantity === 1 &&
+            t.category === 'utility' &&
+            BigInt(i.unit_cents) <= 100n &&
+            BigInt(i.cost_mills) > 0n &&
+            i.member_id === process.env.COMMUNICATION_PILOT_RECIPIENT_ID &&
+            i.template_id === process.env.COMMUNICATION_PILOT_TEMPLATE_ID,
+        );
+      }
       const {
         recipients: [r],
       } = await eligible(db, i.group_id, [i.member_id], t.category);

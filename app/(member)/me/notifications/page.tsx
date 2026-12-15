@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ListSkeleton } from '@/components/shared/skeletons';
 import { cn, formatDateTime, getErrorMessage } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { MemberWhatsAppPreferences } from '@/components/communications/preferences';
 import { smsApi } from '@/lib/api/endpoints';
 import { useMyNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from '@/hooks/use-member';
 
@@ -96,6 +97,7 @@ export default function NotificationsPage() {
       </div>
 
       <SmsPreferenceCard />
+      <MemberWhatsAppPreferences />
 
       {isLoading ? (
         <ListSkeleton rows={4} />

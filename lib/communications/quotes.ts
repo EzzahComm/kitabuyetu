@@ -69,6 +69,8 @@ export async function template(db: PoolClient, group: string, id: string) {
     [group, id, env.WHATSAPP_BUSINESS_ID, env.WHATSAPP_PHONE_ID],
   );
   if (!t) throw new ConflictError('No active approved template for this sender.');
+  if (t.category === 'authentication')
+    throw new ConflictError('Authentication templates cannot be used for group campaigns.');
   return t;
 }
 
@@ -88,7 +90,8 @@ export async function payer(db: PoolClient, ctx: TenantContext, category: string
  for update of w for share of a,s`,
     [sponsorId, ctx.groupId, category, ctx.role],
   );
-  if (!w || !controls(w.organization_id).sponsorship) throw new ForbiddenError('Sponsorship unavailable');
+  if (!w || !controls(w.organization_id, 'organization').sponsorship)
+    throw new ForbiddenError('Sponsorship unavailable');
   return w;
 }
 

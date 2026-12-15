@@ -45,7 +45,7 @@ async function bindIdentity(
 }
 
 export async function startTopup(ctx: TenantContext, input: unknown) {
-  const flags = controls(ctx.groupId || ctx.organizationId!);
+  const flags = controls(ctx.groupId || ctx.organizationId!, ctx.groupId ? 'group' : 'organization');
   requireEnabled(flags.topups);
   const p = z
     .object({

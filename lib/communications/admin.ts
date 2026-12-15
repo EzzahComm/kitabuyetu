@@ -5,7 +5,8 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/utils/error
 import { pricingRules, category, calculatePrice } from './pricing';
 import { audit } from './wallet';
 import { settle } from './settlement';
-import { monthStart } from './controls';
+import { groupReadiness } from './readiness';
+import { groupRollout, monthStart } from './controls';
 
 const uuid = z.string().uuid(),
   date = z.string().datetime(),
@@ -24,11 +25,12 @@ const price = z
   .strict();
 const approved = z
   .object({
-    groupId: uuid,
+    groupId: uuid.optional(),
+    groupIds: z.array(uuid).min(1).max(500).optional(),
     providerId: z.string().regex(/^\d{1,30}$/),
     name: z.string().regex(/^[a-z0-9_]{1,80}$/),
     language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/),
-    category,
+    category: z.enum(['utility', 'marketing']),
     version: z.number().int().positive(),
     purpose: reason,
     variables: z.array(z.string().min(1).max(50)).max(12),
@@ -60,27 +62,34 @@ export async function manage(db: PoolClient, actor: string, action: string, inpu
       const slots = p.body.match(/{{\d+}}/g) ?? [];
       if (slots.length !== p.variables.length || slots.some((s, n) => s !== '{{' + (n + 1) + '}}'))
         throw new ValidationError('Use consecutive numbered body placeholders.');
-      id = (
-        await db.query(
-          `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,variables,body,approved_by,verified_at)
- values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()) returning id`,
-          [
-            p.groupId,
-            p.providerId,
-            env.WHATSAPP_BUSINESS_ID,
-            env.WHATSAPP_PHONE_ID,
-            p.name,
-            p.language,
-            p.version,
-            p.category,
-            p.purpose,
-            p.variables,
-            p.body,
-            actor,
-          ],
-        )
-      ).rows[0].id;
-      break;
+      if (!!p.groupId === !!p.groupIds) throw new ValidationError('Choose one group or a list of groups.');
+      const groups = p.groupIds ?? [p.groupId!];
+      const eligible = new Set(
+        (await groupReadiness(db, p.groupId ?? null)).filter((g) => g.eligible).map((g) => g.id),
+      );
+      if (new Set(groups).size !== groups.length || groups.some((group) => !eligible.has(group)))
+        throw new ValidationError('Refresh the group list and select eligible groups only.');
+      // One statement keeps the entire selection atomic on a version conflict.
+      const { rows } = await db.query<{ id: string }>(
+        `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,variables,body,approved_by,verified_at)
+ select group_id,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now() from unnest($1::uuid[]) as selected(group_id) returning id`,
+        [
+          groups,
+          p.providerId,
+          env.WHATSAPP_BUSINESS_ID,
+          env.WHATSAPP_PHONE_ID,
+          p.name,
+          p.language,
+          p.version,
+          p.category,
+          p.purpose,
+          p.variables,
+          p.body,
+          actor,
+        ],
+      );
+      for (const row of rows) await audit(db, actor, action, row.id);
+      return { id: rows[0].id, count: rows.length };
     }
     case 'archive': {
       id = z.object({ id: uuid }).strict().parse(input).id;
@@ -233,5 +242,6 @@ export async function analytics(db: PoolClient) {
   const templates = await query(
     'select id,group_id,name,category,language,version,verified_at from communications.templates where archived_at is null order by verified_at desc limit 100',
   );
-  return { totals, breakdown, wallets, prices, approvals, exceptions, templates };
+  const groups = await groupReadiness(db, null);
+  return { totals, breakdown, wallets, prices, approvals, exceptions, templates, groups, rollout: groupRollout() };
 }

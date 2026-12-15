@@ -813,3 +813,88 @@ it('limits a pilot wallet to one authorized prompt and one utility reservation a
     process.env = original;
   }
 });
+
+describe('group rollout', () => {
+  const original = process.env;
+  beforeEach(() => {
+    process.env = { ...original, COMMUNICATION_GROUP_ROLLOUT: 'setup', WHATSAPP_INBOUND_ENABLED: 'true' };
+  });
+  afterEach(() => {
+    process.env = original;
+  });
+
+  it('opens setup for non-pilot groups and blocks funding and reservations until launch', async () => {
+    const { ctx, p } = await setup(2);
+    delete process.env.COMMUNICATION_PILOT_IDS;
+    const summary = () => run((db) => overview(db, ctx));
+    expect((await summary()).readiness).toMatchObject({ eligible: true, matched: 2, deliveryEnabled: false });
+    await expect(prompt(ctx)).rejects.toThrow('disabled');
+    const q = await run((db) => quote(db, ctx, p));
+    await expect(run((db) => reserve(db, ctx, { quoteId: q.id }))).rejects.toThrow('disabled');
+    expect(initiateStkPush).not.toHaveBeenCalled();
+    process.env.COMMUNICATION_GROUP_ROLLOUT = 'all';
+    expect((await summary()).flags.topups).toBe(true);
+    await fund(ctx);
+    await fund(ctx);
+    await run((db) => reserve(db, ctx, { quoteId: q.id }));
+    await dispatchOne();
+    expect(sendApprovedTemplate).toHaveBeenCalledTimes(1);
+    process.env.COMMUNICATION_GROUP_ROLLOUT = 'setup';
+    await dispatchOne();
+    expect(sendApprovedTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers approved versions across eligible groups and rejects partial or invalid batches', async () => {
+    const { ctx } = await setup();
+    const second = await createTestGroup('chairperson');
+    const groups = [ctx.groupId, second.groupId];
+    const template = {
+      providerId: '1234',
+      name: 'meeting',
+      language: 'en',
+      version: 1,
+      category: 'utility',
+      purpose: 'Meeting reminder',
+      variables: [],
+      body: 'Meeting today',
+      verified: true,
+    };
+    const register = (groupIds: string[], category = 'utility') =>
+      run((db) => manage(db, ctx.userId, 'templates', { ...template, category, groupIds }));
+    await expect(register([...groups, randomUUID()])).rejects.toThrow('eligible groups');
+    await expect(register(groups, 'authentication')).rejects.toThrow();
+    await expect(register(groups)).resolves.toMatchObject({ count: 2 });
+    const third = await createTestGroup('chairperson');
+    await expect(register([third.groupId, ctx.groupId])).rejects.toThrow();
+    const report = await run(analytics);
+    expect(report.templates.filter((t) => t.name === 'meeting')).toHaveLength(2);
+    expect(report.groups.find((g) => g.id === third.groupId)?.templates).toBe(0);
+    expect((await run((db) => overview(db, ctx))).readiness?.id).toBe(ctx.groupId);
+    expect(await rawQuery("select id from communications.audit where action='templates'")).toHaveLength(2);
+  });
+
+  it('releases queued reservations if the group disables outreach', async () => {
+    const { ctx, p, w } = await setup();
+    process.env.COMMUNICATION_GROUP_ROLLOUT = 'all';
+    await fund(ctx);
+    const q = await run((db) => quote(db, ctx, p));
+    await run((db) => reserve(db, ctx, { quoteId: q.id }));
+    await rawQuery("update groups set workspace_modules=ARRAY['welfare'] where id=$1", [ctx.groupId]);
+    await dispatchOne();
+    expect(sendApprovedTemplate).not.toHaveBeenCalled();
+    expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
+    expect((await run(analytics)).groups.find((g) => g.id === ctx.groupId)?.eligible).toBe(false);
+  });
+
+  it('requires a current matching opt-in before allowing a group to request payment', async () => {
+    const { ctx } = await setup();
+    process.env.COMMUNICATION_GROUP_ROLLOUT = 'all';
+    await run((db) => preferences(db, ctx, { category: 'utility', allowed: false }));
+    await run((db) => preferences(db, ctx, { category: 'marketing', allowed: true }));
+    const summary = await run((db) => overview(db, ctx));
+    expect(summary.readiness).toMatchObject({ matched: 0, optedIn: 1 });
+    expect(summary.flags.topups).toBe(false);
+    await expect(prompt(ctx)).rejects.toThrow('disabled');
+    expect(initiateStkPush).not.toHaveBeenCalled();
+  });
+});

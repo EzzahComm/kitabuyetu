@@ -1,6 +1,19 @@
 # Controlled release
 
-Current disposition is engineering review only. No production migration, live payment, outbound message or automatic activation is authorized. No credentials belong in the repository or PR.
+Separate group setup from paid delivery. Keep credentials out of the repository and PR.
+
+## Group rollout
+
+Use `COMMUNICATION_GROUP_ROLLOUT` in the intended deployment environment. Redeploy after changing server settings.
+
+- `setup` opens setup to groups with wallet access enabled. Keep live payment, top-up, billing and sending switches off. This mode blocks new reservations, payment prompts and dispatch even if those switches change. Enable `COMMUNICATION_WALLET_ENABLED` and `COMMUNICATION_PRICING_ENABLED` for setup and verified estimates. No consent, credit, template or price is seeded.
+- `pilot` (the default) restricts wallet access to explicit IDs. The production pilot uses the single-use limits below.
+- `all` removes single-use pilot limits for group rollout. Require a successful isolated rehearsal, verified live pilot, finance approval and working signed inbound STOP handling before selecting it. Delivery requires `WHATSAPP_INBOUND_ENABLED=true`, the approved sender and all applicable billing and provider settings. Organization wallets still need explicit owner IDs.
+- Any other value disables wallet access. To pause new spending and keep reconciliation running, use `setup` with the wallet enabled. Queued sends lose eligibility when claimed and release their holds. Reconcile any provider attempts already in progress.
+
+Check **Admin → Communications → Group WhatsApp rollout** for active groups. Eligibility requires an active or trial Kitabu Yetu subscription and Communications and outreach access. Confirm the configured business and phone with Meta. Register an approved utility or marketing template for one group or the listed eligible groups. Verify the exact provider version, body, placeholders, language and purpose before submitting. Resolve duplicate active versions before retrying a batch.
+
+Register a verified current Kenya rate for the template category starting at quantity one. Members enable WhatsApp in their profile and opt in per group and category under **Communications**. A matching active number is required before a group can request funding. Check wallet status, budget and payment limits separately. Setup readiness does not prove delivery, available funds or provider approval.
 
 ## Provider isolation
 
@@ -29,7 +42,7 @@ Production credentials require both VERCEL_ENV=production and MPESA_ENV=producti
 | WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN                                                                                      | Secret-managed API access, signature validation and callback challenge                                                                      |
 | MPESA_ENV, MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY, MPESA_CALLBACK_BASE_URL, MPESA_CALLBACK_TOKEN, MPESA_DURABLE_ACK | Existing Daraja environment, checkout and durable callback configuration. Existing production credential prerequisites remain in lib/env.ts |
 
-All new spending gates require explicit true and identified pilot owners. Absent values leave the feature off. There is no cash migration path for SMS. COMMUNICATION_SMS_MIGRATION_ENABLED and personal wallet activation are intentionally unsupported. No credentials alone can start billing.
+All new spending gates require explicit true and the applicable rollout scope. Absent values leave the feature off. There is no cash migration path for SMS. COMMUNICATION_SMS_MIGRATION_ENABLED and personal wallet activation are intentionally unsupported. No credentials alone can start billing.
 
 ## Gates
 
@@ -64,4 +77,4 @@ Disable live sends, scheduled campaigns, new top-ups and new reservations first.
 
 ## Single-use production pilot
 
-Production permits one KES 100 prompt and one immediate, unsponsored utility reservation up to KES 1 including tax per authorized group wallet. Require verified cost, consent, and a matching registered payer phone. Set COMMUNICATION_PILOT_PAYER_ID and COMMUNICATION_PILOT_RECIPIENT_ID to verified member UUIDs, and COMMUNICATION_PILOT_TEMPLATE_ID to the approved internal template UUID. Keep identifiers in server configuration only. Use COMMUNICATION_SINGLE_USE_TEST=true to rehearse these limits with synthetic data. A failed prompt or released reservation still consumes its slot. Review evidence before any change to these limits.
+In pilot mode production permits one KES 100 prompt and one immediate, unsponsored utility reservation up to KES 1 including tax per authorized group wallet. Require verified cost, consent, and a matching registered payer phone. Set COMMUNICATION_PILOT_PAYER_ID and COMMUNICATION_PILOT_RECIPIENT_ID to verified member UUIDs, and COMMUNICATION_PILOT_TEMPLATE_ID to the approved internal template UUID. Keep identifiers in server configuration only. Use COMMUNICATION_SINGLE_USE_TEST=true to rehearse these limits with synthetic data. A failed prompt or released reservation still consumes its slot. Review evidence before any change to these limits.
