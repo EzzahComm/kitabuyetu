@@ -130,17 +130,18 @@ export const organizationService = {
     });
   },
 
-  /**
-   * White-label branding — logo + primary color only (migration 109,
-   * ORGANIZATION_LOGIN_ARCHITECTURE_AUDIT.md Phase 4; custom domain
-   * explicitly deferred, see the audit's Phase 4/Phase 5 notes).
-   */
-  async getBranding(ctx: TenantContext): Promise<OrganizationBranding> {
+  async getBranding(ctx: TenantContext) {
     await this.assertOrganizationCoordinator(ctx);
     return withDb(ctx, async (client) => {
-      const { rows } = await client.query<OrganizationBranding>(
-        `SELECT logo_url AS "logoUrl", primary_color AS "primaryColor" FROM organizations WHERE id = $1`,
-        [ctx.organizationId],
+      const { rows } = await client.query<
+        OrganizationBranding & { name: string; enabled: boolean; organizationId: string }
+      >(
+        `
+ SELECT o.name,o.id AS "organizationId",o.logo_url AS "logoUrl",o.primary_color AS "primaryColor",
+ EXISTS (SELECT FROM organization_subscriptions s WHERE s.organization_id=o.id AND s.status='active'
+ AND s.plan_type='premium_plus' AND s.white_label_branding) AS enabled
+ FROM organizations o WHERE o.id=$1 AND o.is_active`,
+        [orgId(ctx)],
       );
       if (!rows[0]) throw new NotFoundError('Organization', ctx.organizationId ?? '');
       return rows[0];
@@ -185,11 +186,11 @@ export const organizationService = {
           'organization',
           ctx.organizationId,
           JSON.stringify({
-            logo_url: prev?.logoUrl,
+            logo_url: prev?.logoUrl?.startsWith('data:') ? '[uploaded logo]' : prev?.logoUrl,
             primary_color: prev?.primaryColor,
           }),
           JSON.stringify({
-            logo_url: updated.logoUrl,
+            logo_url: updated.logoUrl?.startsWith('data:') ? '[uploaded logo]' : updated.logoUrl,
             primary_color: updated.primaryColor,
           }),
         ],

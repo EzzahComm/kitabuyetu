@@ -1,3 +1,4 @@
+import { safeLogo } from '@/lib/enterprise-host';
 import { z } from 'zod/v3';
 
 // Shared with app/api/v1/organization/programs/route.ts and
@@ -295,7 +296,12 @@ export const DisbursementActionSchema = z.discriminatedUnion('action', [
 ]);
 
 export const BrandingSchema = z.object({
-  logoUrl: z.string().url().max(2048).optional().nullable(),
+  logoUrl: z
+    .string()
+    .max(65536)
+    .refine((value) => !!safeLogo(value), 'Use a small PNG or an HTTPS logo address')
+    .optional()
+    .nullable(),
   primaryColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, 'Must be a hex color like #16a34a')

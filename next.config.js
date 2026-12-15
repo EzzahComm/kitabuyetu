@@ -1,4 +1,10 @@
 const path = require('path');
+const logoOrigins = (process.env.ENTERPRISE_LOGO_HOSTS || '')
+  .split(',')
+  .map((host) => host.trim().toLowerCase())
+  .filter((host) => /^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(host))
+  .map((host) => 'https://' + host)
+  .join(' ');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -67,7 +73,7 @@ const nextConfig = {
                 : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: blob: https://www.google-analytics.com https://www.googletagmanager.com",
+              `img-src 'self' data: blob: https://www.google-analytics.com https://www.googletagmanager.com ${logoOrigins}`.trim(),
               // Google tag (G-7BM93MVBVY) measurement endpoints
               "connect-src 'self' https://*.supabase.co https://*.upstash.io https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
               "frame-ancestors 'self'",
