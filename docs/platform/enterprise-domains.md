@@ -15,6 +15,23 @@ The name comes from the organisation profile. Under Enterprise → White-label, 
 5. Attach the verified hostname to the same Vercel project, follow the provider's DNS instructions and confirm HTTPS certificate issuance. The app does not modify DNS or provider resources. Keep the production deployment separate from staging. Use a fresh browser to check the host root, the canonical sign-in destination and the selected workspace for two different organisations. Confirm that an unverified host shows no customer branding, that the welcome page has no credentials form and that no customer-specific response is cached across hosts.
 6. Repeat in production only after staging approval. Keep the shared sign-in link available. Recheck coverage, renewal and ownership at customer offboarding. DNS checks occur on verification and renewal, not on every visit.
 
+## Kitabu Yetu-managed subdomain
+
+To reserve one Kitabu Yetu subdomain for a specific organisation, set
+`ENTERPRISE_MANAGED_DOMAIN` to `hostname=organisation-uuid` in the appropriate
+deployment environment. Use the exact lowercase hostname, with no spaces around
+the equals sign. This setting enables routing for that address independently of
+the general custom-domain configuration. Keep the hostname out of
+`ENTERPRISE_PLATFORM_HOSTS` if general routing is enabled. The corporate
+addresses and all other Kitabu Yetu subdomains remain reserved.
+
+Request and verify the address using the normal TXT flow in Enterprise White-label
+settings. A platform super admin can also use Custom address in the assigned
+organisation's Backoffice record. When repointing an existing public website,
+verify the TXT record and the branded sign-in page on the canonical origin
+before moving the Vercel hostname. Keep the previous Vercel project available
+for rollback.
+
 ## Removal and rollback
 
 Remove the address in the organisation settings, then detach it in Vercel and remove the corresponding DNS records. If necessary, support can detach the host at the provider immediately. Before disabling routing or rolling back the proxy, detach **all** customer hostnames from the shared project so they cannot render normal application routes. Retain the table and audit records. A downgrade suppresses white-label rendering without erasing stored settings.

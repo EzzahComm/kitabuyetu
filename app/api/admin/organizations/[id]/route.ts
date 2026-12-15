@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod/v3';
 import { withPlatformRole } from '@/lib/auth/middleware';
+import { canManagePlatformDomain } from '@/lib/enterprise-host';
 import { ok, badRequest, notFound } from '@/lib/utils/response';
 import { getOrganizationDetail, setOrganizationActive } from '@/lib/services/admin-organizations.service';
 
@@ -11,7 +12,14 @@ export function GET(req: NextRequest, { params }: { params: Promise<{ id: string
     const { id } = await params;
     const org = await getOrganizationDetail(id);
     if (!org) return notFound('Organization not found');
-    return ok({ ...org, canEditStaff: auth.platformRole === 'super_admin' });
+    return ok({
+      ...org,
+      canEditStaff: auth.platformRole === 'super_admin',
+      canManageDomain:
+        auth.platformRole === 'super_admin' &&
+        (!auth.organizationLocked || auth.organizationId === id) &&
+        canManagePlatformDomain(id),
+    });
   });
 }
 

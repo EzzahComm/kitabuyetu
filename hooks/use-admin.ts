@@ -103,6 +103,7 @@ type AdminMemberDetail = Awaited<ReturnType<typeof getAdminMemberDetail>>;
 type AdminOrgList = Awaited<ReturnType<typeof listOrganizations>>;
 type AdminOrgDetail = NonNullable<Awaited<ReturnType<typeof getOrganizationDetail>>> & {
   canEditStaff: boolean;
+  canManageDomain: boolean;
 };
 // The route's request body is WIDER than createOrganization()'s own service
 // signature — it also requires a plan (organization-plan.service.ts's own

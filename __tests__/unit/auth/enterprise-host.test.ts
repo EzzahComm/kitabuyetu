@@ -1,11 +1,14 @@
 import { NextRequest } from 'next/server';
 import { proxy } from '@/proxy';
-import { domainName, entryHost, safeLogo } from '@/lib/enterprise-host';
+import { domainName, entryHost, managedDomainOrganization, safeLogo } from '@/lib/enterprise-host';
 
 const prior = process.env.ENTERPRISE_PLATFORM_HOSTS;
+const priorManaged = process.env.ENTERPRISE_MANAGED_DOMAIN;
 afterEach(() => {
   if (prior === undefined) delete process.env.ENTERPRISE_PLATFORM_HOSTS;
   else process.env.ENTERPRISE_PLATFORM_HOSTS = prior;
+  if (priorManaged === undefined) delete process.env.ENTERPRISE_MANAGED_DOMAIN;
+  else process.env.ENTERPRISE_MANAGED_DOMAIN = priorManaged;
 });
 it('requires explicit routing activation and exact platform aliases', async () => {
   delete process.env.ENTERPRISE_PLATFORM_HOSTS;
@@ -32,6 +35,31 @@ it('requires explicit routing activation and exact platform aliases', async () =
   expect(response.headers.get('cache-control')).toContain('no-store');
   expect((await proxy(req('/api/admin/organization/branding'))).status).toBe(404);
   expect((await proxy(req('/admin-login'))).status).toBe(404);
+});
+it('routes only the explicitly configured managed hostname without opening platform routes', async () => {
+  const host = 'pilot.kitabuyetu.co.ke';
+  const owner = 'b1b28071-abc9-4ccb-ba28-aec8c37538d9';
+  process.env.ENTERPRISE_PLATFORM_HOSTS = 'app.example.org';
+  process.env.ENTERPRISE_MANAGED_DOMAIN = host + '=invalid';
+  expect(domainName(host)).toBeNull();
+  process.env.ENTERPRISE_MANAGED_DOMAIN = host + '=' + owner;
+  expect(managedDomainOrganization(host)).toBe(owner);
+  expect(domainName('other.kitabuyetu.co.ke')).toBeNull();
+  expect(entryHost('PILOT.kitabuyetu.co.ke:443')).toBe(host);
+  const req = (path: string) => new NextRequest('https://' + host + path, { headers: { host } });
+  expect((await proxy(req('/'))).headers.get('x-middleware-rewrite')).toContain('domain=' + host);
+  expect((await proxy(req('/admin-login'))).status).toBe(404);
+  delete process.env.ENTERPRISE_PLATFORM_HOSTS;
+  expect(entryHost(host)).toBe(host);
+  expect(entryHost('portal.example.org')).toBeUndefined();
+  expect(entryHost('kitabuyetu.vercel.app')).toBeUndefined();
+  expect((await proxy(req('/admin-login'))).status).toBe(404);
+  process.env.ENTERPRISE_MANAGED_DOMAIN = 'www.kitabuyetu.co.ke=' + owner;
+  expect(entryHost('www.kitabuyetu.co.ke')).toBeUndefined();
+  process.env.ENTERPRISE_MANAGED_DOMAIN = host + '=' + owner;
+  process.env.ENTERPRISE_PLATFORM_HOSTS = 'app.example.org,' + host;
+  expect(domainName(host)).toBeNull();
+  expect(entryHost(host)).toBeUndefined();
 });
 it('only displays HTTPS logos without embedded credentials', () => {
   expect(safeLogo('http://example.org/logo')).toBeNull();

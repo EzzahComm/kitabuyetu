@@ -1,8 +1,16 @@
 import { Resolver } from 'node:dns/promises';
+import { z } from 'zod';
 import { withAdminDb, withDb, type TenantContext } from '@/lib/db';
 import { ConflictError, ForbiddenError, ValidationError } from '@/lib/utils/errors';
 import { assertWhiteLabelAccess } from './organization-plan.service';
-import { domainName, platformHosts, safeLogo, type DomainRecord, type PortalBrand } from '@/lib/enterprise-host';
+import {
+  domainName,
+  managedDomainOrganization,
+  platformHosts,
+  safeLogo,
+  type DomainRecord,
+  type PortalBrand,
+} from '@/lib/enterprise-host';
 
 const verificationCutoff = "now() - interval '90 days'";
 const fields = `id,hostname,challenge,verified_at AS "verifiedAt",verified_at + interval '90 days' AS "expiresAt",
@@ -13,6 +21,13 @@ function org(ctx: TenantContext) {
   if (!ctx.organizationId || !['organization_coordinator', 'super_admin'].includes(ctx.role))
     throw new ForbiddenError();
   return ctx.organizationId;
+}
+
+function organizationDomainName(input: string, organizationId: string): string | null {
+  const host = domainName(input);
+  if (!host) return null;
+  const managedOwner = managedDomainOrganization(host);
+  return !managedOwner || managedOwner === organizationId.toLowerCase() ? host : null;
 }
 export async function domainSettings(ctx: TenantContext) {
   const id = org(ctx);
@@ -27,7 +42,12 @@ export async function domainSettings(ctx: TenantContext) {
   });
 }
 
-export type DomainAction = { action: 'request'; hostname: string } | { action: 'verify' | 'remove'; id: string };
+export const domainActionSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('request'), hostname: z.string().max(230) }),
+  z.strictObject({ action: z.literal('verify'), id: z.uuid() }),
+  z.strictObject({ action: z.literal('remove'), id: z.uuid() }),
+]);
+export type DomainAction = z.infer<typeof domainActionSchema>;
 export async function changeDomain(ctx: TenantContext, action: DomainAction) {
   const id = org(ctx);
   // DNS requests run outside the database transaction. Recheck the exact
@@ -35,7 +55,8 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
   let proof: DomainRecord | undefined;
   if (action.action === 'verify') {
     proof = (await domainSettings(ctx)).find((row) => row.id === action.id);
-    if (!proof || !domainName(proof.hostname)) throw new ValidationError('Request a new verification record.');
+    if (!proof || !organizationDomainName(proof.hostname, id))
+      throw new ValidationError('Request a new verification record.');
     const resolver = new Resolver({ timeout: 2500, tries: 1 });
     const records = await resolver.resolveTxt('_kitabuyetu.' + proof.hostname + '.').catch(() => []);
     if (!records.some((parts) => parts.join('') === 'ky=' + proof!.challenge))
@@ -47,7 +68,7 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id]);
       let host: string;
       if (action.action === 'request') {
-        const normalized = domainName(action.hostname);
+        const normalized = organizationDomainName(action.hostname, id);
         if (!normalized) throw new ValidationError('Enter a public hostname without a scheme, port or path.');
         host = normalized;
         await db.query('DELETE FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NULL', [id]);
@@ -92,7 +113,9 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
 // Public projection is resolved afresh. A hostname never establishes identity.
 export async function publicBrand(input: string): Promise<PortalBrand | null> {
   const host = domainName(input);
-  if (!host || !platformHosts().length) return null;
+  if (!host) return null;
+  const managedOwner = managedDomainOrganization(host) ?? null;
+  if (!managedOwner && !platformHosts().length) return null;
   return withAdminDb(async (db) => {
     const row = (
       await db.query<PortalBrand>(
@@ -101,8 +124,9 @@ export async function publicBrand(input: string): Promise<PortalBrand | null> {
  JOIN organization_subscriptions s ON s.organization_id=o.id AND s.status='active' AND s.plan_type='premium_plus' AND s.white_label_branding
  JOIN enterprise_coverage c ON c.organization_id=o.id
  WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
- AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())`,
-        [host],
+ AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())
+ AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)`,
+        [host, managedOwner],
       )
     ).rows[0];
     return row ? { ...row, logoUrl: safeLogo(row.logoUrl) } : null;
