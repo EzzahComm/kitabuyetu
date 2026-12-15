@@ -10,6 +10,7 @@ import { backofficeHeaders, buildRequest } from './helpers/request';
 
 const host = 'portal.example.org';
 const prior = process.env.ENTERPRISE_PLATFORM_HOSTS;
+const priorManaged = process.env.ENTERPRISE_MANAGED_DOMAIN;
 beforeEach(async () => {
   await resetDatabase();
   process.env.ENTERPRISE_PLATFORM_HOSTS = 'www.kitabuyetu.co.ke';
@@ -18,6 +19,8 @@ afterEach(async () => {
   jest.restoreAllMocks();
   if (prior === undefined) delete process.env.ENTERPRISE_PLATFORM_HOSTS;
   else process.env.ENTERPRISE_PLATFORM_HOSTS = prior;
+  if (priorManaged === undefined) delete process.env.ENTERPRISE_MANAGED_DOMAIN;
+  else process.env.ENTERPRISE_MANAGED_DOMAIN = priorManaged;
   await resetDatabase();
 });
 async function setup() {
@@ -76,4 +79,22 @@ it('uses the signed-in organisation and supports removal', async () => {
   } = await (await GET(buildRequest(path, { headers }))).json();
   expect((await send({ action: 'remove', id: row.id })).status).toBe(200);
   expect(await domainSettings(a)).toEqual([]);
+});
+it('requires both the configured organisation and DNS proof for a managed platform hostname', async () => {
+  const a = await setup();
+  const b = await setup();
+  const managedHost = 'pilot.kitabuyetu.co.ke';
+  process.env.ENTERPRISE_MANAGED_DOMAIN = managedHost + '=' + a.organizationId;
+  await expect(changeDomain(b, { action: 'request', hostname: managedHost })).rejects.toThrow(/hostname/);
+  await changeDomain(a, { action: 'request', hostname: managedHost });
+  const [pending] = await domainSettings(a);
+  expect(await publicBrand(managedHost)).toBeNull();
+  const dns = jest.spyOn(Resolver.prototype, 'resolveTxt').mockResolvedValue([['ky=wrong']]);
+  await expect(changeDomain(a, { action: 'verify', id: pending.id })).rejects.toThrow(/TXT/);
+  dns.mockResolvedValue([['ky=' + pending.challenge]]);
+  await changeDomain(a, { action: 'verify', id: pending.id });
+  expect(await publicBrand(managedHost)).not.toBeNull();
+  process.env.ENTERPRISE_MANAGED_DOMAIN = managedHost + '=' + b.organizationId;
+  expect(await publicBrand(managedHost)).toBeNull();
+  await expect(changeDomain(a, { action: 'verify', id: pending.id })).rejects.toThrow(/verification record/);
 });

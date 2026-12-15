@@ -8,11 +8,26 @@ export function platformHosts() {
   const canonical = new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://www.kitabuyetu.co.ke').hostname;
   return [...hosts, canonical, 'www.kitabuyetu.co.ke', 'kitabuyetu.co.ke'];
 }
+export function managedDomainOrganization(host: string): string | undefined {
+  if (!host.endsWith('.kitabuyetu.co.ke')) return undefined;
+  const [hostname, organizationId, extra] = (process.env.ENTERPRISE_MANAGED_DOMAIN ?? '').trim().split('=');
+  if (
+    host === hostname &&
+    extra === undefined &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId ?? '')
+  )
+    return organizationId.toLowerCase();
+  return undefined;
+}
+
 export function domainName(input: string) {
   const host = input.trim().toLowerCase();
   if (host.length > 230 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)) return null;
   if (
-    /(?:^|\.)(?:local|internal|localhost|test|invalid|example|onion|arpa|vercel\.app|kitabuyetu\.co\.ke)$/.test(host) ||
+    /(?:^|\.)(?:local|internal|localhost|test|invalid|example|onion|arpa|vercel\.app)$/.test(host) ||
+    host === 'kitabuyetu.co.ke' ||
+    host === 'www.kitabuyetu.co.ke' ||
+    (host.endsWith('.kitabuyetu.co.ke') && !managedDomainOrganization(host)) ||
     platformHosts().includes(host)
   )
     return null;
