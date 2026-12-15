@@ -1,16 +1,40 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { CalendarDays, ArrowRight } from 'lucide-react';
-import { eventClock, eventGroups, eventState, type CommunityEvent } from '@/lib/cms/community';
+import {
+  eventClock,
+  eventGroups,
+  eventState,
+  registrationDeadline,
+  registrationOpen,
+  type CommunityEvent,
+} from '@/lib/cms/community';
 import { getCommunityEvents, urlForImage } from '@/lib/cms/sanity';
 import { FinanzaSection, btnOutline } from './finanza';
 
+const format = new Intl.DateTimeFormat('en-KE', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Africa/Nairobi',
+});
+
+export function RegistrationStatus({ event, now }: { event: CommunityEvent; now: number }) {
+  if (!event.registrationUrl || event.status !== 'Scheduled' || now >= Date.parse(event.endsAt)) return null;
+  const deadline = new Date(registrationDeadline(event));
+  return (
+    <p className="text-sm font-semibold text-brand-700">
+      {registrationOpen(event, now) ? (
+        <>
+          Registration closes <time dateTime={deadline.toISOString()}>{format.format(deadline)} EAT</time>
+        </>
+      ) : (
+        'Registration closed'
+      )}
+    </p>
+  );
+}
+
 export function EventTime({ event: e }: { event: CommunityEvent }) {
-  const format = new Intl.DateTimeFormat('en-KE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Africa/Nairobi',
-  });
   return (
     <p className="text-sm text-finanza-text">
       {format.formatRange(new Date(e.startsAt), new Date(e.endsAt))} EAT · {e.venue}
@@ -42,6 +66,7 @@ function EventCard({ event: e, now }: { event: CommunityEvent; now: number }) {
         </span>
         <h3 className="my-1 font-display text-xl font-bold text-finanza-dark">{e.title}</h3>
         <EventTime event={e} />
+        <RegistrationStatus event={e} now={now} />
         {state === 'Past' && e.replayUrl && (
           <span className="text-sm font-semibold text-brand-700">Replay available</span>
         )}
@@ -52,7 +77,7 @@ function EventCard({ event: e, now }: { event: CommunityEvent; now: number }) {
 }
 
 export async function EventsSection({ home = false }: { home?: boolean }) {
-  const events = await getCommunityEvents(home);
+  const events = await getCommunityEvents({ home });
   const now = eventClock();
   const { current, past, changes, featured } = eventGroups(events ?? [], now);
   if (home && !featured && !past.length && !changes.length) return null;

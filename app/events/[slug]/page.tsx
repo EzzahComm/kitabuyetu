@@ -3,14 +3,14 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { getCommunityEvents, urlForImage } from '@/lib/cms/sanity';
 import { eventClock, eventState, registrationOpen } from '@/lib/cms/community';
-import { EventTime } from '@/components/marketing/community-events';
+import { EventTime, RegistrationStatus } from '@/components/marketing/community-events';
 import { PageShell } from '@/components/marketing/page-shell';
 import { btnPrimary } from '@/components/marketing/finanza';
 import { marketingMetadata } from '@/components/marketing/page-metadata';
 
 type Props = { params: Promise<{ slug: string }> };
 const find = cache(async (slug: string) => {
-  const events = await getCommunityEvents();
+  const events = await getCommunityEvents({ slug });
   if (!events) throw Error('Event listings unavailable');
   return events.find((e) => e.slug === slug) ?? notFound();
 });
@@ -40,12 +40,11 @@ export default async function EventPage({ params }: Props) {
       {banner && <Image src={banner} alt="" width={960} height={540} className="h-auto rounded-xl" />}
       <p>{e.summary}</p>
       {e.admission && <p>{e.admission}</p>}
-      {registrationOpen(e, now) ? (
+      <RegistrationStatus event={e} now={now} />
+      {registrationOpen(e, now) && (
         <a className={btnPrimary} href={e.registrationUrl!}>
           Register now
         </a>
-      ) : (
-        e.registrationUrl && state !== 'Past' && <p>Registration closed</p>
       )}
       {state === 'Past' && (
         <>
