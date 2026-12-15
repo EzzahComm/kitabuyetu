@@ -8,6 +8,25 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 
+const expiryFormat = new Intl.DateTimeFormat('en-KE', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Africa/Nairobi',
+});
+
+function VerificationStatus({ domain }: { domain: DomainRecord }) {
+  if (!domain.expiresAt) return <p>Pending verification. Add this TXT record to your DNS.</p>;
+  const expired = domain.status === 'expired';
+  return (
+    <p>
+      <strong>{expired ? 'Verification expired' : 'Verified'}</strong>
+      {expired ? ' on ' : ' until '}
+      <time dateTime={domain.expiresAt}>{expiryFormat.format(new Date(domain.expiresAt))} EAT</time>.
+      {expired ? ' Verify again to restore the welcome page.' : ' Keep this TXT record in place for renewal.'}
+    </p>
+  );
+}
+
 export function DomainSettings({ organizationId }: { organizationId: string }) {
   const [hostname, setHostname] = useState('');
   const client = useQueryClient();
@@ -16,8 +35,8 @@ export function DomainSettings({ organizationId }: { organizationId: string }) {
   const query = useQuery({ queryKey: key, queryFn: () => adminApi.get<DomainRecord[]>(path) });
   const change = useMutation({
     mutationFn: (action: DomainAction) => adminApi.post(path, action),
-    onSuccess: async () => {
-      setHostname('');
+    onSuccess: async (_, action) => {
+      if (action.action === 'request') setHostname('');
       await client.invalidateQueries({ queryKey: key });
     },
   });
@@ -40,13 +59,7 @@ export function DomainSettings({ organizationId }: { organizationId: string }) {
             {query.data?.map((d) => (
               <section key={d.id} className="space-y-3 rounded-lg border p-4 text-sm">
                 <strong className="break-all">{d.hostname}</strong>
-                <p>
-                  {d.expiresAt
-                    ? 'Verification expires ' +
-                      new Date(d.expiresAt).toLocaleString('en-KE') +
-                      '. Verify again to renew.'
-                    : 'Pending verification. Add this TXT record to your DNS.'}
-                </p>
+                <VerificationStatus domain={d} />
                 <dl className="space-y-1">
                   <dt>Name</dt>
                   <dd className="break-all font-mono">_kitabuyetu.{d.hostname}</dd>
@@ -65,7 +78,7 @@ export function DomainSettings({ organizationId }: { organizationId: string }) {
                         change.mutate({ action: 'verify', id: d.id });
                     }}
                   >
-                    Verify DNS
+                    {d.status === 'pending' ? 'Verify DNS' : 'Renew verification'}
                   </Button>
                   <Button
                     variant="outline"
@@ -84,7 +97,8 @@ export function DomainSettings({ organizationId }: { organizationId: string }) {
                 className="space-y-2"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  change.mutate({ action: 'request', hostname });
+                  if (!change.isPending && hostname.trim())
+                    change.mutate({ action: 'request', hostname: hostname.trim() });
                 }}
               >
                 <label htmlFor="domain">New address</label>
@@ -92,11 +106,17 @@ export function DomainSettings({ organizationId }: { organizationId: string }) {
                   id="domain"
                   placeholder="portal.example.org"
                   required
+                  disabled={change.isPending}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   maxLength={230}
                   value={hostname}
                   onChange={(e) => setHostname(e.target.value)}
                 />
-                <Button disabled={change.isPending}>Get TXT record</Button>
+                <Button type="submit" disabled={change.isPending || !hostname.trim()}>
+                  Get TXT record
+                </Button>
               </form>
             )}
           </>
@@ -106,9 +126,13 @@ export function DomainSettings({ organizationId }: { organizationId: string }) {
             {change.error.message}
           </p>
         )}
-        {change.isSuccess && (
+        {change.isSuccess && !query.isError && (
           <p role="status" className="text-sm">
-            Address settings updated.
+            {change.variables.action === 'request'
+              ? 'TXT record ready. Add it to your DNS, then select Verify DNS.'
+              : change.variables.action === 'verify'
+                ? 'Address verified. Ask support to confirm the HTTPS connection.'
+                : 'Address removed.'}
           </p>
         )}
       </CardContent>

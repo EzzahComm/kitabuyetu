@@ -30,6 +30,7 @@ export type DomainRecord = {
   id: string;
   hostname: string;
   challenge: string;
+  status: 'pending' | 'verified' | 'expired';
   verifiedAt: string | null;
   expiresAt: string | null;
 };

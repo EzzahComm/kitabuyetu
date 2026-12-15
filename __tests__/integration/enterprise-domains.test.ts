@@ -34,6 +34,7 @@ it('isolates DNS proofs, verifies exact records, protects the working address an
   expect(brand.enabled).toBe(true);
   await changeDomain(a, { action: 'request', hostname: host.toUpperCase() });
   const [pending] = await domainSettings(a);
+  expect(pending.status).toBe('pending');
   expect(await domainSettings(b)).toEqual([]);
   expect(await publicBrand(host)).toBeNull();
   await expect(changeDomain(b, { action: 'verify', id: pending.id })).rejects.toThrow();
@@ -53,9 +54,11 @@ it('isolates DNS proofs, verifies exact records, protects the working address an
   expect(await publicBrand(host)).toEqual(expected);
   await rawQuery("UPDATE enterprise_domains SET verified_at=now()-interval '91 days' WHERE id=$1", [pending.id]);
   expect(await publicBrand(host)).toBeNull();
+  expect(await domainSettings(a)).toMatchObject([{ id: pending.id, status: 'expired' }, { status: 'pending' }]);
   dns.mockResolvedValue([['ky=' + pending.challenge]]);
   await changeDomain(a, { action: 'verify', id: pending.id });
   expect(await publicBrand(host)).toEqual(expected);
+  expect(await domainSettings(a)).toMatchObject([{ id: pending.id, status: 'verified' }, { status: 'pending' }]);
   await assignOrganizationPlan(a.organizationId, 'starter', a.userId);
   expect((await organizationService.getBranding(a)).enabled).toBe(false);
   expect(await publicBrand(host)).toBeNull();

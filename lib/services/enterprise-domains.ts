@@ -4,7 +4,11 @@ import { ConflictError, ForbiddenError, ValidationError } from '@/lib/utils/erro
 import { assertWhiteLabelAccess } from './organization-plan.service';
 import { domainName, platformHosts, safeLogo, type DomainRecord, type PortalBrand } from '@/lib/enterprise-host';
 
-const fields = `id,hostname,challenge,verified_at AS "verifiedAt",verified_at + interval '90 days' AS "expiresAt"`;
+const verificationCutoff = "now() - interval '90 days'";
+const fields = `id,hostname,challenge,verified_at AS "verifiedAt",verified_at + interval '90 days' AS "expiresAt",
+  CASE WHEN verified_at IS NULL THEN 'pending'
+       WHEN verified_at <= ${verificationCutoff} THEN 'expired'
+       ELSE 'verified' END AS status`;
 function org(ctx: TenantContext) {
   if (!ctx.organizationId || !['organization_coordinator', 'super_admin'].includes(ctx.role))
     throw new ForbiddenError();
@@ -96,7 +100,7 @@ export async function publicBrand(input: string): Promise<PortalBrand | null> {
  FROM enterprise_domains d JOIN organizations o ON o.id=d.organization_id AND o.is_active
  JOIN organization_subscriptions s ON s.organization_id=o.id AND s.status='active' AND s.plan_type='premium_plus' AND s.white_label_branding
  JOIN enterprise_coverage c ON c.organization_id=o.id
- WHERE d.hostname=$1 AND d.verified_at > now()-interval '90 days'
+ WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
  AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())`,
         [host],
       )
