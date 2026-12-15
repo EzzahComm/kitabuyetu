@@ -337,6 +337,22 @@ export async function listAllOpportunities(): Promise<Opportunity[]> {
   });
 }
 
+export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunity_type'> & { partner_name: string };
+
+/** Small anonymous projection. Never load applicant data or eligibility rules on the homepage. */
+export async function listFeaturedOpportunities(): Promise<FeaturedOpportunity[]> {
+  return withAdminDb(async (db) => {
+    const { rows } = await db.query<FeaturedOpportunity>(
+      `SELECT o.id, o.title, o.opportunity_type, p.name AS partner_name
+       FROM ecosystem_opportunities o
+       JOIN ecosystem_partners p ON p.id = o.partner_id AND p.is_active
+       WHERE o.status = 'published' AND o.featured AND o.published_at <= now()
+       ORDER BY o.published_at DESC, o.id LIMIT 3`,
+    );
+    return rows;
+  });
+}
+
 export async function listPublishedOpportunities(
   db: PoolClient,
   filters?: { type?: string; category?: string; featured_only?: boolean },

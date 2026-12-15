@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { revalidatePath } from 'next/cache';
 import { NextRequest } from 'next/server';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { getPartnerById, updatePartner, type Partner } from '@/lib/services/ecosystem.service';
@@ -11,15 +12,17 @@ type PartnerUpdates = Partial<
   >
 >;
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }): Promise<Response> {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+  const { id } = await params;
   return withPlatformRole(request, 'super_admin', async () => {
-    const partner = await getPartnerById(params.id);
+    const partner = await getPartnerById(id);
     if (!partner) return notFound('Partner not found');
     return ok(partner);
   });
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }): Promise<Response> {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+  const { id } = await params;
   return withPlatformRole(request, 'super_admin', async (ctx) => {
     const body = await request.json();
     const { name, type, description, logo_url, website_url, contact_email, contact_phone, is_active } = body;
@@ -34,7 +37,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     if (contact_phone !== undefined) updates.contact_phone = contact_phone;
     if (is_active !== undefined) updates.is_active = is_active;
 
-    const partner = await updatePartner({ userId: ctx.userId }, params.id, updates);
+    const partner = await updatePartner({ userId: ctx.userId }, id, updates);
+    revalidatePath('/');
     return ok(partner);
   });
 }

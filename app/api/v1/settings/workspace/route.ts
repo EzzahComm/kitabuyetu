@@ -1,14 +1,23 @@
 import type { NextRequest } from 'next/server';
-import { withOneOf } from '@/lib/auth/middleware';
-import { WorkspaceModuleListSchema } from '@/lib/groups/workspace.schema';
+import { withAuth, withOneOf } from '@/lib/auth/middleware';
+import { WorkspaceUpdateSchema } from '@/lib/groups/workspace.schema';
 import { type WorkspaceModules } from '@/lib/groups/workspace';
-import { withAdminDb } from '@/lib/db';
+import { withAdminDb, withDb } from '@/lib/db';
 import { ForbiddenError } from '@/lib/utils/errors';
 import { ok } from '@/lib/utils/response';
+import { readWorkspaceTemplate, saveWorkspaceTemplate } from '@/lib/services/workspace-template.service';
+
+export async function GET(req: NextRequest) {
+  return withAuth(req, async (auth) => {
+    const state = await withDb(auth, (db) => readWorkspaceTemplate(db, auth.groupId));
+    return ok(state);
+  });
+}
 
 export async function PATCH(req: NextRequest) {
   return withOneOf(req, ['chairperson'], async ({ groupId, userId }) => {
-    const additions = WorkspaceModuleListSchema.parse(await req.json());
+    const update = WorkspaceUpdateSchema.parse(await req.json());
+    const additions = Array.isArray(update) ? update : (update.additions ?? []);
     const workspaceModules = await withAdminDb(async (db) => {
       const {
         rows: [group],
@@ -22,6 +31,7 @@ export async function PATCH(req: NextRequest) {
       );
       if (!group) throw new ForbiddenError('An active chairperson must manage workspace modules.');
 
+      if (!Array.isArray(update)) await saveWorkspaceTemplate(db, groupId, userId, update.templateId);
       const current = group.workspace_modules;
       if (current === null || additions.every((module) => current.includes(module))) return current;
       const next = Array.from(new Set([...current, ...additions]));

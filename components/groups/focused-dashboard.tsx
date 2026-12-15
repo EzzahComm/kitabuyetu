@@ -5,23 +5,37 @@ import { ArrowRight } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { useHasPermission } from '@/lib/auth/use-permission';
+import { workspaceTemplate, type WorkspaceTemplateId } from '@/lib/groups/workspace-templates';
 import { WORKSPACE_LABELS, WORKSPACE_LINKS, type WorkspaceModule } from '@/lib/groups/workspace';
 
-export function FocusedDashboard({ modules }: { modules: WorkspaceModule[] }) {
+export function FocusedDashboard({
+  modules,
+  templateId,
+}: {
+  modules: WorkspaceModule[];
+  templateId: WorkspaceTemplateId | null;
+}) {
+  const template = workspaceTemplate(templateId);
   const { user } = useAuth();
   const canViewReports = useHasPermission('reports.view');
   const canNominate = useHasPermission('welfare.request');
-  const links = modules.map((module) => ({ label: WORKSPACE_LABELS[module], href: WORKSPACE_LINKS[module] }));
+  const links = modules.map((module) => ({
+    label: template?.modules[module] ?? WORKSPACE_LABELS[module],
+    href: WORKSPACE_LINKS[module],
+  }));
   if (modules.includes('welfare') && canNominate) {
     links.push({ label: 'Last Mile beneficiaries', href: '/welfare#last-mile-beneficiaries' });
   }
   return (
     <div className="space-y-6">
-      <PageHeader title={isTenantUser(user) ? user.groupName : 'Group dashboard'} description="Group workspace" />
+      <PageHeader
+        title={isTenantUser(user) ? user.groupName : 'Group dashboard'}
+        description={template?.workspace ?? 'Group workspace'}
+      />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {[
           ...links,
-          { label: 'Members', href: '/members' },
+          { label: template?.members ?? 'Members', href: '/members' },
           ...(canViewReports ? [{ label: 'Reports', href: '/reports' }] : []),
         ].map(({ label, href }) => (
           <Link

@@ -6,8 +6,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { btnOutline, btnPrimary } from './finanza';
 import { PHOTOS, PRODUCT_PHOTOS } from './photos';
-import { CONTACT, whatsappHref } from './routes';
-import { PLAN_MONTHLY_FEES } from '@/types/enums';
+import { CONTACT, ROUTES, whatsappHref } from './routes';
 
 const WHATSAPP_HREF = whatsappHref(
   CONTACT.phones[0],
@@ -20,46 +19,28 @@ const SLIDES = [
     id: 'platform',
     product: 'The Digital Operating System for Community Organisations',
     title: 'Run your organisation in one place',
-    subtitle: 'Manage members, money, messages and programmes.',
+    subtitle: 'Manage members, finances, messages and programmes.',
     photo: PHOTOS.platform,
-    cta: { label: 'Explore the platform', href: '/products' },
+    cta: { label: 'Explore the platform', href: ROUTES.products },
     note: 'For community groups and the institutions that support them.',
-  },
-  {
-    id: 'bookkeeper',
-    product: 'Bookkeeper',
-    title: 'Keep clear group accounts',
-    subtitle: 'Track members, savings, loans, contributions and welfare. Run reports from the same records.',
-    photo: PRODUCT_PHOTOS.bookkeeper,
-    cta: { label: 'Explore Bookkeeper', href: '/bookkeeper' },
-    note: 'For chamas, VSLAs, cooperatives, associations and community organisations.',
-  },
-  {
-    id: 'chama-reminder',
-    product: 'Chama Reminder',
-    title: 'Reach members by SMS',
-    subtitle: 'Send meeting reminders, contribution notices, birthday greetings and group updates.',
-    photo: PRODUCT_PHOTOS.chamaReminder,
-    cta: { label: 'Explore Chama Reminder', href: '/chama-reminder' },
-    note: `From KES ${PLAN_MONTHLY_FEES.chama_reminder.starter} per group per month.`,
   },
   {
     id: 'enterprise',
     product: 'Kitabu Yetu Enterprise',
-    title: 'Oversee groups and programmes',
-    subtitle: 'See your portfolio, manage programmes, coordinate field teams and report from one workspace.',
+    title: 'Coordinate groups and programmes',
+    subtitle: 'Track enrolment and progress across groups while each keeps control of its records.',
     photo: PRODUCT_PHOTOS.enterprise,
-    cta: { label: 'Explore Enterprise', href: '/enterprise-solutions' },
-    note: 'For NGOs, networks, federations and development institutions.',
+    cta: { label: 'Explore Enterprise', href: ROUTES.enterprise },
+    note: 'Ask about websites, hosting and integrations.',
   },
   {
-    id: 'changisha',
-    product: 'Changi$ha / Fundraise',
-    title: 'Raise funds for community projects',
-    subtitle: 'Run reviewed campaigns, track contributions and update supporters.',
-    photo: PRODUCT_PHOTOS.fundraise,
-    cta: { label: 'Learn about Changi$ha', href: '/fundraise' },
-    note: 'Ask our team about campaign setup and availability.',
+    id: 'opportunities',
+    product: 'Community opportunities',
+    title: 'Find support for your group',
+    subtitle: 'Explore grants, training and services from partners.',
+    photo: PHOTOS.youthTech,
+    cta: { label: 'View opportunities', href: ROUTES.ecosystemMarketplace },
+    note: 'Each partner sets its own eligibility rules.',
   },
 ] as const;
 
@@ -158,7 +139,7 @@ export function HeroCarousel() {
                 />
               </svg>
               <div className="relative z-2 order-1 flex items-center py-12 lg:py-20">
-                <div className="mx-auto w-full max-w-[82rem] px-5 sm:px-8 lg:px-10">
+                <div className="mx-auto w-full max-w-[82rem] px-5 sm:px-8 lg:px-16">
                   <div className="max-w-xl lg:max-w-[26rem] xl:max-w-[32rem]">
                     <p className="mb-4 inline-block rounded-lg border border-white bg-white/50 px-3 py-1 font-semibold text-brand-600 motion-safe:animate-fade-up">
                       {slide.product}

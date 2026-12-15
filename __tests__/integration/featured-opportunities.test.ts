@@ -1,0 +1,77 @@
+import { revalidatePath } from 'next/cache';
+import { POST } from '@/app/api/admin/ecosystem/opportunities/route';
+import { PATCH } from '@/app/api/admin/ecosystem/opportunities/[id]/route';
+import { PUT as publish } from '@/app/api/admin/ecosystem/opportunities/[id]/publish/route';
+import { PUT as closeOffer } from '@/app/api/admin/ecosystem/opportunities/[id]/close/route';
+import { backofficeHeaders, buildRequest } from './helpers/request';
+import { createTestGroup } from './helpers/fixtures';
+import { listFeaturedOpportunities } from '@/lib/services/ecosystem.service';
+import { rawQuery } from './helpers/db';
+
+jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
+
+it('features at most three published partner offers and returns only public card fields', async () => {
+  const [partner] = await rawQuery<{ id: string }>(
+    "INSERT INTO ecosystem_partners (name,type) VALUES ('Homepage fixture ' || gen_random_uuid(), 'trainer') RETURNING id",
+  );
+  try {
+    await rawQuery(
+      `INSERT INTO ecosystem_opportunities
+      (partner_id,title,description,opportunity_type,status,featured,published_at)
+      SELECT $1, 'Sample ' || n, 'Details', 'training',
+             CASE n WHEN 1 THEN 'draft' WHEN 2 THEN 'closed' ELSE 'published' END,
+             n <> 3, NOW() + (CASE WHEN n = 4 THEN 1 ELSE -n END) * INTERVAL '1 minute'
+      FROM generate_series(1,8) AS n`,
+      [partner.id],
+    );
+    const offers = await listFeaturedOpportunities();
+    expect(offers.map((o) => o.title)).toEqual(['Sample 5', 'Sample 6', 'Sample 7']);
+    expect(Object.keys(offers[0]).sort()).toEqual(['id', 'opportunity_type', 'partner_name', 'title']);
+    await rawQuery('UPDATE ecosystem_partners SET is_active=false WHERE id=$1', [partner.id]);
+    expect(await listFeaturedOpportunities()).toEqual([]);
+  } finally {
+    await rawQuery('DELETE FROM ecosystem_partners WHERE id=$1', [partner.id]);
+  }
+});
+
+it('keeps drafts private, publishes selected offers, and removes closed offers', async () => {
+  const { officerId } = await createTestGroup('chairperson');
+  const headers = backofficeHeaders({ userId: officerId, platformRole: 'super_admin' });
+  const [partner] = await rawQuery<{ id: string }>(
+    "INSERT INTO ecosystem_partners (name,type) VALUES ('Publishing fixture ' || gen_random_uuid(), 'donor') RETURNING id",
+  );
+  try {
+    const base = '/api/admin/ecosystem/opportunities';
+    const create = await POST(
+      buildRequest(base, {
+        method: 'POST',
+        headers,
+        body: {
+          partner_id: partner.id,
+          title: 'Public grant',
+          description: 'Example',
+          opportunity_type: 'grant',
+          eligibility_rules: { rules: [] },
+          featured: false,
+        },
+      }),
+    );
+    expect(create.status).toBe(201);
+    const {
+      data: { id },
+    } = await create.json();
+    const ctx = { params: Promise.resolve({ id }) };
+    const path = base + '/' + id;
+    expect((await PATCH(buildRequest(path, { method: 'PATCH', headers, body: { featured: true } }), ctx)).status).toBe(
+      200,
+    );
+    expect(await listFeaturedOpportunities()).toHaveLength(0);
+    expect((await publish(buildRequest(path + '/publish', { method: 'PUT', headers }), ctx)).status).toBe(200);
+    expect((await listFeaturedOpportunities()).map((o) => o.id)).toEqual([id]);
+    expect((await closeOffer(buildRequest(path + '/close', { method: 'PUT', headers }), ctx)).status).toBe(200);
+    expect(await listFeaturedOpportunities()).toHaveLength(0);
+    expect(revalidatePath).toHaveBeenCalledWith('/');
+  } finally {
+    await rawQuery('DELETE FROM ecosystem_partners WHERE id=$1', [partner.id]);
+  }
+});

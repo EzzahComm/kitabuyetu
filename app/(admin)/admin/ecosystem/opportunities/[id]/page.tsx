@@ -46,6 +46,7 @@ export default function AdminOpportunityDetailPage() {
     amount_max: '',
     terms_summary: '',
     application_url: '',
+    featured: false,
   });
   const [rules, setRules] = useState<EligibilityRule[]>([]);
   // Seeded during render (not a useEffect) the moment the opportunity first
@@ -61,6 +62,7 @@ export default function AdminOpportunityDetailPage() {
       amount_max: opportunity.amount_max != null ? String(opportunity.amount_max) : '',
       terms_summary: opportunity.terms_summary ?? '',
       application_url: opportunity.application_url ?? '',
+      featured: opportunity.featured,
     });
     setRules(opportunity.eligibility_rules?.rules ?? []);
   }
@@ -78,6 +80,7 @@ export default function AdminOpportunityDetailPage() {
         amount_max: form.amount_max ? Number(form.amount_max) : undefined,
         terms_summary: form.terms_summary || undefined,
         application_url: form.application_url || undefined,
+        featured: form.featured,
         eligibility_rules: { rules },
       });
       toast({ title: 'Opportunity updated' });
@@ -197,6 +200,20 @@ export default function AdminOpportunityDetailPage() {
             />
           </div>
 
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={form.featured}
+              onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+            />
+            <span>
+              Feature on the homepage
+              <span className="block text-xs text-muted-foreground">
+                Shows the three most recently published featured offers from active partners.
+              </span>
+            </span>
+          </label>
           <EligibilityRulesEditor value={rules} onChange={setRules} />
 
           <Button onClick={onSave} disabled={updateOpportunity.isPending}>

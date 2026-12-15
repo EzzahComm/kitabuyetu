@@ -9,6 +9,7 @@ import { canUseWorkspacePage } from '@/lib/groups/workspace';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopBar } from '@/components/layout/topbar';
 import { CommandPalette } from '@/components/layout/command-palette';
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
 import { useEntitlements } from '@/hooks/use-entitlements';
 import { useApiClientAuth, useTenantShellGuard } from '@/hooks/use-shell-auth';
 
@@ -17,6 +18,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const pathname = usePathname();
   const entitlements = useEntitlements();
+  const templateId = useWorkspaceTemplate()?.templateId ?? null;
 
   // Read as values, not as the object: useEntitlements returns a fresh object
   // each render, so depending on it directly would re-run effects endlessly.
@@ -54,7 +56,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} workspaceModules={workspaceModules} />
+      <Sidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        workspaceModules={workspaceModules}
+        templateId={templateId}
+      />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
@@ -73,7 +80,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </Button>
             </div>
           ) : pathname === '/dashboard' && workspaceModules ? (
-            <FocusedDashboard modules={workspaceModules} />
+            <FocusedDashboard modules={workspaceModules} templateId={templateId} />
           ) : (
             children
           )}

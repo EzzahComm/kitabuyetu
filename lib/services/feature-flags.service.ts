@@ -21,7 +21,7 @@
  * Fail-open for UNKNOWN keys: a lookup for a key with no row returns true,
  * so gating a long-shipped module behind a flag can never brick it on an
  * environment whose seeds predate the flag. A row that exists is honored
- * exactly.
+ * exactly. Opt-in pilots can explicitly disable the missing-key fallback.
  */
 import { createHash } from 'crypto';
 import type { PoolClient } from 'pg';
@@ -51,12 +51,13 @@ export async function isFeatureEnabled(
   client: PoolClient,
   key: string,
   scope: { groupId?: string | null; memberId?: string | null },
+  options: { missing: boolean } = { missing: true },
 ): Promise<boolean> {
   const { rows } = await client.query<FlagRow>(
     `SELECT enabled, rollout_pct, applies_to, conditions FROM feature_flags WHERE key = $1`,
     [key],
   );
-  if (rows.length === 0) return true; // unknown key — fail open (see header)
+  if (rows.length === 0) return options.missing;
 
   const flag = rows[0];
   if (!flag.enabled) return false;

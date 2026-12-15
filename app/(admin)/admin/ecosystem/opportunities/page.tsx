@@ -216,6 +216,20 @@ export default function AdminEcosystemOpportunitiesPage() {
                     placeholder="Leave blank to use the in-app application form"
                   />
                 </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={form.featured}
+                    onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+                  />
+                  <span>
+                    Feature on the homepage
+                    <span className="block text-xs text-muted-foreground">
+                      Shows the three most recently published featured offers from active partners.
+                    </span>
+                  </span>
+                </label>
                 <EligibilityRulesEditor value={rules} onChange={setRules} />
               </div>
               <DialogFooter>
@@ -245,12 +259,13 @@ export default function AdminEcosystemOpportunitiesPage() {
             <Card key={o.id}>
               <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/admin/ecosystem/opportunities/${o.id}`} className="font-semibold hover:underline">
                       {o.title}
                     </Link>
                     <Badge variant={STATUS_VARIANT[o.status]}>{o.status}</Badge>
                     <Badge variant="outline">{o.opportunity_type}</Badge>
+                    {o.featured && <Badge variant="outline">Featured</Badge>}
                   </div>
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{o.description}</p>
                   <p className="mt-2 text-xs text-muted-foreground">Created {formatDate(o.created_at)}</p>
