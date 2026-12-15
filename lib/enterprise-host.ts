@@ -9,7 +9,9 @@ export function platformHosts() {
   return [...hosts, canonical, 'www.kitabuyetu.co.ke', 'kitabuyetu.co.ke'];
 }
 export function managedDomainOrganization(host: string): string | undefined {
-  if (!host.endsWith('.kitabuyetu.co.ke')) return undefined;
+  if (!host.endsWith('.kitabuyetu.co.ke') || host === 'www.kitabuyetu.co.ke') return undefined;
+  const canonical = new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://www.kitabuyetu.co.ke').hostname;
+  if (host === canonical) return undefined;
   const [hostname, organizationId, extra] = (process.env.ENTERPRISE_MANAGED_DOMAIN ?? '').trim().split('=');
   if (
     host === hostname &&
@@ -18,6 +20,11 @@ export function managedDomainOrganization(host: string): string | undefined {
   )
     return organizationId.toLowerCase();
   return undefined;
+}
+
+export function canManagePlatformDomain(organizationId: string): boolean {
+  const [hostname] = (process.env.ENTERPRISE_MANAGED_DOMAIN ?? '').trim().split('=');
+  return managedDomainOrganization(hostname) === organizationId.toLowerCase() && domainName(hostname) !== null;
 }
 
 export function domainName(input: string) {
@@ -35,8 +42,8 @@ export function domainName(input: string) {
 }
 export function entryHost(raw: string | null) {
   const hosts = platformHosts();
-  if (!hosts.length) return undefined;
   const host = (raw ?? '').toLowerCase().replace(/:\d+$/, '');
+  if (!hosts.length && !managedDomainOrganization(host)) return undefined;
   if (hosts.includes(host)) return undefined;
   return domainName(host);
 }

@@ -49,7 +49,15 @@ it('routes only the explicitly configured managed hostname without opening platf
   const req = (path: string) => new NextRequest('https://' + host + path, { headers: { host } });
   expect((await proxy(req('/'))).headers.get('x-middleware-rewrite')).toContain('domain=' + host);
   expect((await proxy(req('/admin-login'))).status).toBe(404);
-  process.env.ENTERPRISE_PLATFORM_HOSTS += ',' + host;
+  delete process.env.ENTERPRISE_PLATFORM_HOSTS;
+  expect(entryHost(host)).toBe(host);
+  expect(entryHost('portal.example.org')).toBeUndefined();
+  expect(entryHost('kitabuyetu.vercel.app')).toBeUndefined();
+  expect((await proxy(req('/admin-login'))).status).toBe(404);
+  process.env.ENTERPRISE_MANAGED_DOMAIN = 'www.kitabuyetu.co.ke=' + owner;
+  expect(entryHost('www.kitabuyetu.co.ke')).toBeUndefined();
+  process.env.ENTERPRISE_MANAGED_DOMAIN = host + '=' + owner;
+  process.env.ENTERPRISE_PLATFORM_HOSTS = 'app.example.org,' + host;
   expect(domainName(host)).toBeNull();
   expect(entryHost(host)).toBeUndefined();
 });

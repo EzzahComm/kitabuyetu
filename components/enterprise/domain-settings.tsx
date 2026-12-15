@@ -27,11 +27,17 @@ function VerificationStatus({ domain }: { domain: DomainRecord }) {
   );
 }
 
-export function DomainSettings({ organizationId }: { organizationId: string }) {
+export function DomainSettings({
+  organizationId,
+  backoffice = false,
+}: {
+  organizationId: string;
+  backoffice?: boolean;
+}) {
   const [hostname, setHostname] = useState('');
   const client = useQueryClient();
-  const key = ['enterprise', 'domains', organizationId];
-  const path = '/organization/domains';
+  const path = backoffice ? `/organizations/${organizationId}/domains` : '/organization/domains';
+  const key = ['enterprise', 'domains', organizationId, path];
   const query = useQuery({ queryKey: key, queryFn: () => adminApi.get<DomainRecord[]>(path) });
   const change = useMutation({
     mutationFn: (action: DomainAction) => adminApi.post(path, action),

@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DomainSettings } from '@/components/enterprise/domain-settings';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusPill } from '@/components/shared/status-pill';
@@ -468,6 +469,8 @@ export default function OrganizationDetailPage({ params }: { params: Promise<{ i
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-3">
+        {org.canManageDomain && <DomainSettings organizationId={id} backoffice />}
+
         {/* Assigned groups */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2 flex-row items-center justify-between">

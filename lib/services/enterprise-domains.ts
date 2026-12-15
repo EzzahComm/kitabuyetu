@@ -1,4 +1,5 @@
 import { Resolver } from 'node:dns/promises';
+import { z } from 'zod';
 import { withAdminDb, withDb, type TenantContext } from '@/lib/db';
 import { ConflictError, ForbiddenError, ValidationError } from '@/lib/utils/errors';
 import { assertWhiteLabelAccess } from './organization-plan.service';
@@ -41,7 +42,12 @@ export async function domainSettings(ctx: TenantContext) {
   });
 }
 
-export type DomainAction = { action: 'request'; hostname: string } | { action: 'verify' | 'remove'; id: string };
+export const domainActionSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('request'), hostname: z.string().max(230) }),
+  z.strictObject({ action: z.literal('verify'), id: z.uuid() }),
+  z.strictObject({ action: z.literal('remove'), id: z.uuid() }),
+]);
+export type DomainAction = z.infer<typeof domainActionSchema>;
 export async function changeDomain(ctx: TenantContext, action: DomainAction) {
   const id = org(ctx);
   // DNS requests run outside the database transaction. Recheck the exact
@@ -107,7 +113,9 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
 // Public projection is resolved afresh. A hostname never establishes identity.
 export async function publicBrand(input: string): Promise<PortalBrand | null> {
   const host = domainName(input);
-  if (!host || !platformHosts().length) return null;
+  if (!host) return null;
+  const managedOwner = managedDomainOrganization(host) ?? null;
+  if (!managedOwner && !platformHosts().length) return null;
   return withAdminDb(async (db) => {
     const row = (
       await db.query<PortalBrand>(
@@ -118,7 +126,7 @@ export async function publicBrand(input: string): Promise<PortalBrand | null> {
  WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
  AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())
  AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)`,
-        [host, managedDomainOrganization(host) ?? null],
+        [host, managedOwner],
       )
     ).rows[0];
     return row ? { ...row, logoUrl: safeLogo(row.logoUrl) } : null;

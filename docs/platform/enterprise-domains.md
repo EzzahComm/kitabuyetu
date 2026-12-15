@@ -20,11 +20,14 @@ The name comes from the organisation profile. Under Enterprise → White-label, 
 To reserve one Kitabu Yetu subdomain for a specific organisation, set
 `ENTERPRISE_MANAGED_DOMAIN` to `hostname=organisation-uuid` in the appropriate
 deployment environment. Use the exact lowercase hostname, with no spaces around
-the equals sign. Keep the hostname out of `ENTERPRISE_PLATFORM_HOSTS`. The
-corporate addresses and all other Kitabu Yetu subdomains remain reserved.
+the equals sign. This setting enables routing for that address independently of
+the general custom-domain configuration. Keep the hostname out of
+`ENTERPRISE_PLATFORM_HOSTS` if general routing is enabled. The corporate
+addresses and all other Kitabu Yetu subdomains remain reserved.
 
-Have a branding manager in the assigned organisation request and verify the
-address using the normal TXT flow. When repointing an existing public website,
+Request and verify the address using the normal TXT flow in Enterprise White-label
+settings. A platform super admin can also use Custom address in the assigned
+organisation's Backoffice record. When repointing an existing public website,
 verify the TXT record and the branded sign-in page on the canonical origin
 before moving the Vercel hostname. Keep the previous Vercel project available
 for rollback.
