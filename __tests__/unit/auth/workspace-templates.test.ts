@@ -18,6 +18,8 @@ it.each(WORKSPACE_TEMPLATE_IDS)('only suggests existing modules for %s', (id) =>
 
 it('keeps product and financial labels intact, including for unknown templates', () => {
   expect(workspaceNavLabel('rotary-club@1', '/projects', 'Projects')).toBe('Service projects');
+  expect(workspaceNavLabel('rotary-club@1', '/communications', 'Communications')).toBe('Club communications');
+  expect(workspaceNavLabel('rotary-club@1', '/sms', 'SMS')).toBe('SMS');
   expect(workspaceNavLabel('rotary-club@1', '/contributions', 'Contributions')).toBe('Contributions');
   expect(workspaceNavLabel('vsla@1', '/welfare', 'Welfare')).toBe('Social fund');
   expect(workspaceNavLabel(null, '/projects', 'Projects')).toBe('Projects');
