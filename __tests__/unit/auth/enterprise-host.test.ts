@@ -53,7 +53,13 @@ it('routes only the explicitly configured managed hostname without opening platf
   expect(entryHost(host)).toBe(host);
   expect(entryHost('portal.example.org')).toBeUndefined();
   expect(entryHost('kitabuyetu.vercel.app')).toBeUndefined();
-  expect((await proxy(req('/admin-login'))).status).toBe(404);
+  for (const path of ['/admin-login', '/api/admin/organizations']) {
+    const denied = await proxy(req(path));
+    expect(denied.status).toBe(404);
+    expect(denied.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(denied.headers.get('cache-control')).toBe('private, no-store');
+    expect(await denied.text()).toBe('Not Found');
+  }
   process.env.ENTERPRISE_MANAGED_DOMAIN = 'www.kitabuyetu.co.ke=' + owner;
   expect(entryHost('www.kitabuyetu.co.ke')).toBeUndefined();
   process.env.ENTERPRISE_MANAGED_DOMAIN = host + '=' + owner;
