@@ -285,6 +285,7 @@ export interface Invoice {
   group_id: string;
   billing_account_id: string;
   invoice_number: string;
+  is_overdue?: boolean;
   invoice_date: Date;
   due_date: Date;
   status: PaymentStatus;

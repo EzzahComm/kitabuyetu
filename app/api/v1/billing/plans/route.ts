@@ -121,6 +121,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           product: input.product,
           paymentId: claimable.paymentId,
           amountPaid: claimable.amount,
+          billingCycle: claimable.billingCycle,
         });
 
         // null means the callback activated it between the lookup and here.

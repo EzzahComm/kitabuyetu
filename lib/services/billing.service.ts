@@ -1,3 +1,4 @@
+import { billingToday, inSubscriptionWindow, paidUntil, renewalDate } from '@/lib/billing/subscription-window';
 import { calendarDate } from '@/lib/db/calendar-date';
 import { PoolClient } from 'pg';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
@@ -289,8 +290,9 @@ export const billingService = {
   ): Promise<Subscription | null> {
     return withDb(ctx, async (client) => {
       const { rows } = await client.query<Subscription>(
-        `SELECT * FROM subscriptions
-         WHERE group_id = $1 AND product = $2 AND status = 'active' LIMIT 1`,
+        `SELECT * FROM subscriptions s
+         WHERE group_id = $1 AND product = $2 AND status IN ('active','trial') AND ${inSubscriptionWindow}
+         ORDER BY (status = 'active') DESC, started_at DESC LIMIT 1`,
         [ctx.groupId, product],
       );
       return rows[0] ? subscriptionDates(rows[0]) : null;
@@ -366,12 +368,27 @@ export const billingService = {
     },
   ): Promise<Subscription | null> {
     const { groupId, planType, product, paymentId, amountPaid } = params;
-    const billingCycle = params.billingCycle ?? 'monthly';
-    const cycleMonths = BILLING_CYCLE_MONTHS[billingCycle];
 
     // Serialise every activation attempt for this payment behind one lock, so
     // the check-then-act below cannot interleave with a concurrent replay.
-    await client.query(`SELECT id FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
+    const {
+      rows: [receipt],
+    } = await client.query<{
+      amount: string;
+      plan_type: PlanType;
+      product: SubscriptionProduct;
+      billing_cycle: BillingCycle | null;
+    }>(
+      `SELECT p.amount, s.plan_type, s.product, s.billing_cycle
+       FROM payments p JOIN mpesa_stk_requests s
+         ON s.checkout_request_id = p.mpesa_checkout_request_id AND s.group_id = p.group_id
+       WHERE p.id = $1 AND p.group_id = $2 AND p.status = 'completed' AND p.payment_method = 'mpesa'
+         AND s.purpose = 'subscription' AND s.status = 'completed' FOR UPDATE OF p`,
+      [paymentId, groupId],
+    );
+    if (!receipt) throw new PaymentRequiredError('A completed M-Pesa subscription payment is required.');
+    const billingCycle = receipt.billing_cycle ?? params.billingCycle ?? 'monthly';
+    const cycleMonths = BILLING_CYCLE_MONTHS[billingCycle];
 
     const { rows: consumed } = await client.query<{ id: string }>(
       `SELECT id FROM subscriptions WHERE payment_id = $1`,
@@ -395,25 +412,32 @@ export const billingService = {
         `Plan "${planType}" on ${product} is not self-serve — it is negotiated and must be activated manually.`,
       );
     }
-    if (amountPaid < fee) {
+    if (receipt.product !== product || receipt.plan_type !== planType || Number(receipt.amount) !== amountPaid) {
+      throw new PaymentRequiredError('The subscription payment does not match the plan or amount.');
+    }
+    if (!Number.isFinite(amountPaid) || !Number.isFinite(fee) || amountPaid < fee) {
       throw new PaymentRequiredError(
         `Paid KES ${amountPaid} does not cover the ${planType} plan on ${product} for one ${billingCycle} cycle (KES ${fee}).`,
       );
     }
 
-    // Cancel the current plan FOR THIS PRODUCT ONLY. Without the product
-    // predicate this cancelled every active row the group had, so upgrading
-    // Kitabu Yetu would silently cancel the group's Chama Reminder
-    // subscription — and the INSERT below would then be the only active row
-    // left, with no trace of what was destroyed. It also has to happen before
-    // the INSERT: idx_subscriptions_one_active_per_product forbids a second
-    // active row for the same (group, product).
-    await client.query(
-      `UPDATE subscriptions SET status = 'cancelled', cancelled_at = NOW()
-       WHERE group_id = $1 AND product = $2 AND status = 'active'`,
+    // Serialize different receipts for the same product, including first purchase.
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [groupId + ':' + product]);
+    const { rows: previous } = await client.query<{
+      anchor: Date;
+      boundary: Date | null;
+      grace: number;
+      plan_type: PlanType;
+      payment_id: string | null;
+    }>(
+      `UPDATE subscriptions s SET status = 'cancelled', cancelled_at = NOW()
+       WHERE group_id = $1 AND product = $2 AND status IN ('active','trial')
+       RETURNING started_at AS anchor, ${paidUntil} AS boundary, grace_period_days AS grace,
+                 plan_type, payment_id`,
       [groupId, product],
     );
 
+    const prior = previous.find((row) => row.payment_id && row.plan_type === planType);
     const smsRate = await getUnitPrice(0, client);
     const maxMembers = PLAN_FEATURES[product][planType].maxMembers;
 
@@ -426,10 +450,15 @@ export const billingService = {
       // cycle actually cost) — see the comment on migration 155 and on
       // `fee` above. next_billing_date steps forward by the full cycle, not
       // always one month, so a quarterly/annual payer isn't re-billed early.
-      `INSERT INTO subscriptions
-         (group_id, product, plan_type, status, started_at, next_billing_date,
-          monthly_fee, billing_cycle, sms_rate, max_members, sms_allowance_included, payment_id)
-       VALUES ($1,$2,$3,'active',NOW(), (CURRENT_DATE + (INTERVAL '1 month' * $4))::date, $5,$6,$7,$8,$9,$10)
+      `WITH period AS (
+         SELECT CASE WHEN ($11::timestamptz AT TIME ZONE 'Africa/Nairobi')::date >= ${billingToday} THEN $12::timestamptz ELSE now() END AS anchor,
+                greatest(${billingToday}, ($11::timestamptz AT TIME ZONE 'Africa/Nairobi')::date) AS base_date
+       ), renewal AS (SELECT anchor, ${renewalDate} AS due FROM period)
+       INSERT INTO subscriptions
+         (group_id, product, plan_type, status, started_at, next_billing_date, expires_at,
+          monthly_fee, billing_cycle, sms_rate, max_members, sms_allowance_included, payment_id, grace_period_days)
+       SELECT $1,$2,$3,'active',anchor,due,due::timestamp AT TIME ZONE 'Africa/Nairobi',
+              $5,$6,$7,$8,$9,$10,COALESCE($13::int,7) FROM renewal
        RETURNING *`,
       [
         groupId,
@@ -442,6 +471,9 @@ export const billingService = {
         maxMembers,
         PLAN_SMS_ALLOWANCE[product][planType],
         paymentId,
+        prior?.boundary,
+        prior?.anchor,
+        prior?.grace,
       ],
     );
 
@@ -496,7 +528,7 @@ export const billingService = {
         `INSERT INTO subscriptions
            (group_id, product, plan_type, status, started_at, next_billing_date,
             monthly_fee, sms_rate, max_members, sms_allowance_included)
-         VALUES ($1,$2,$3,'active',NOW(), (CURRENT_DATE + INTERVAL '1 month')::date, $4,$5,$6,$7)
+         VALUES ($1,$2,$3,'active',NOW(), (${billingToday} + INTERVAL '1 month')::date, $4,$5,$6,$7)
          RETURNING *`,
         [
           ctx.groupId,
@@ -523,14 +555,14 @@ export const billingService = {
   async findClaimablePayment(
     client: PoolClient,
     params: { groupId: string; planType: PlanType; product: SubscriptionProduct },
-  ): Promise<{ paymentId: string; amount: number } | null> {
-    const { rows } = await client.query<{ id: string; amount: string }>(
-      `SELECT p.id, p.amount
+  ): Promise<{ paymentId: string; amount: number; billingCycle: BillingCycle } | null> {
+    const { rows } = await client.query<{ id: string; amount: string; billing_cycle: BillingCycle | null }>(
+      `SELECT p.id, p.amount, s.billing_cycle
        FROM   payments p
        JOIN   mpesa_stk_requests s
-              ON s.checkout_request_id = p.mpesa_checkout_request_id
+              ON s.checkout_request_id = p.mpesa_checkout_request_id AND s.group_id = p.group_id
        WHERE  p.group_id  = $1
-         AND  p.status    = 'completed'
+         AND  p.status    = 'completed' AND p.payment_method = 'mpesa' AND s.status = 'completed'
          AND  s.purpose   = 'subscription'
          AND  s.plan_type = $2
          AND  s.product   = $3
@@ -539,7 +571,9 @@ export const billingService = {
        LIMIT  1`,
       [params.groupId, params.planType, params.product],
     );
-    return rows[0] ? { paymentId: rows[0].id, amount: Number(rows[0].amount) } : null;
+    return rows[0]
+      ? { paymentId: rows[0].id, amount: Number(rows[0].amount), billingCycle: rows[0].billing_cycle ?? 'monthly' }
+      : null;
   },
 
   async assertFeatureAccess(
@@ -572,7 +606,7 @@ export const billingService = {
   async assertMemberCap(ctx: TenantContext, client: PoolClient): Promise<void> {
     const { rows: sub } = await client.query<{ unlimited: boolean; cap: number | null }>(
       `SELECT bool_or(max_members IS NULL) AS unlimited, MAX(max_members) AS cap
-       FROM subscriptions WHERE group_id = $1 AND status = 'active'`,
+       FROM subscriptions s WHERE group_id = $1 AND status = 'active' AND ${inSubscriptionWindow}`,
       [ctx.groupId],
     );
     // No active subscription at all → aggregate over zero rows gives
@@ -593,7 +627,8 @@ export const billingService = {
   async listInvoices(ctx: TenantContext): Promise<Invoice[]> {
     return withDb(ctx, async (client) => {
       const { rows } = await client.query<Invoice>(
-        `SELECT * FROM invoices WHERE group_id = $1 ORDER BY invoice_date DESC`,
+        `SELECT *, (status = 'pending' AND paid_amount < total_amount AND due_date < ${billingToday}) AS is_overdue
+         FROM invoices WHERE group_id = $1 ORDER BY invoice_date DESC`,
         [ctx.groupId],
       );
       return rows.map(invoiceDates);
@@ -611,34 +646,39 @@ export const billingService = {
       ]);
       if (!ba[0]) throw new NotFoundError('Billing account');
 
-      const subtotal = items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
-      const invoiceNum = await getNextInvoiceNumber(client);
-
-      const { rows: inv } = await client.query<Invoice>(
-        `INSERT INTO invoices
-           (group_id, billing_account_id, invoice_number, invoice_date, due_date,
-            subtotal, total_amount)
-         VALUES ($1,$2,$3,CURRENT_DATE,(CURRENT_DATE + $4::int * INTERVAL '1 day')::date,$5,$5)
-         RETURNING *`,
-        [ctx.groupId, ba[0].id, invoiceNum, dueInDays, subtotal.toFixed(2)],
-      );
-      const invoice = inv[0];
-
-      for (const item of items) {
-        await client.query(
-          `INSERT INTO invoice_items (group_id, invoice_id, description, quantity, unit_price, total)
-           VALUES ($1,$2,$3,$4,$5,$6)`,
-          [
-            ctx.groupId,
-            invoice.id,
-            item.description,
-            item.quantity,
-            item.unitPrice.toFixed(2),
-            (item.quantity * item.unitPrice).toFixed(2),
-          ],
-        );
+      if (
+        !Number.isSafeInteger(dueInDays) ||
+        dueInDays < 0 ||
+        !items.length ||
+        items.some(
+          ({ quantity, unitPrice }) =>
+            !Number.isFinite(quantity) || quantity < 0.01 || !Number.isFinite(unitPrice) || unitPrice < 0,
+        )
+      ) {
+        throw new ValidationError('An invoice requires valid quantities, prices and a non-negative payment term.');
       }
-      return invoiceDates(invoice);
+
+      // Round the stored inputs and then each line in decimal arithmetic.
+      // The invoice must equal the sum of the displayed lines, down to the cent.
+      const invoiceNum = await getNextInvoiceNumber(client);
+      const { rows } = await client.query<Invoice>(
+        `WITH lines AS (
+           SELECT description, quantity, "unitPrice" AS price, round(quantity * "unitPrice", 2) AS total
+           FROM jsonb_to_recordset($5::jsonb)
+             AS item(description text, quantity numeric(10,2), "unitPrice" numeric(15,2))
+         ), invoice AS (
+           INSERT INTO invoices
+             (group_id, billing_account_id, invoice_number, invoice_date, due_date, subtotal, total_amount)
+           SELECT $1, $2, $3, ${billingToday}, ${billingToday} + $4::int, sum(total), sum(total) FROM lines
+           RETURNING *
+         ), saved_lines AS (
+           INSERT INTO invoice_items (group_id, invoice_id, description, quantity, unit_price, total)
+           SELECT invoice.group_id, invoice.id, description, quantity, price, total FROM invoice CROSS JOIN lines
+         )
+         SELECT *, false AS is_overdue FROM invoice`,
+        [ctx.groupId, ba[0].id, invoiceNum, dueInDays, JSON.stringify(items)],
+      );
+      return invoiceDates(rows[0]);
     });
   },
 
@@ -697,8 +737,8 @@ export const billingService = {
       // a group whose products disagree on rate would otherwise be sold credits
       // at one price and charged at another.
       const { rows: sub } = await client.query<{ sms_rate: string | null }>(
-        `SELECT MIN(sms_rate) AS sms_rate FROM subscriptions
-         WHERE group_id = $1 AND status = 'active'`,
+        `SELECT MIN(sms_rate) AS sms_rate FROM subscriptions s
+         WHERE group_id = $1 AND status = 'active' AND ${inSubscriptionWindow}`,
         [ctx.groupId],
       );
       const rate = parseFloat(sub[0]?.sms_rate ?? '0.90');

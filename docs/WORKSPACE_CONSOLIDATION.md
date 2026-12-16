@@ -1,0 +1,23 @@
+# Kitabu Yetu consolidation prompt · 16 December 2026
+
+Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabuyetu, the canonical application. Use the current head of [draft PR #328](https://github.com/EzzahComm/kitabuyetu/pull/328). Verify its checks and canonical Vercel preview for each new commit. The starting production baseline was `71aa8d7d`, the Bookkeeper baseline was `4cd644c5`, and kitabuyetu-studio was at `43d83d89`. Keep hosted staging paused. Test migrations only against isolated PostgreSQL. Preserve all production approval requirements and cashless settlement restrictions.
+
+## Completed implementation
+
+- Consolidated PRs #322–327, M-Pesa reversal reconciliation, cashless Bookkeeper, executive analytics tests, careers availability, and calendar dates for loans, contributions, invoices and subscriptions.
+- Restored journals and reconciled posted Bookkeeper reports across month-end, excluding drafts, voids and sandbox records.
+- Bound subscription activation to completed M-Pesa payments and their recorded billing cycle. Kept monthly revenue normalized. Same-plan paid renewals carry forward unexpired coverage and retain the original anniversary through short months. Late payments restart on the Nairobi payment day. Plan changes take effect immediately.
+- Used explicit expiry or Nairobi midnight on the renewal date. Active plans receive configured grace (default seven days). Trials end at expiry. Undated grants retain existing access. Applied these boundaries to product access, billing reads and reporting. Migration 243 also excludes expired allowances from SMS reservations.
+- Rounded invoice lines with PostgreSQL decimal arithmetic before summing. Outstanding invoices become overdue the day after the Nairobi due date. Failed reminder delivery leaves the escalation level unchanged.
+
+## Next P0 work
+
+1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports and verify sandbox M-Pesa callbacks and replay handling end to end.
+2. Maintain passing combined CI and CodeQL. Before rollout, confirm production migration history for 238–243 and review existing active subscriptions with past renewal dates or missing boundaries. Identify groups whose access would change and reconcile any unrecorded renewals before enforcing expiry. Obtain existing approvals before any production action.
+3. Complete hosted recovery and Storage verification and review outstanding dependency advisories.
+
+## P1 work
+
+Reconcile subscription pricing, website development, hosting and quotations. Validate Enterprise and purchased-group website access. Complete House of Arts ownership mapping, resolve [Subira deployment configuration](https://github.com/EzzahComm/kitabuyetu/issues/276), and continue the Knowledge & Opportunities Hub.
+
+Update this prompt after every implementation milestone.

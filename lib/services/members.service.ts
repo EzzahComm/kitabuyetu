@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { DatabaseError } from 'pg';
@@ -59,9 +60,9 @@ export async function emitMemberRegisteredEvent(
       db
         .query<{ name: string; reminder_only: boolean }>(
           `SELECT g.name,
-                  (NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = g.id AND s.status = 'active' AND s.product = 'kitabu_yetu')
-                   AND (EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = g.id AND s.status = 'active' AND s.product = 'chama_reminder')
-                        OR (NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = g.id AND s.status = 'active')
+                  (NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = g.id AND s.status = 'active' AND ${inSubscriptionWindow} AND s.product = 'kitabu_yetu')
+                   AND (EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = g.id AND s.status = 'active' AND ${inSubscriptionWindow} AND s.product = 'chama_reminder')
+                        OR (NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = g.id AND s.status = 'active' AND ${inSubscriptionWindow})
                             AND g.signup_product = 'chama_reminder'))) AS reminder_only
            FROM groups g WHERE g.id = $1`,
           [groupId],

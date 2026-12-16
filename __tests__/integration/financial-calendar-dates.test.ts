@@ -48,3 +48,23 @@ it('returns invoice and subscription dates on their stored days without shifting
   await rawQuery("UPDATE subscriptions SET next_billing_date='2028-01-01' WHERE group_id=$1", [groupId]);
   expect((await billingService.getSubscription(ctx))?.next_billing_date?.toJSON()).toBe('2028-01-01T00:00:00.000Z');
 });
+
+it('sums rounded decimal lines and only marks unpaid past-due invoices overdue', async () => {
+  const { groupId, officerId } = await createTestGroup('treasurer');
+  const ctx = { groupId, userId: officerId, role: 'treasurer' };
+  await rawQuery('INSERT INTO billing_accounts (group_id) VALUES ($1) ON CONFLICT DO NOTHING', [groupId]);
+  const line = { description: 'Half unit', quantity: 0.5, unitPrice: 2.01 };
+  const invoice = await billingService.generateInvoice(ctx, [line, line], 0);
+  expect(invoice.total_amount).toBe('2.02');
+  expect(invoice.subtotal).toBe('2.02');
+  expect(await rawQuery('SELECT total FROM invoice_items WHERE invoice_id=$1', [invoice.id])).toEqual([
+    { total: '1.01' },
+    { total: '1.01' },
+  ]);
+  const overdue = async () => (await billingService.listInvoices(ctx)).find((i) => i.id === invoice.id)?.is_overdue;
+  expect(await overdue()).toBe(false);
+  await rawQuery('UPDATE invoices SET due_date=due_date-1, paid_amount=1 WHERE id=$1', [invoice.id]);
+  expect(await overdue()).toBe(true);
+  await rawQuery('UPDATE invoices SET paid_amount=total_amount WHERE id=$1', [invoice.id]);
+  expect(await overdue()).toBe(false);
+});

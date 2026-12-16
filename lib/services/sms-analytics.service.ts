@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import { withDb, type TenantContext } from '@/lib/db';
 
 /**
@@ -78,7 +79,7 @@ export async function getUsageAnalytics(groupId: string): Promise<SmsUsageAnalyt
                 COALESCE(SUM(s.sms_allowance_included), 0)::int AS allowance_included,
                 COALESCE(MAX(ba.sms_allowance_used), 0)::int    AS allowance_used
          FROM billing_accounts ba
-         LEFT JOIN subscriptions s ON s.group_id = ba.group_id AND s.status = 'active'
+         LEFT JOIN subscriptions s ON s.group_id = ba.group_id AND s.status = 'active' AND ${inSubscriptionWindow}
          WHERE ba.group_id = $1
          GROUP BY ba.sms_credits`,
         [groupId],
@@ -135,7 +136,7 @@ export async function getUsageAnalytics(groupId: string): Promise<SmsUsageAnalyt
       // The group's OWN rate — what they pay, not what we pay.
       db.query<{ sms_rate: string }>(
         `SELECT COALESCE(MIN(sms_rate), 0.90) AS sms_rate
-         FROM subscriptions WHERE group_id = $1 AND status = 'active'`,
+         FROM subscriptions s WHERE group_id = $1 AND status = 'active' AND ${inSubscriptionWindow}`,
         [groupId],
       ),
     ]);

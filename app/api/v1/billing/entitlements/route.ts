@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import type { WorkspaceModules } from '@/lib/groups/workspace';
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
@@ -42,8 +43,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     const { products, signupProduct, workspaceModules } = await withDb(ctx, async (db) => {
       const [subs, group] = await Promise.all([
         db.query<{ product: SubscriptionProduct }>(
-          `SELECT DISTINCT product FROM subscriptions
-           WHERE group_id = $1 AND status IN ('active', 'trial')
+          `SELECT DISTINCT product FROM subscriptions s
+           WHERE group_id = $1 AND status IN ('active', 'trial') AND ${inSubscriptionWindow}
            ORDER BY product`,
           [auth.groupId],
         ),

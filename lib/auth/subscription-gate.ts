@@ -1,3 +1,4 @@
+import { accessUntil, inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import type { NextRequest } from 'next/server';
 import { withAdminDb } from '@/lib/db';
 import { PaymentRequiredError, ProductNotEntitledError } from '@/lib/utils/errors';
@@ -171,7 +172,7 @@ const MAX_CACHE_ENTRIES = 10_000;
  * correctness contract).
  */
 
-function remember(groupId: string, products: ReadonlySet<SubscriptionProduct>): void {
+function remember(groupId: string, products: ReadonlySet<SubscriptionProduct>, expiresAt: number): void {
   if (entitlements.size >= MAX_CACHE_ENTRIES) {
     const now = Date.now();
     for (const [key, entry] of entitlements) {
@@ -184,7 +185,7 @@ function remember(groupId: string, products: ReadonlySet<SubscriptionProduct>): 
       if (!oldest.done) entitlements.delete(oldest.value);
     }
   }
-  entitlements.set(groupId, { products, expiresAt: Date.now() + CACHE_TTL_MS });
+  entitlements.set(groupId, { products, expiresAt });
 }
 
 /** Test-only: drop cached entitlements so a suite can flip state mid-test. */
@@ -192,14 +193,16 @@ export function __resetSubscriptionCache(): void {
   entitlements.clear();
 }
 
-async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProduct>> {
+async function loadActiveProducts(groupId: string): Promise<CacheEntry> {
   return withAdminDb(async (db) => {
-    const { rows } = await db.query<{ product: SubscriptionProduct }>(
-      `SELECT DISTINCT product FROM subscriptions
-       WHERE group_id = $1 AND status IN ('active', 'trial')`,
+    const { rows } = await db.query<{ product: SubscriptionProduct; until: Date | null }>(
+      `SELECT product, ${accessUntil} AS until FROM subscriptions s
+       WHERE group_id = $1 AND status IN ('active', 'trial') AND ${inSubscriptionWindow}`,
       [groupId],
     );
-    return new Set(rows.map((r) => r.product));
+    // Never cache any product beyond the earliest access cutoff in this set.
+    const expiresAt = rows.reduce((end, row) => Math.min(end, row.until?.getTime() ?? end), Date.now() + CACHE_TTL_MS);
+    return { products: new Set(rows.map((r) => r.product)), expiresAt };
   });
 }
 
@@ -249,8 +252,8 @@ export async function assertSubscriptionActive(req: NextRequest, auth: AuthConte
 
   // Nothing cached, expired, or cached but insufficient for THIS route.
   // Never deny on cached state — re-read.
-  const products = await loadActiveProducts(auth.groupId);
-  if (products.size > 0) remember(auth.groupId, products);
+  const { products, expiresAt } = await loadActiveProducts(auth.groupId);
+  if (products.size > 0) remember(auth.groupId, products, expiresAt);
 
   if (products.size === 0 || (required === 'any' && !holdsCore(products))) {
     throw new PaymentRequiredError('This group has no active subscription. Choose a plan and pay to restore access.');
