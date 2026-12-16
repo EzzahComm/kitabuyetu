@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Users, MapPin, Video } from 'lucide-react';
@@ -65,6 +66,7 @@ export default function MeetingsPage() {
   const { data: stats } = useMeetingStats();
   const createMeeting = useCreateMeeting();
   const canManage = useHasPermission('meetings.manage');
+  const club = useWorkspaceTemplate()?.templateId === 'rotary-club@1';
 
   const form = useForm<CreateMeetingFormInput, unknown, CreateMeetingForm>({
     resolver: zodResolver(createSchema),
@@ -157,9 +159,16 @@ export default function MeetingsPage() {
         description="Schedule, record minutes, and track resolutions"
         actions={
           canManage ? (
-            <Button onClick={() => setOpen(true)}>
-              <Plus size={16} className="mr-2" /> Schedule Meeting
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {club && (
+                <Button variant="outline" onClick={() => router.push('/meetings/club')}>
+                  Committees & volunteers
+                </Button>
+              )}
+              <Button onClick={() => setOpen(true)}>
+                <Plus size={16} className="mr-2" /> Schedule Meeting
+              </Button>
+            </div>
           ) : undefined
         }
       />
