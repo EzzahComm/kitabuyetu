@@ -20,6 +20,28 @@ import type {
   LoanQueryInput,
 } from '@/lib/validators/loan.schema';
 
+// pg decodes DATE at local midnight. Preserve its calendar day when JSON serializes
+// the response in UTC. Actual timestamps such as disbursed_at already represent instants.
+function calendarDate(date: Date): Date {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+}
+
+function loanDates<T extends Loan>(loan: T) {
+  return {
+    ...loan,
+    disbursement_date: loan.disbursement_date && calendarDate(loan.disbursement_date),
+    next_payment_date: loan.next_payment_date && calendarDate(loan.next_payment_date),
+  };
+}
+
+function repaymentDates<T extends LoanRepayment>(repayment: T) {
+  return {
+    ...repayment,
+    due_date: calendarDate(repayment.due_date),
+    payment_date: repayment.payment_date && calendarDate(repayment.payment_date),
+  };
+}
+
 export const loansService = {
   async list(ctx: TenantContext, params: LoanQueryInput): Promise<PaginatedResult<Loan & { member_name: string }>> {
     return withDb(ctx, async (client) => {
@@ -60,7 +82,7 @@ export const loansService = {
         ),
       ]);
       const total = parseInt(countRows[0].count, 10);
-      return { items: rows, total, page, pageSize: limit, totalPages: Math.ceil(total / limit) };
+      return { items: rows.map(loanDates), total, page, pageSize: limit, totalPages: Math.ceil(total / limit) };
     });
   },
 
@@ -83,7 +105,7 @@ export const loansService = {
          LIMIT $2`,
         ctx.role === 'member' ? [ctx.groupId, limit, ctx.userId] : [ctx.groupId, limit],
       );
-      return rows;
+      return rows.map(repaymentDates);
     });
   },
 
@@ -105,7 +127,7 @@ export const loansService = {
          WHERE loan_id = $1 ORDER BY installment_number ASC`,
         [id],
       );
-      return { ...loanRows[0], schedule };
+      return { ...loanDates(loanRows[0]), schedule: schedule.map(repaymentDates) };
     });
   },
 
@@ -213,7 +235,7 @@ export const loansService = {
         },
       });
 
-      return loan;
+      return loanDates(loan);
     });
   },
 
@@ -269,7 +291,7 @@ export const loansService = {
         },
       });
 
-      return updated;
+      return loanDates(updated);
     });
   },
 
@@ -332,7 +354,7 @@ export const loansService = {
         },
       });
 
-      return updated;
+      return loanDates(updated);
     });
   },
 
@@ -378,7 +400,7 @@ export const loansService = {
         { status: prev.status },
         { status: updated.status, reason: data.reason },
       );
-      return updated;
+      return loanDates(updated);
     });
   },
 
@@ -437,7 +459,7 @@ export const loansService = {
         { status: prev.status, outstanding_balance: prev.outstanding_balance },
         { status: updated.status, outstanding_balance: updated.outstanding_balance, reason: data.reason },
       );
-      return updated;
+      return loanDates(updated);
     });
   },
 };

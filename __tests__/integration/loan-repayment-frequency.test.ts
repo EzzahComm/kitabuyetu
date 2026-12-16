@@ -17,6 +17,7 @@
  * loan_repayments.due_date and stages on day offsets alone, so it has no
  * concept of cadence to get wrong.
  */
+import { loansService } from '@/lib/services/loans.service';
 import { createTestGroup } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
@@ -90,20 +91,9 @@ describe('loan repayment frequency', () => {
 
     await rawQuery(`SELECT generate_loan_schedule($1)`, [loan.id]);
 
-    const [totals] = await rawQuery<{ total_repayable: string }>(`SELECT total_repayable FROM loans WHERE id = $1`, [
-      loan.id,
-    ]);
-    const installments = await rawQuery<{
-      installment_number: number;
-      due_date: Date;
-      total_due: string;
-      closing_balance: string;
-    }>(
-      `SELECT installment_number, due_date, total_due, closing_balance
-       FROM loan_repayments WHERE loan_id = $1 ORDER BY installment_number`,
-      [loan.id],
-    );
-    return { id: loan.id, totalRepayable: Number(totals.total_repayable), installments };
+    const ctx = { groupId, userId: officerId, role: 'chairperson' } as const;
+    const details = await loansService.getById(ctx, loan.id);
+    return { id: loan.id, totalRepayable: Number(details.total_repayable), installments: details.schedule, details };
   }
 
   describe('invariant 1: the monthly arm is unchanged', () => {
@@ -184,6 +174,15 @@ describe('loan repayment frequency', () => {
         method: 'flat',
         freq: 'weekly',
       });
+      expect(loan.details.disbursement_date?.toISOString().slice(0, 10)).toBe('2026-01-31');
+      expect(loan.details.next_payment_date?.toISOString().slice(0, 10)).toBe('2026-02-07');
+      const ctx = { groupId, userId: officerId, role: 'chairperson' } as const;
+      const loans = await loansService.list(ctx, { page: 1, limit: 100, sortDir: 'desc' });
+      expect(loans.items.find((item) => item.id === loan.id)?.next_payment_date).toEqual(
+        loan.details.next_payment_date,
+      );
+      const upcoming = await loansService.listUpcomingRepayments(ctx, 100);
+      expect(upcoming.find((item) => item.loan_id === loan.id)?.due_date).toEqual(loan.details.next_payment_date);
       const d0 = new Date(loan.installments[0].due_date).getTime();
       const d1 = new Date(loan.installments[1].due_date).getTime();
       expect((d1 - d0) / 86_400_000).toBe(7);
