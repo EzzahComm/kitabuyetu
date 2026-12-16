@@ -1,10 +1,13 @@
+import { POST as postSite, GET as getSite } from '@/app/api/admin/organization/site/route';
+import { siteSettings } from '@/lib/services/enterprise-sites';
+import type { Site } from '@/lib/enterprise-site';
 import { Resolver } from 'node:dns/promises';
 import { assignOrganizationPlan } from '@/lib/services/organization-plan.service';
 import { organizationService } from '@/lib/services/organization.service';
-import { changeDomain, domainSettings, publicBrand } from '@/lib/services/enterprise-domains';
+import { changeDomain, domainSettings, publicEntry, publicBrand } from '@/lib/services/enterprise-domains';
 import { POST, GET } from '@/app/api/admin/organization/domains/route';
 import { POST as adminPost, GET as adminGet } from '@/app/api/admin/organizations/[id]/domains/route';
-import { createTestOrganization } from './helpers/fixtures';
+import { createTestGroup, createTestOrganization } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
 import { backofficeHeaders, buildRequest } from './helpers/request';
@@ -123,4 +126,93 @@ it('supports a current platform super admin only for the configured organization
   const dns = jest.spyOn(Resolver.prototype, 'resolveTxt').mockResolvedValue([['ky=' + pending.challenge]]);
   expect((await send({ action: 'verify', id: pending.id })).status).toBe(200);
   expect(dns).toHaveBeenCalledWith('_kitabuyetu.' + managedHost + '.');
+});
+
+it('isolates website drafts and protects live revisions and domain expiry', async () => {
+  const a = await setup(),
+    b = await setup();
+  await rawQuery('INSERT INTO enterprise_domains (organization_id,hostname,verified_at) VALUES ($1,$2,now())', [
+    a.organizationId,
+    host,
+  ]);
+  const site: Site = { headline: 'Community day', intro: '', layout: 'cards', events: [], campaign: '' };
+  const save = { organizationId: a.organizationId, action: 'save', revision: 0, site } as const;
+  await siteSettings(a, save);
+  expect((await publicEntry(host))?.site).toBeNull();
+  expect((await siteSettings(b)).draft).toBeNull();
+  await expect(siteSettings(b, save)).rejects.toThrow();
+  await expect(siteSettings(a, save)).rejects.toThrow(/changed/);
+  await expect(
+    siteSettings(a, { ...save, revision: 1, action: 'publish', site: { ...site, campaign: 'missing' } }),
+  ).rejects.toThrow(/campaign/);
+  await siteSettings(a, { ...save, revision: 1, action: 'publish' });
+  await siteSettings(a, { ...save, revision: 2, site: { ...site, headline: 'Unpublished' } });
+  expect((await publicEntry(host))?.site).toEqual(site);
+  await rawQuery("UPDATE enterprise_domains SET verified_at=now()-interval '91 days'");
+  expect(await publicEntry(host)).toBeNull();
+  await rawQuery('UPDATE enterprise_domains SET verified_at=now()');
+  await siteSettings(a, { organizationId: a.organizationId, revision: 3, action: 'unpublish' });
+  expect((await publicEntry(host))?.site).toBeNull();
+  expect((await siteSettings(a)).draft?.headline).toBe('Unpublished');
+});
+
+it('only exposes active donations and timely event links', async () => {
+  const a = await setup();
+  const g = await createTestGroup('chairperson');
+  await rawQuery('INSERT INTO enterprise_domains (organization_id,hostname,verified_at) VALUES ($1,$2,now())', [
+    a.organizationId,
+    host,
+  ]);
+  await rawQuery(
+    `INSERT INTO campaigns(group_id,title,slug,account_code,story,target_amount,status,created_by,reviewed_by,reviewed_at)
+ VALUES ($1,'Water','water-test','CH123456','Story',50000,'active',$2,$2,now())`,
+    [g.groupId, g.officerId],
+  );
+  const future: Site['events'][number] = {
+    kind: 'Webinar',
+    title: 'Water day',
+    venue: '',
+    action: 'Get tickets',
+    start: '2099-01-01T10:00:00Z',
+    end: '2099-01-01T11:00:00Z',
+    url: 'https://example.org/buy',
+    replay: 'https://example.org/watch',
+  };
+  await siteSettings(a, {
+    organizationId: a.organizationId,
+    revision: 0,
+    action: 'publish',
+    site: {
+      campaign: 'water-test',
+      headline: 'Join us',
+      intro: '',
+      layout: 'list',
+      events: [future, { ...future, start: '2020-01-01T10:00:00Z', end: '2020-01-01T11:00:00Z' }],
+    },
+  });
+  const site = (await publicEntry(host))?.site;
+  expect(site?.campaign).toBe('water-test');
+  expect(site?.events[0].replay).toBe('');
+  expect(site?.events[1].url).toBe('');
+  await rawQuery("UPDATE campaigns SET ends_at=now()-interval '1 second' WHERE slug='water-test'");
+  expect((await publicEntry(host))?.site?.campaign).toBe('');
+});
+it('applies coordinator identity, version checks and strict content validation at the site API', async () => {
+  const a = await setup(),
+    b = await setup();
+  const headers = backofficeHeaders({ ...a, platformRole: 'organization_coordinator' });
+  const path = '/api/admin/organization/site';
+  const send = (body: object) => postSite(buildRequest(path, { method: 'POST', headers, body }));
+  const draft = {
+    action: 'save',
+    organizationId: a.organizationId,
+    revision: 0,
+    site: { headline: 'Welcome', intro: '', layout: 'cards', events: [], campaign: '' },
+  };
+  expect((await send({ ...draft, organizationId: b.organizationId })).status).toBe(403);
+  expect((await send({ ...draft, site: { ...draft.site, html: 'embed' } })).status).toBe(400);
+  expect((await send(draft)).status).toBe(200);
+  expect((await send(draft)).status).toBe(409);
+  const res = await getSite(buildRequest(path, { headers }));
+  expect((await res.json()).data).toMatchObject({ organizationId: a.organizationId, revision: 1, live: false });
 });

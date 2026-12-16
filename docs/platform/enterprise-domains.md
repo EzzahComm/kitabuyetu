@@ -35,3 +35,15 @@ for rollback.
 ## Removal and rollback
 
 Remove the address in the organisation settings, then detach it in Vercel and remove the corresponding DNS records. If necessary, support can detach the host at the provider immediately. Before disabling routing or rolling back the proxy, detach **all** customer hostnames from the shared project so they cannot render normal application routes. Retain the table and audit records. A downgrade suppresses white-label rendering without erasing stored settings.
+
+## Optional public website
+
+Apply migration 240 **before deploying this release**, including on environments with no published sites. The shared domain resolver reads the new table. No existing address is published automatically. Check the Premium+ plan, billing coverage, domain verification and HTTPS as above.
+
+In Enterprise → White-label, save the logo and colour first. Use **Public website** to add a headline, a short introduction, a list or card layout and up to 30 events or webinars. Save draft keeps the previous published version visible. Preview uses inactive buttons. Publish replaces the staff welcome page on the organisation’s verified address. Staff sign-in remains on the canonical origin. The page retains the portal’s search engine exclusion. A replacement verified domain serves the same organisation’s published content.
+
+- Enter start and end times in the editor device’s time zone. Public times display in East Africa Time. On page load, ongoing and upcoming events appear first. Ended events move to the archive with the optional recap link.
+- Use approved public HTTPS destinations for registration, tickets and recaps. Never paste private meeting credentials. The linked provider handles registration, ticket issuance, capacity, payment and refunds.
+- Enter the slug of a public Changi$ha campaign accepting donations. Confirm the beneficiary before publishing. This may be any active public campaign. Checkout opens on the canonical platform and the button disappears on subsequent page loads once donations close.
+- In staging, verify draft privacy on a second organisation, check the public page on a phone and confirm the ticket destination changes to the recap after the event. Test a second editor’s stale save. Reload to obtain the current revision if that save is rejected.
+- To withdraw the site, choose **Unpublish**. The saved draft remains available and the address returns to staff welcome. Keep the migration in place if rolling back the app.

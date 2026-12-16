@@ -1,5 +1,6 @@
 'use client';
 
+import { SiteEditor } from '@/components/enterprise/site-editor';
 import { useAuth } from '@/lib/auth/context';
 import { safeLogo } from '@/lib/enterprise-host';
 import { PortalMark } from '@/components/enterprise/brand';
@@ -186,6 +187,7 @@ function BrandEditor({ id }: { id: string }) {
             </CardContent>
           </Card>
           <DomainSettings organizationId={id} />
+          <SiteEditor organizationId={id} color={data.primaryColor ?? null} />
         </>
       )}
     </div>
