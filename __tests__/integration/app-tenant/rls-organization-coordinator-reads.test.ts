@@ -108,6 +108,19 @@ describe('migration 169 — organization coordinator reads under app_tenant', ()
     }
   });
 
+  it('hides other organisations’ website drafts without service filters', async () => {
+    const owner = coordinatorCtx(coordinatorId, orgId);
+    const other = coordinatorCtx(otherCoordinatorId, otherOrgId);
+    await withDb(owner, async (db) => {
+      await db.query("INSERT INTO enterprise_sites (organization_id,revision,draft) VALUES ($1,1,'{}')", [orgId]);
+      expect((await db.query('SELECT draft FROM enterprise_sites')).rowCount).toBe(1);
+    });
+    await withDb(other, async (db) => {
+      expect((await db.query('SELECT draft FROM enterprise_sites')).rowCount).toBe(0);
+      expect((await db.query('UPDATE enterprise_sites SET revision=2')).rowCount).toBe(0);
+    });
+  });
+
   afterAll(async () => {
     await resetDatabase();
   });
