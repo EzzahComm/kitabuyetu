@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { GET, POST } from '@/app/api/v1/accounting/dues/route';
 import { duesBook, updateDues } from '@/lib/services/dues.service';
 import { budgetService } from '@/lib/services/budget.service';
-import { postContributionJournal } from '@/lib/services/accounting.service';
+import { accountingService, postContributionJournal, postSystemJournal } from '@/lib/services/accounting.service';
+import { handleReversalResult } from '@/lib/services/mpesa-callbacks.service';
+import { POST as createBudget } from '@/app/api/v1/accounting/budgets/route';
+import { GET as getBudget, PATCH as updateBudget } from '@/app/api/v1/accounting/budgets/[id]/route';
 import { withAdminDb } from '@/lib/db';
 import { createTestGroup, addGroupOfficer } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
@@ -63,11 +66,11 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
   await updateDues(ctx, { ...issue, cycle: 1 });
   const receipt = randomUUID().slice(0, 10);
   const [payment] = await rawQuery<{ id: string }>(
-    `INSERT INTO payments(group_id,amount,status,payment_method,allocation_status,mpesa_receipt_number,channel) VALUES($1,150.15,'completed','mpesa','allocated',$2,'paybill') RETURNING id`,
+    `INSERT INTO payments(group_id,amount,status,payment_method,allocation_status,mpesa_receipt_number,channel) VALUES($1,160,'completed','mpesa','allocated',$2,'paybill') RETURNING id`,
     [g, receipt],
   );
   const [c] = await rawQuery<{ id: string }>(
-    `INSERT INTO contributions(group_id,member_id,group_membership_id,amount,contribution_date,status,payment_method,mpesa_receipt_number,payment_id) VALUES ($1,$2,$3,150.15,'2027-02-02','completed','mpesa',$4,$5) RETURNING id`,
+    `INSERT INTO contributions(group_id,member_id,group_membership_id,amount,contribution_date,status,payment_method,mpesa_receipt_number,payment_id) VALUES ($1,$2,$3,160,'2027-02-02','completed','mpesa',$4,$5) RETURNING id`,
     [g, u, member, receipt, payment.id],
   );
   expect((await duesBook(ctx, member)).receipts).toHaveLength(0);
@@ -75,13 +78,25 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
     postContributionJournal(db, {
       groupId: g,
       contributionId: c.id,
-      amount: 150.15,
+      amount: 160,
       entryDate: '2027-02-02',
       reference: receipt,
       createdBy: u,
       isTest: false,
     }),
   );
+  const readLedger = () =>
+    rawQuery(
+      `SELECT a.account_code,SUM(jl.debit)::text AS debit,SUM(jl.credit)::text AS credit
+       FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id
+       WHERE jl.group_id=$1 GROUP BY a.account_code ORDER BY a.account_code`,
+      [g],
+    );
+  const originalLedger = await readLedger();
+  expect(originalLedger).toEqual([
+    { account_code: '1001', debit: '160.00', credit: '0.00' },
+    { account_code: '4001', debit: '0.00', credit: '160.00' },
+  ]);
   const [account] = await rawQuery<{ id: string }>(
     "SELECT id FROM accounts WHERE group_id=$1 AND account_code='4001'",
     [g],
@@ -92,11 +107,11 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
     periodEnd: '2027-12-31',
     lines: [{ accountId: account.id, plannedAmount: 200 }],
   });
-  expect(budget.lines[0].variance).toBe('-49.85');
+  expect(budget.lines[0].variance).toBe('-40.00');
   const revised = await budgetService.update(ctx, budget.id, {
     lines: [{ accountId: account.id, plannedAmount: 180.1 }],
   });
-  expect(revised.lines[0].variance).toBe('-29.95');
+  expect(revised.lines[0].variance).toBe('-20.10');
   expect((await budgetService.update(ctx, budget.id, { status: 'active' })).status).toBe('active');
   expect((await budgetService.update(ctx, budget.id, { status: 'closed' })).status).toBe('closed');
   const book = await duesBook(ctx, member);
@@ -107,14 +122,14 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
     action: 'allocate' as const,
     requestId: randomUUID(),
     contributionId: c.id,
-    expectedAvailable: '150.15',
+    expectedAvailable: '160.00',
     lines: [
       { invoiceId: first.id, amount: '100.05' },
       { invoiceId: second.id, amount: '50.10' },
     ],
   };
   for (const line of [
-    { invoiceId: second.id, amount: '50.11' },
+    { invoiceId: second.id, amount: '59.96' },
     { invoiceId: wrong.id, amount: '50.10' },
   ]) {
     await expect(updateDues(ctx, { ...match, lines: [match.lines[0], line] })).rejects.toThrow();
@@ -127,7 +142,8 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   const paid = await duesBook(ctx, member);
   expect(paid.invoices.map((i) => i.balance)).toEqual(['0.00', '49.95']);
-  expect(paid.receipts).toHaveLength(0);
+  expect(paid.receipts).toEqual([expect.objectContaining({ available: '9.85' })]);
+  expect(await readLedger()).toEqual(originalLedger);
   expect(paid.members.find((m) => m.id === member)?.outstanding).toBe('49.95');
   await expect(updateDues(ctx, { action: 'void', invoiceId: second.id, reason: 'Still matched' })).rejects.toThrow();
   await expect(updateDues(ctx, match)).rejects.toThrow();
@@ -136,16 +152,97 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
     matchId: paid.matches.find((m) => m.invoice_id === first.id)!.id,
     reason: 'Wrong period',
   });
-  expect((await duesBook(ctx, member)).receipts[0].available).toBe('100.05');
-  await rawQuery("UPDATE payments SET status='reversed' WHERE id=$1", [payment.id]);
+  expect((await duesBook(ctx, member)).receipts[0].available).toBe('109.90');
+
+  const conversationId = randomUUID();
+  const reversalReceipt = `REV-${randomUUID().slice(0, 8)}`;
+  await rawQuery(
+    `INSERT INTO mpesa_reversals(group_id,original_receipt_number,originator_conversation_id,amount,requested_by)
+     VALUES ($1,$2,$3,160,$4)`,
+    [g, receipt, conversationId, u],
+  );
+  const callback = {
+    Result: {
+      ResultCode: 0,
+      OriginatorConversationID: conversationId,
+      ResultParameters: { ResultParameter: [{ Key: 'TransactionReceipt', Value: reversalReceipt }] },
+    },
+  };
+  await Promise.all([handleReversalResult(callback, '127.0.0.1'), handleReversalResult(callback, '127.0.0.1')]);
+  await handleReversalResult({ Result: { OriginatorConversationID: conversationId, ResultCode: 1 } }, '127.0.0.1');
+  expect(await rawQuery('SELECT status FROM payments WHERE id=$1', [payment.id])).toEqual([{ status: 'reversed' }]);
+  expect(
+    await rawQuery('SELECT status,reversal_receipt FROM mpesa_reversals WHERE originator_conversation_id=$1', [
+      conversationId,
+    ]),
+  ).toEqual([{ status: 'completed', reversal_receipt: reversalReceipt }]);
+  expect(
+    await rawQuery("SELECT id FROM audit_logs WHERE action='payment.reversed' AND resource_id=$1", [payment.id]),
+  ).toHaveLength(1);
   const reversed = await duesBook(ctx, member);
   expect(reversed.invoices.map((i) => i.balance)).toEqual(['100.05', '100.05']);
   expect(reversed.receipts).toHaveLength(0);
   expect(reversed.invoices[1].disputed).toBe(true);
   expect(reversed.members.find((m) => m.id === member)?.outstanding).toBe('200.10');
-  const [ledger] = await rawQuery(
-    'SELECT SUM(debit)::text dr,SUM(credit)::text cr FROM journal_lines WHERE group_id=$1',
-    [g],
+  expect(await readLedger()).toEqual(originalLedger);
+});
+
+it('reports only posted, in-period, non-test expenses and reflects a ledger correction after close', async () => {
+  const { groupId, officerId } = await createTestGroup('treasurer');
+  const ctx = { groupId, userId: officerId, role: 'treasurer' };
+  const [account] = await rawQuery<{ id: string }>(
+    "SELECT id FROM accounts WHERE group_id=$1 AND account_code='5001'",
+    [groupId],
   );
-  expect(ledger).toEqual({ dr: '150.15', cr: '150.15' });
+  const postExpense = (entryDate: string, amount: number, isTest = false) =>
+    withAdminDb((db) =>
+      postSystemJournal(
+        db,
+        groupId,
+        officerId,
+        'Fixture expense',
+        [
+          { accountCode: '5001', debit: amount },
+          { accountCode: '1001', credit: amount },
+        ],
+        { entryDate, isTest },
+      ),
+    );
+  const expense = await postExpense('2027-02-28', 120.25);
+  if (!expense) throw new Error('Expected a posted fixture expense');
+  await postExpense('2027-03-01', 300);
+  await postExpense('2027-02-14', 250, true);
+
+  const headers = authHeaders({ ...ctx, permissions: ['accounting.manage'] });
+  const path = '/api/v1/accounting/budgets';
+  const created = await createBudget(
+    buildRequest(path, {
+      headers,
+      method: 'POST',
+      body: {
+        name: 'February expenses',
+        periodStart: '2027-02-01',
+        periodEnd: '2027-02-28',
+        lines: [{ accountId: account.id, plannedAmount: 100 }],
+      },
+    }),
+  );
+  expect(created.status).toBe(201);
+  const { data: budget } = await created.json();
+  expect(budget.lines).toEqual([expect.objectContaining({ actual_amount: '120.25', variance: '20.25' })]);
+
+  const detail = `${path}/${budget.id}`;
+  const params = { params: Promise.resolve({ id: budget.id }) };
+  for (const status of ['active', 'closed']) {
+    const updated = await updateBudget(buildRequest(detail, { headers, method: 'PATCH', body: { status } }), params);
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).data.status).toBe(status);
+  }
+  await accountingService.voidJournalEntry(ctx, expense, { reason: 'Correct duplicate posting' });
+  const result = await getBudget(buildRequest(detail, { headers }), params);
+  expect(result.status).toBe(200);
+  expect((await result.json()).data).toMatchObject({
+    status: 'closed',
+    lines: [expect.objectContaining({ actual_amount: '0', variance: '-100.00' })],
+  });
 });

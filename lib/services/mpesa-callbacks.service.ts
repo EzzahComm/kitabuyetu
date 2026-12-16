@@ -118,26 +118,31 @@ export async function handleReversalResult(body: Record<string, unknown>, caller
   const origId = r.OriginatorConversationID ?? '';
   const success = r.ResultCode === 0;
   const get = (k: string) => r.ResultParameters?.ResultParameter?.find((p) => p.Key === k)?.Value;
-  const receipt = get('TransactionReceipt') as string | undefined;
+  const receiptValue = get('TransactionReceipt');
+  const reversalReceipt = typeof receiptValue === 'string' ? receiptValue : null;
 
   await withAdminDb(async (db) => {
-    // Get reversal details for audit log
-    const { rows: revRows } = await db.query<{ id: string; group_id: string | null }>(
-      `SELECT id, group_id FROM mpesa_reversals WHERE originator_conversation_id=$1 LIMIT 1`,
+    const { rows: revRows } = await db.query<{
+      id: string;
+      group_id: string;
+      original_receipt_number: string;
+      status: string;
+    }>(
+      `SELECT id, group_id, original_receipt_number, status
+       FROM mpesa_reversals WHERE originator_conversation_id=$1 FOR UPDATE`,
       [origId],
     );
     const rev = revRows[0];
+    if (!success && rev?.status === 'completed') return;
 
     const newStatus = success ? 'completed' : 'failed';
-    await db.query(
-      `UPDATE mpesa_reversals
-       SET status=$1, reversal_receipt=$2, raw_result=$3, result_received_at=NOW()
-       WHERE originator_conversation_id=$4`,
-      [newStatus, receipt ?? null, JSON.stringify(body), origId],
-    );
-
-    // Audit reversal status change
-    if (rev) {
+    if (rev && rev.status !== newStatus) {
+      await db.query(
+        `UPDATE mpesa_reversals
+         SET status=$1, reversal_receipt=$2, raw_result=$3, result_received_at=NOW()
+         WHERE id=$4`,
+        [newStatus, reversalReceipt, JSON.stringify(body), rev.id],
+      );
       await db.query(
         `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
          VALUES ($1, NULL, $2, 'mpesa_reversal', $3, $4, $5)`,
@@ -145,31 +150,32 @@ export async function handleReversalResult(body: Record<string, unknown>, caller
           rev.group_id,
           'reversal.result',
           rev.id,
-          JSON.stringify({ status: 'initiated' }),
+          JSON.stringify({ status: rev.status }),
           JSON.stringify({
             status: newStatus,
-            reversal_receipt: receipt ?? null,
+            reversal_receipt: reversalReceipt,
           }),
         ],
       );
     }
 
-    if (success && receipt) {
-      // Get payment for audit
-      const { rows: payRows } = await db.query<{ id: string; group_id: string }>(
-        `SELECT id, group_id FROM payments WHERE mpesa_receipt_number=$1 LIMIT 1`,
-        [receipt],
+    if (success && rev) {
+      // The callback receipt identifies the reversal. The saved request
+      // identifies which original payment in this group to reverse.
+      const { rows: payRows } = await db.query<{ id: string }>(
+        `UPDATE payments SET status='reversed'
+         WHERE group_id=$1 AND mpesa_receipt_number=$2 AND status='completed'
+         RETURNING id`,
+        [rev.group_id, rev.original_receipt_number],
       );
       const pay = payRows[0];
-
-      await db.query("UPDATE payments SET status='reversed' WHERE mpesa_receipt_number=$1", [receipt]);
 
       if (pay) {
         await db.query(
           `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
            VALUES ($1, NULL, $2, 'payment', $3, $4, $5)`,
           [
-            pay.group_id,
+            rev.group_id,
             'payment.reversed',
             pay.id,
             JSON.stringify({ status: 'completed' }),
@@ -179,7 +185,7 @@ export async function handleReversalResult(body: Record<string, unknown>, caller
       }
     }
 
-    if (!success) {
+    if (!success && rev?.status !== 'failed') {
       const { rows: logRows } = await db.query<{ id: string }>(
         `INSERT INTO failed_payment_logs
            (group_id, transaction_type, reference_id, failure_reason, failure_code, raw_data)
