@@ -58,6 +58,12 @@ CI uses the PostgreSQL 17 Alpine Docker Official Image on ECR Public after Docke
 
 [FIN-20261216-01](finance/approvals/FIN-20261216-01.md) records two pending decisions for the duplicate postings and missing links. The fresh check confirmed nine cases in three groups. Case fingerprints bind each request to the reviewed records. Use the [review procedure](finance/correction-procedure.md) for similar cases with fresh approvals. No production correction is authorized by the template.
 
+### Correction rehearsal milestone
+
+The rollback-only [rehearsal](../__tests__/integration/finance-correction-rehearsal.test.ts) verified both proposed batches with synthetic records, including per-member totals, account balances, audit events, rejection of repeat execution and preservation of original postings. All 74 focused tests passed in UTC and again in Nairobi with tenant routing enabled. The rehearsal uses the admin connection inside a disposable PostgreSQL transaction. No production records changed.
+
+Use the [blank request](finance/approvals/TEMPLATE.md) for future cases. FIN-20261216-01 remains pending for both batches. Collect finance decisions, group officer evidence and production authorization before any live correction. Recheck each fingerprint and all mutable conditions. Do not use the rehearsal as an execution script.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections above against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.

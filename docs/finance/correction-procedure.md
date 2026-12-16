@@ -1,6 +1,6 @@
 # Review procedure for historical M-Pesa corrections
 
-Use [FIN-20261216-01](approvals/FIN-20261216-01.md) as a worked request. For each new incident, copy the structure into a fresh record. Reset all decisions to pending, replace the evidence, totals and identifiers, and obtain separate decisions. Previous decisions apply only to their original scope. Existing production, finance and maker/checker controls continue to apply.
+Use [FIN-20261216-01](approvals/FIN-20261216-01.md) as a worked request. For each new incident, start from the [blank decision record](approvals/TEMPLATE.md). Reset all decisions to pending, replace the evidence, totals and identifiers, and obtain separate decisions. Previous decisions apply only to their original scope. Existing production, finance and maker/checker controls continue to apply.
 
 1. **Prepare.** Identify the source transaction, payment, checkout, recipient, journal, receipt, amount and status. Compare the provider statement or stored callback and provider query independently. Check ownership, reversals, prior corrections, fiscal periods and offsets. Keep raw records in the restricted finance workspace. Separate missing links from duplicates and exceptions.
 2. **Bind the request.** Run the read-only report in a restricted session. Filter to the intended scope and review each row. For the December request, wrap the [STK query](../../scripts/ops/reconcile-stk-receipts.sql) without its final semicolon as follows.
