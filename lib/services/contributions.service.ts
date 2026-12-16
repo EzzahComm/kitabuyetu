@@ -1,3 +1,4 @@
+import { calendarDate } from '@/lib/db/calendar-date';
 import { withDb, withTransaction, type TenantContext } from '@/lib/db';
 import { NotFoundError, ConflictError, ValidationError } from '@/lib/utils/errors';
 import { assertActiveMembership } from './membership-guard';
@@ -11,6 +12,14 @@ import { postContributionJournal } from './accounting.service';
 import { sendContributionConfirmation } from './notification-email.service';
 import { SMS_EVENTS } from '@/lib/sms/events';
 import { logger } from '@/lib/logger';
+
+function contributionDates<T extends Contribution>(row: T) {
+  return {
+    ...row,
+    contribution_date: calendarDate(row.contribution_date),
+    due_date: row.due_date && calendarDate(row.due_date),
+  };
+}
 
 export const contributionsService = {
   async list(
@@ -61,7 +70,7 @@ export const contributionsService = {
       ]);
       const total = parseInt(countRows[0].count, 10);
 
-      return { items: rows, total, page, pageSize: limit, totalPages: Math.ceil(total / limit) };
+      return { items: rows.map(contributionDates), total, page, pageSize: limit, totalPages: Math.ceil(total / limit) };
     });
   },
 
@@ -215,7 +224,7 @@ export const contributionsService = {
         ctx.role === 'member' ? [id, ctx.groupId, ctx.userId] : [id, ctx.groupId],
       );
       if (!rows[0]) throw new NotFoundError('Contribution', id);
-      return rows[0];
+      return contributionDates(rows[0]);
     });
   },
 
@@ -247,7 +256,7 @@ export const contributionsService = {
         ],
       );
 
-      const contribution = rows[0];
+      const contribution = contributionDates(rows[0]);
 
       // Record audit log entry (atomic with the contribution insert)
       await client.query(
@@ -277,7 +286,7 @@ export const contributionsService = {
           groupId: ctx.groupId,
           contributionId: contribution.id,
           amount: parseFloat(contribution.amount),
-          entryDate: contribution.contribution_date,
+          entryDate: contribution.contribution_date.toISOString().split('T')[0],
           reference: contribution.mpesa_receipt_number,
           createdBy: ctx.userId,
         });
@@ -340,9 +349,9 @@ export const contributionsService = {
         email: data.email,
         memberName: data.member_name,
         amount: String(contribution.amount),
-        periodLabel: when.toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }),
+        periodLabel: when.toLocaleDateString('en-KE', { timeZone: 'UTC', month: 'long', year: 'numeric' }),
         reference: contribution.mpesa_receipt_number ?? '',
-        date: when.toLocaleDateString('en-KE', { day: '2-digit', month: 'short', year: 'numeric' }),
+        date: when.toLocaleDateString('en-KE', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }),
         paymentMethod: contribution.payment_method ?? 'mpesa',
         totalContributions: String(data.total),
         groupId: ctx.groupId,
@@ -385,14 +394,14 @@ export const contributionsService = {
         values.push(data.notes);
       }
 
-      if (!sets.length) return prev;
+      if (!sets.length) return contributionDates(prev);
 
       values.push(id);
       const { rows } = await client.query<Contribution>(
         `UPDATE contributions SET ${sets.join(', ')} WHERE id = $${idx} RETURNING *`,
         values,
       );
-      const updated = rows[0];
+      const updated = contributionDates(rows[0]);
 
       // Record audit log entry for the update (atomic with the update)
       await client.query(
@@ -425,7 +434,7 @@ export const contributionsService = {
           groupId: ctx.groupId,
           contributionId: updated.id,
           amount: parseFloat(updated.amount),
-          entryDate: updated.contribution_date,
+          entryDate: updated.contribution_date.toISOString().split('T')[0],
           reference: updated.mpesa_receipt_number,
           createdBy: ctx.userId,
         });

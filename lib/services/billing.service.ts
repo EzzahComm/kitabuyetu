@@ -1,3 +1,4 @@
+import { calendarDate } from '@/lib/db/calendar-date';
 import { PoolClient } from 'pg';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import {
@@ -266,6 +267,14 @@ async function hasChartOfAccounts(client: PoolClient, groupId: string): Promise<
   return rows.length > 0;
 }
 
+function invoiceDates(row: Invoice) {
+  return { ...row, invoice_date: calendarDate(row.invoice_date), due_date: calendarDate(row.due_date) };
+}
+
+function subscriptionDates(row: Subscription) {
+  return { ...row, next_billing_date: row.next_billing_date && calendarDate(row.next_billing_date) };
+}
+
 /**
  * Every method here takes an optional `product`, defaulting to kitabu_yetu, so
  * existing callers are unchanged. Since migration 127 a group can hold one
@@ -284,7 +293,7 @@ export const billingService = {
          WHERE group_id = $1 AND product = $2 AND status = 'active' LIMIT 1`,
         [ctx.groupId, product],
       );
-      return rows[0] ?? null;
+      return rows[0] ? subscriptionDates(rows[0]) : null;
     });
   },
 
@@ -447,7 +456,7 @@ export const billingService = {
       receipt: null,
     });
 
-    return rows[0];
+    return subscriptionDates(rows[0]);
   },
 
   /**
@@ -502,7 +511,7 @@ export const billingService = {
 
       await ensureChartOfAccounts(client, ctx.groupId, product);
 
-      return rows[0];
+      return subscriptionDates(rows[0]);
     });
   },
 
@@ -587,7 +596,7 @@ export const billingService = {
         `SELECT * FROM invoices WHERE group_id = $1 ORDER BY invoice_date DESC`,
         [ctx.groupId],
       );
-      return rows;
+      return rows.map(invoiceDates);
     });
   },
 
@@ -629,7 +638,7 @@ export const billingService = {
           ],
         );
       }
-      return invoice;
+      return invoiceDates(invoice);
     });
   },
 

@@ -1,3 +1,4 @@
+import { calendarDate } from '@/lib/db/calendar-date';
 import { withDb, withTransaction, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError, ForbiddenError, ConflictError } from '@/lib/utils/errors';
 import { assertActiveMembership } from './membership-guard';
@@ -19,12 +20,6 @@ import type {
   RecordRepaymentInput,
   LoanQueryInput,
 } from '@/lib/validators/loan.schema';
-
-// pg decodes DATE at local midnight. Preserve its calendar day when JSON serializes
-// the response in UTC. Actual timestamps such as disbursed_at already represent instants.
-function calendarDate(date: Date): Date {
-  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-}
 
 function loanDates<T extends Loan>(loan: T) {
   return {
