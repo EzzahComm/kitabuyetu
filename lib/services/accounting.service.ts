@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import { cached, keys } from '@/lib/redis';
+import { isLiquidPaymentAccount } from '@/lib/utils/accounting';
 import { logger } from '@/lib/logger';
 import { NotFoundError, ValidationError, ForbiddenError } from '@/lib/utils/errors';
 import type { Account, JournalEntry, JournalLine } from '@/types/db.types';
@@ -67,11 +68,7 @@ async function assertNoManualLiquidPaymentAccount(
       WHERE group_id = $1 AND id = ANY($2)`,
     [groupId, accountIds],
   );
-  const liquidPaymentAccounts = rows.filter(
-    (account) =>
-      ['1001', '1002'].includes(account.account_code) ||
-      /\b(cash|petty\s*cash|cash\s*on\s*hand|bank|m[\s-]?pesa|mobile\s*money)\b/i.test(account.name),
-  );
+  const liquidPaymentAccounts = rows.filter(isLiquidPaymentAccount);
   if (liquidPaymentAccounts.length > 0) {
     throw new ValidationError(
       `Cashless policy: manual journal entries cannot post to cash, bank, or mobile-money accounts (${liquidPaymentAccounts.map((a) => a.account_code + ' — ' + a.name).join(', ')}). Record receipts/payments through the approved electronic payment workflow.`,

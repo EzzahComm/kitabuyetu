@@ -32,11 +32,19 @@ import {
 import { useLoanPolicy, useSetLoanPolicy } from '@/hooks/use-loans';
 import { useFinePolicy, useSetFinePolicy } from '@/hooks/use-fines';
 import { useSavingsPolicy, useSetSavingsPolicy } from '@/hooks/use-contributions';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useHasPermission } from '@/lib/auth/use-permission';
 import { formatKES, formatDate, getErrorMessage } from '@/lib/utils';
+import { isLiquidPaymentAccount } from '@/lib/utils/accounting';
 import {
   Plus,
   Trash2,
@@ -93,14 +101,14 @@ export default function AccountingPage() {
   // 9 fired unconditionally on every /accounting load, 13 SQL statements
   // across 9 withDb() calls regardless of which of 8 tabs was visible
   // (docs/audits/optimization-2026-09).
-  // Also needed on the 'policies' tab: PostingTemplatesCard (rendered
-  // inside it, line ~512) takes the full chart of accounts as a prop.
+  // The policy templates and the manual journal form also need account data.
   const {
     data: accounts,
     isLoading: loadingAccounts,
     isError: errorAccounts,
     error: accountsError,
-  } = useAccounts({ enabled: tab === 'accounts' || tab === 'policies' });
+  } = useAccounts({ enabled: tab === 'accounts' || tab === 'policies' || open });
+  const journalAccounts = (accounts ?? []).filter((account) => !isLiquidPaymentAccount(account));
   const {
     data: trialBalance,
     isLoading: loadingTB,
@@ -816,6 +824,9 @@ export default function AccountingPage() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>New Journal Entry</DialogTitle>
+            <DialogDescription>
+              Use verified electronic payment workflows to record deposits and payments.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -857,7 +868,7 @@ export default function AccountingPage() {
                           className="flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
                         >
                           <option value="">Select account…</option>
-                          {(accounts ?? []).map((a) => (
+                          {journalAccounts.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.account_code} — {a.name}
                             </option>

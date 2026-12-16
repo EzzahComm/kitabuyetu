@@ -6,6 +6,7 @@ import { accountingService, postContributionJournal, postSystemJournal } from '@
 import { handleReversalResult } from '@/lib/services/mpesa-callbacks.service';
 import { POST as createBudget } from '@/app/api/v1/accounting/budgets/route';
 import { GET as getBudget, PATCH as updateBudget } from '@/app/api/v1/accounting/budgets/[id]/route';
+import { POST as createJournal } from '@/app/api/v1/accounting/journals/route';
 import { withAdminDb } from '@/lib/db';
 import { createTestGroup, addGroupOfficer } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
@@ -58,7 +59,7 @@ it('issues a cycle once per active member, keeps invoice amounts and enforces pe
   expect((await duesBook(ctx, member)).invoices[0].voided).toBe(true);
 });
 
-it('splits a posted receipt atomically, handles concurrent retries and reversals, and never reposts cash', async () => {
+it('splits a posted M-Pesa receipt atomically and handles retries and reversals without reposting the payment', async () => {
   const { ctx, member, issue } = await setup();
   const { groupId: g, userId: u } = ctx;
   await addGroupOfficer(g, u, 'member');
@@ -187,31 +188,63 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
   expect(await readLedger()).toEqual(originalLedger);
 });
 
-it('reports only posted, in-period, non-test expenses and reflects a ledger correction after close', async () => {
+it('rejects manual deposits and expenditures against the legacy liquid account', async () => {
+  const { groupId, officerId } = await createTestGroup('treasurer');
+  const headers = authHeaders({ groupId, userId: officerId, role: 'treasurer', permissions: ['accounting.manage'] });
+  const accounts = await rawQuery<{ id: string; account_code: string }>(
+    "SELECT id,account_code FROM accounts WHERE group_id=$1 AND account_code IN ('1001','4001','5001')",
+    [groupId],
+  );
+  const accountIds = new Map(accounts.map((account) => [account.account_code, account.id]));
+  for (const [debitCode, creditCode] of [
+    ['1001', '4001'],
+    ['5001', '1001'],
+  ]) {
+    const response = await createJournal(
+      buildRequest('/api/v1/accounting/journals', {
+        headers,
+        method: 'POST',
+        body: {
+          entryDate: '2027-02-01',
+          description: 'Attempted physical cash transaction',
+          lines: [
+            { accountId: accountIds.get(debitCode), debit: 100 },
+            { accountId: accountIds.get(creditCode), credit: 100 },
+          ],
+        },
+      }),
+    );
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toMatch(/cashless policy/i);
+  }
+  expect(await rawQuery('SELECT id FROM journal_entries WHERE group_id=$1', [groupId])).toHaveLength(0);
+});
+
+it('reports only posted, in-period, non-test expense accruals and reflects a ledger correction after close', async () => {
   const { groupId, officerId } = await createTestGroup('treasurer');
   const ctx = { groupId, userId: officerId, role: 'treasurer' };
   const [account] = await rawQuery<{ id: string }>(
     "SELECT id FROM accounts WHERE group_id=$1 AND account_code='5001'",
     [groupId],
   );
-  const postExpense = (entryDate: string, amount: number, isTest = false) =>
+  const postAccrual = (entryDate: string, amount: number, isTest = false) =>
     withAdminDb((db) =>
       postSystemJournal(
         db,
         groupId,
         officerId,
-        'Fixture expense',
+        'Fixture expense accrued to accounts payable',
         [
           { accountCode: '5001', debit: amount },
-          { accountCode: '1001', credit: amount },
+          { accountCode: '2001', credit: amount },
         ],
         { entryDate, isTest },
       ),
     );
-  const expense = await postExpense('2027-02-28', 120.25);
+  const expense = await postAccrual('2027-02-28', 120.25);
   if (!expense) throw new Error('Expected a posted fixture expense');
-  await postExpense('2027-03-01', 300);
-  await postExpense('2027-02-14', 250, true);
+  await postAccrual('2027-03-01', 300);
+  await postAccrual('2027-02-14', 250, true);
 
   const headers = authHeaders({ ...ctx, permissions: ['accounting.manage'] });
   const path = '/api/v1/accounting/budgets';
