@@ -199,9 +199,9 @@ describe('route entitlement map', () => {
       // '/api/v1/organization' was here until the organization tree moved to
       // the backoffice audience (/api/admin/organization/*). This gate only
       // runs inside withAuth, so there is nothing left for a rule to match.
+      '/api/v1/webhooks',
       // Website access is purchased separately and checked by the CMS service.
       '/api/v1/website',
-      '/api/v1/webhooks',
       '/api/v1/workers',
     ]);
   });
