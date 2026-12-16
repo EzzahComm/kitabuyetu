@@ -93,6 +93,12 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
     lines: [{ accountId: account.id, plannedAmount: 200 }],
   });
   expect(budget.lines[0].variance).toBe('-49.85');
+  const revised = await budgetService.update(ctx, budget.id, {
+    lines: [{ accountId: account.id, plannedAmount: 180.1 }],
+  });
+  expect(revised.lines[0].variance).toBe('-29.95');
+  expect((await budgetService.update(ctx, budget.id, { status: 'active' })).status).toBe('active');
+  expect((await budgetService.update(ctx, budget.id, { status: 'closed' })).status).toBe('closed');
   const book = await duesBook(ctx, member);
   const [first, second] = book.invoices;
   const other = book.members.find((m) => m.id !== member)!;
@@ -122,6 +128,8 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
   const paid = await duesBook(ctx, member);
   expect(paid.invoices.map((i) => i.balance)).toEqual(['0.00', '49.95']);
   expect(paid.receipts).toHaveLength(0);
+  expect(paid.members.find((m) => m.id === member)?.outstanding).toBe('49.95');
+  await expect(updateDues(ctx, { action: 'void', invoiceId: second.id, reason: 'Still matched' })).rejects.toThrow();
   await expect(updateDues(ctx, match)).rejects.toThrow();
   await updateDues(ctx, {
     action: 'reverse',
@@ -133,6 +141,8 @@ it('splits a posted receipt atomically, handles concurrent retries and reversals
   const reversed = await duesBook(ctx, member);
   expect(reversed.invoices.map((i) => i.balance)).toEqual(['100.05', '100.05']);
   expect(reversed.receipts).toHaveLength(0);
+  expect(reversed.invoices[1].disputed).toBe(true);
+  expect(reversed.members.find((m) => m.id === member)?.outstanding).toBe('200.10');
   const [ledger] = await rawQuery(
     'SELECT SUM(debit)::text dr,SUM(credit)::text cr FROM journal_lines WHERE group_id=$1',
     [g],
