@@ -8,7 +8,9 @@ describe('platform-owned hub is not a tenant entitlement', () => {
       expect(rows[0].role).toBe('app_tenant');
       await expect(client.query('SELECT id FROM kitabu_hub.visible_items')).rejects.toMatchObject({ code: '42501' });
       await expect(client.query('SELECT id FROM kitabu_hub.sources')).rejects.toMatchObject({ code: '42501' });
-      await expect(client.query('UPDATE kitabu_hub.controls SET public_enabled=true')).rejects.toMatchObject({ code: '42501' });
+      await expect(client.query('UPDATE kitabu_hub.controls SET public_enabled=true')).rejects.toMatchObject({
+        code: '42501',
+      });
     } finally {
       client.release();
     }

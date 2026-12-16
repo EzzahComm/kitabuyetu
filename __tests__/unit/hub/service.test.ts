@@ -28,7 +28,9 @@ describe('platform-owned hub service safeguards', () => {
 
   it('denies a non-platform actor before any source state can change', async () => {
     query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
-    await expect(approveHubSource(actorId, sourceId, 'Permission evidence')).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(approveHubSource(actorId, sourceId, 'Permission evidence')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
     expect(query).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0][0]).toContain("platform_role = 'super_admin'");
   });

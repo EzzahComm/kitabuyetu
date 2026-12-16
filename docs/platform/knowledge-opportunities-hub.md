@@ -1,6 +1,7 @@
 # Kitabu Yetu Knowledge & Opportunities Hub — foundation
 
 ## Product boundary (approved 2026-12-16)
+
 The owner, publisher and initial operator is **Kitabu Yetu itself**. The hub is
 public discovery on the canonical Kitabu Yetu website, not an Enterprise plan,
 group workspace, tenant feature, white-label service or partner integration.
@@ -11,6 +12,7 @@ review, tenant isolation and cost allocation. No organization ID, tenant
 grant, tenant feature flag or partner API is introduced here.
 
 ## Phase 0 evidence
+
 - Primary application: EzzahComm/kitabuyetu, base
   dc5142bd2540f0d5e284af893a377fdb37742672.
 - CI/CD run 49778961824 showed successful Vercel production deploy and
@@ -22,7 +24,8 @@ grant, tenant feature flag or partner API is introduced here.
   Pilot incremental budget ceiling: USD 10/month, not an authorization to buy.
 
 ## Phase 1 foundation
-- Migration 238 creates the private `kitabu_hub` schema with source registry,
+
+- Migration 242 creates the private `kitabu_hub` schema with source registry,
   normalized items, run history, review history and independently disabled
   collection and public serving controls. No tenant, API or service-role grants.
 - Three documented API candidates are seeded **pending and disabled**.
@@ -42,6 +45,7 @@ grant, tenant feature flag or partner API is introduced here.
   automatic publication, cache, secrets or production mutation in this phase.
 
 ## Next steps (not enabled)
+
 1. Confirm hosting quotas, actual migration state, and provider rights.
    ReliefWeb approved appname is required; official EU funding and World
    Bank document API access must be reviewed. Never claim an API is approved

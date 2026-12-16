@@ -51,10 +51,9 @@ export async function suspendHubSource(actorId: string, sourceId: string, suspen
     );
     if (!updated.rowCount) throw new ValidationError('Source not found');
     // Re-approval must not silently resurrect previously published records.
-    await db.query(
-      "UPDATE kitabu_hub.items SET state = 'withdrawn' WHERE source_id = $1 AND state = 'published'",
-      [sourceId],
-    );
+    await db.query("UPDATE kitabu_hub.items SET state = 'withdrawn' WHERE source_id = $1 AND state = 'published'", [
+      sourceId,
+    ]);
     await db.query(
       "INSERT INTO kitabu_hub.reviews (actor_id, source_id, action, reason) VALUES ($1,$2,'suspend_source',$3)",
       [actorId, sourceId, reason],
@@ -67,17 +66,19 @@ export async function setHubControls(
   controls: { collectionEnabled: boolean; publicEnabled: boolean },
   changeReason: string,
 ) {
-  const reason = evidence(`collection=${controls.collectionEnabled}; public=${controls.publicEnabled}; ${evidence(changeReason)}`);
+  const reason = evidence(
+    `collection=${controls.collectionEnabled}; public=${controls.publicEnabled}; ${evidence(changeReason)}`,
+  );
   return withAdminDb(async (db) => {
     await requirePlatformOwner(db, actorId);
-    await db.query(
-      'UPDATE kitabu_hub.controls SET collection_enabled = $1, public_enabled = $2 WHERE singleton',
-      [controls.collectionEnabled, controls.publicEnabled],
-    );
-    await db.query(
-      "INSERT INTO kitabu_hub.reviews (actor_id, action, reason) VALUES ($1,'set_controls',$2)",
-      [actorId, reason],
-    );
+    await db.query('UPDATE kitabu_hub.controls SET collection_enabled = $1, public_enabled = $2 WHERE singleton', [
+      controls.collectionEnabled,
+      controls.publicEnabled,
+    ]);
+    await db.query("INSERT INTO kitabu_hub.reviews (actor_id, action, reason) VALUES ($1,'set_controls',$2)", [
+      actorId,
+      reason,
+    ]);
   });
 }
 
@@ -110,14 +111,20 @@ export async function publishHubItem(actorId: string, itemId: string, verificati
       [actorId, itemId, verified, permission],
     );
     if (!updated.rowCount) throw new ValidationError('Item is not reviewable or has expired');
-    await db.query(
-      "INSERT INTO kitabu_hub.reviews (actor_id,item_id,action,reason) VALUES ($1,$2,'publish_item',$3)",
-      [actorId, itemId, verified],
-    );
+    await db.query("INSERT INTO kitabu_hub.reviews (actor_id,item_id,action,reason) VALUES ($1,$2,'publish_item',$3)", [
+      actorId,
+      itemId,
+      verified,
+    ]);
   });
 }
 
-export async function rejectOrWithdrawHubItem(actorId: string, itemId: string, action: 'reject' | 'withdraw', why: string) {
+export async function rejectOrWithdrawHubItem(
+  actorId: string,
+  itemId: string,
+  action: 'reject' | 'withdraw',
+  why: string,
+) {
   const reason = evidence(why);
   return withAdminDb(async (db) => {
     await requirePlatformOwner(db, actorId);
@@ -126,10 +133,12 @@ export async function rejectOrWithdrawHubItem(actorId: string, itemId: string, a
       [actorId, action === 'reject' ? 'rejected' : 'withdrawn', itemId, action === 'reject' ? 'review' : 'published'],
     );
     if (!updated.rowCount) throw new ValidationError('Item is not in the required state');
-    await db.query(
-      'INSERT INTO kitabu_hub.reviews (actor_id,item_id,action,reason) VALUES ($1,$2,$3,$4)',
-      [actorId, itemId, action === 'reject' ? 'reject_item' : 'withdraw_item', reason],
-    );
+    await db.query('INSERT INTO kitabu_hub.reviews (actor_id,item_id,action,reason) VALUES ($1,$2,$3,$4)', [
+      actorId,
+      itemId,
+      action === 'reject' ? 'reject_item' : 'withdraw_item',
+      reason,
+    ]);
   });
 }
 
@@ -158,7 +167,8 @@ export interface HubPublicItem {
 export async function listVisibleHubItems(host: string, kind: HubKind, limit = 24): Promise<HubPublicItem[]> {
   if (!isKitabuHubHost(host)) return [];
   return withAdminDb(async (db) => {
-    const { rows } = await db.query(`
+    const { rows } = await db.query(
+      `
       SELECT id,kind,title,summary,publisher_name,original_url,application_url,
              countries,themes,applicant_type,source_published_at,deadline_at,
              rolling,event_starts_at,event_ends_at,verified_at

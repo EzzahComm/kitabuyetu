@@ -69,10 +69,12 @@ describe('Kitabu Yetu platform hub migration', () => {
   });
 
   it('rejects publication without manual verification evidence', async () => {
-    await expect(db.query(
-      `INSERT INTO kitabu_hub.items (source_id,external_id,kind,title,summary,publisher_name,original_url,canonical_url,state)
+    await expect(
+      db.query(
+        `INSERT INTO kitabu_hub.items (source_id,external_id,kind,title,summary,publisher_name,original_url,canonical_url,state)
        SELECT id,'unreviewed','news','Unreviewed','Fixture','Fixture','https://example.org/','https://example.org/','published'
        FROM kitabu_hub.sources WHERE slug='reliefweb'`,
-    )).rejects.toMatchObject({ code: '23514' });
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 });

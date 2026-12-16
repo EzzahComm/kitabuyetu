@@ -16,8 +16,17 @@ export const HUB_LIMITS = {
 } as const;
 
 export const HUB_KINDS = [
-  'job', 'grant', 'consultancy', 'tender', 'training', 'fellowship',
-  'event', 'webinar', 'news', 'research', 'toolkit',
+  'job',
+  'grant',
+  'consultancy',
+  'tender',
+  'training',
+  'fellowship',
+  'event',
+  'webinar',
+  'news',
+  'research',
+  'toolkit',
 ] as const;
 export type HubKind = (typeof HUB_KINDS)[number];
 export const EXTERNAL_NOTICE =
@@ -29,10 +38,16 @@ export function isHubHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return (
-      url.protocol === 'https:' && !url.username && !url.password &&
-      !url.port && !!url.hostname && url.hostname.includes('.') &&
-      !/^[0-9.]+$/.test(url.hostname) && !url.hostname.includes(':') &&
-      !url.hostname.endsWith('.') && !url.hostname.endsWith('.localhost') &&
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !!url.hostname &&
+      url.hostname.includes('.') &&
+      !/^[0-9.]+$/.test(url.hostname) &&
+      !url.hostname.includes(':') &&
+      !url.hostname.endsWith('.') &&
+      !url.hostname.endsWith('.localhost') &&
       !url.hostname.endsWith('.local')
     );
   } catch {

@@ -1,13 +1,33 @@
 import { boundedHubPageSize, isHubHttpsUrl, isKitabuHubHost } from '@/lib/hub/policy';
 
 describe('platform-owned hub policy', () => {
-  test.each(['www.kitabuyetu.co.ke', 'kitabuyetu.co.ke', 'KITABUYETU.CO.KE'])('allows only canonical host %s', (host) => {
-    expect(isKitabuHubHost(host)).toBe(true);
-  });
-  test.each(['enterprise.kitabuyetu.co.ke', 'customer.example.org', 'kitabuyetu.co.ke.evil.org', 'evilkitabuyetu.co.ke', 'localhost', 'kitabuyetu.co.ke:443', ''])('denies non-platform host %s', (host) => {
+  test.each(['www.kitabuyetu.co.ke', 'kitabuyetu.co.ke', 'KITABUYETU.CO.KE'])(
+    'allows only canonical host %s',
+    (host) => {
+      expect(isKitabuHubHost(host)).toBe(true);
+    },
+  );
+  test.each([
+    'enterprise.kitabuyetu.co.ke',
+    'customer.example.org',
+    'kitabuyetu.co.ke.evil.org',
+    'evilkitabuyetu.co.ke',
+    'localhost',
+    'kitabuyetu.co.ke:443',
+    '',
+  ])('denies non-platform host %s', (host) => {
     expect(isKitabuHubHost(host)).toBe(false);
   });
-  test.each(['http://reliefweb.int/job', 'https://user:pass@example.org/', 'https://localhost/', 'https://127.0.0.1/', 'https://[::1]/', 'https://thing.local/', 'https://example.org:8443/', 'javascript:alert(1)'])('rejects unsafe URL syntax %s', (url) => {
+  test.each([
+    'http://reliefweb.int/job',
+    'https://user:pass@example.org/',
+    'https://localhost/',
+    'https://127.0.0.1/',
+    'https://[::1]/',
+    'https://thing.local/',
+    'https://example.org:8443/',
+    'javascript:alert(1)',
+  ])('rejects unsafe URL syntax %s', (url) => {
     expect(isHubHttpsUrl(url)).toBe(false);
   });
   it('accepts official HTTPS URL syntax (not proof of legitimacy)', () => {
