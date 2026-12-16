@@ -64,6 +64,10 @@ The rollback-only [rehearsal](../__tests__/integration/finance-correction-rehear
 
 Use the [blank request](finance/approvals/TEMPLATE.md) for future cases. FIN-20261216-01 remains pending for both batches. Collect finance decisions, group officer evidence and production authorization before any live correction. Recheck each fingerprint and all mutable conditions. Do not use the rehearsal as an execution script.
 
+### Dependency advisory review
+
+Updated the development email preview dependencies engine.io, socket.io-adapter and ws within their existing version ranges. The full npm lockfile audit went from five high and 54 moderate findings to zero high and 54 moderate. The production audit reported five moderate findings in the ExcelJS archive dependency chain, all tracing to [the glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). npm reported no automatic fix for that chain. The GitHub token lacked access to the repository Dependabot alert inventory.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections above against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
