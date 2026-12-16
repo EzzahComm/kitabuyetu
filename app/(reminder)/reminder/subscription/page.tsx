@@ -1,4 +1,5 @@
 'use client';
+import { ReminderPaymentHistory } from '@/components/billing/reminder-payment-history';
 import { DocumentHistory } from '@/components/billing/document-history';
 
 import { PageHeader } from '@/components/shared/page-header';
@@ -14,6 +15,7 @@ export default function ReminderSubscriptionPage() {
     <div className="space-y-6">
       <PageHeader title="Subscription" description={useCurrentPlanSummary('chama_reminder')} />
       <PlanPurchase product="chama_reminder" />
+      <ReminderPaymentHistory />
       <DocumentHistory portal="group" />
     </div>
   );

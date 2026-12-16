@@ -288,6 +288,30 @@ export const billingService = {
     });
   },
 
+  async listReminderPayments(ctx: TenantContext, page: number) {
+    const pageSize = 20;
+    return withDb(ctx, async (client) => {
+      const { rows } = await client.query<{
+        id: string;
+        amount: string;
+        planType: PlanType | null;
+        paidAt: Date;
+        receiptNumber: string | null;
+      }>(
+        `SELECT p.id, p.amount, p.plan_type AS "planType",
+                COALESCE(p.payment_date, p.created_at) AS "paidAt",
+                p.mpesa_receipt_number AS "receiptNumber"
+         FROM payments p
+         WHERE p.group_id = $1 AND p.status = 'completed'
+           AND p.product = 'chama_reminder'
+         ORDER BY COALESCE(p.payment_date, p.created_at) DESC, p.id DESC
+         LIMIT $2 OFFSET $3`,
+        [ctx.groupId, pageSize + 1, page * pageSize],
+      );
+      return { payments: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+    });
+  },
+
   async getBillingAccount(ctx: TenantContext): Promise<BillingAccount> {
     return withDb(ctx, async (client) => {
       const { rows } = await client.query<BillingAccount>(`SELECT * FROM billing_accounts WHERE group_id = $1`, [
