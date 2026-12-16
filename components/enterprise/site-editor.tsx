@@ -7,10 +7,12 @@ import { getErrorMessage } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SiteDashboard } from './site-dashboard';
+import { CatalogEditor } from './catalog-editor';
 import { Website } from './website';
 
 const path = '/organization/site';
-const key = (id: string) => ['enterprise-site', id];
+const key = (id: string) => ['enterprise', 'site', id];
 type Props = { organizationId: string; color: string | null };
 export function SiteEditor(props: Props) {
   const { data, isError } = useQuery({
@@ -30,6 +32,7 @@ function local(iso: string) {
 }
 function Editor({ organizationId, color, initial }: Props & { initial: SiteState }) {
   const cache = useQueryClient();
+  const [section, selectSection] = useState('Content');
   const [version, setVersion] = useState(initial);
   const [site, set] = useState(initial.draft ?? blank);
   const [preview, setPreview] = useState<number | null>(null);
@@ -61,147 +64,186 @@ function Editor({ organizationId, color, initial }: Props & { initial: SiteState
   }
   const select = 'block rounded-md border bg-background p-2';
   return (
-    <Card className="max-w-3xl space-y-4 p-5 text-sm">
-      <h2 className="text-lg font-semibold">Public website · {version.live ? 'Published' : 'Draft'}</h2>
-      <p>Use your saved branding and verified address. Publishing replaces the welcome page and keeps staff sign-in.</p>
-      <fieldset disabled={change.isPending} className="grid min-w-0 gap-4">
-        <label>
-          Headline
-          <Input maxLength={90} value={site.headline} onChange={(e) => edit({ headline: e.target.value })} />
-        </label>
-        <label>
-          Introduction (optional)
-          <Input maxLength={200} value={site.intro} onChange={(e) => edit({ intro: e.target.value })} />
-        </label>
-        <label>
-          Changi$ha campaign slug (optional)
-          <Input
-            placeholder="Last part of the public campaign URL"
-            value={site.campaign}
-            onChange={(e) => edit({ campaign: e.target.value })}
-          />
-        </label>
-        <label>
-          Event layout
-          <select
-            className={select}
-            value={site.layout}
-            onChange={(e) => edit({ layout: e.target.value as Site['layout'] })}
-          >
-            <option value="cards">Cards</option>
-            <option value="list">List</option>
-          </select>
-        </label>
-        <p>
-          Enter times in your device’s time zone. Visitors see East Africa Time. Use public HTTPS links only. Never
-          share private webinar access links.
-        </p>
-        {site.events.map((item, i) => (
-          <fieldset key={i} className="grid min-w-0 gap-3 rounded-xl border p-4 sm:grid-cols-2">
-            <legend>Event {i + 1}</legend>
-            <label>
-              Title
-              <Input maxLength={90} value={item.title} onChange={(e) => update(i, { title: e.target.value })} />
-            </label>
-            <label>
-              Format
-              <select
-                className={select}
-                value={item.kind}
-                onChange={(e) => update(i, { kind: e.target.value as EventItem['kind'] })}
+    <>
+      <SiteDashboard state={version} />
+      <Card className="max-w-3xl space-y-4 p-5 text-sm">
+        <h2 className="text-lg font-semibold">Public website · {version.live ? 'Published' : 'Draft'}</h2>
+        <p>Publishing updates all sections together and keeps staff sign-in.</p>
+        <fieldset disabled={change.isPending} className="grid min-w-0 gap-4">
+          <div className="flex flex-wrap gap-2">
+            {['Content', 'Events', 'Products & prices'].map((label) => (
+              <Button
+                key={label}
+                variant={section === label ? 'default' : 'outline'}
+                aria-pressed={section === label}
+                onClick={() => selectSection(label)}
               >
-                <option>Event</option>
-                <option>Webinar</option>
-              </select>
-            </label>
-            {(['start', 'end'] as const).map((field) => (
-              <label key={field} className="min-w-0">
-                {field === 'start' ? 'Start' : 'End'}
+                {label}
+              </Button>
+            ))}
+          </div>
+          {section === 'Content' && (
+            <>
+              <label>
+                Headline
+                <Input maxLength={90} value={site.headline} onChange={(e) => edit({ headline: e.target.value })} />
+              </label>
+              <label>
+                Introduction (optional)
+                <Input maxLength={200} value={site.intro} onChange={(e) => edit({ intro: e.target.value })} />
+              </label>
+              <label>
+                Changi$ha campaign slug (optional)
                 <Input
-                  type="datetime-local"
-                  value={local(item[field])}
-                  onChange={(e) => update(i, { [field]: e.target.value ? new Date(e.target.value).toISOString() : '' })}
+                  placeholder="Last part of the public campaign URL"
+                  value={site.campaign}
+                  onChange={(e) => edit({ campaign: e.target.value })}
                 />
               </label>
-            ))}
-            <label>
-              Venue
-              <Input maxLength={80} value={item.venue} onChange={(e) => update(i, { venue: e.target.value })} />
-            </label>
-            <label>
-              Button
-              <select
-                className={select}
-                value={item.action}
-                onChange={(e) => update(i, { action: e.target.value as EventItem['action'] })}
-              >
-                <option>Register</option>
-                <option>Get tickets</option>
-              </select>
-            </label>
-            <label>
-              Registration or ticket URL
-              <Input value={item.url} onChange={(e) => update(i, { url: e.target.value })} />
-            </label>
-            <label>
-              Recap URL after event
-              <Input value={item.replay} onChange={(e) => update(i, { replay: e.target.value })} />
-            </label>
-            <Button variant="outline" onClick={() => edit({ events: site.events.filter((_, j) => j !== i) })}>
-              Remove event
-            </Button>
-          </fieldset>
-        ))}
-        <div>
-          <Button
-            disabled={site.events.length >= 30}
-            variant="outline"
-            onClick={() =>
-              edit({
-                events: [
-                  ...site.events,
-                  { title: '', kind: 'Event', start: '', end: '', venue: '', action: 'Register', url: '', replay: '' },
-                ],
-              })
-            }
-          >
-            Add event
-          </Button>
-        </div>
-        {!parsed.success && (
-          <p>
-            {parsed.error.issues[0].path.join(' · ')} — {parsed.error.issues[0].message}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={!parsed.success} onClick={() => setPreview(preview ? null : Date.now())}>
-            {preview ? 'Close preview' : 'Preview'}
-          </Button>
-          <Button variant="outline" disabled={!parsed.success} onClick={() => change.mutate('save')}>
-            Save draft
-          </Button>
-          <Button
-            disabled={!parsed.success}
-            onClick={() => {
-              if (window.confirm('Publish these details and links on your public website?')) change.mutate('publish');
-            }}
-          >
-            Publish
-          </Button>
-          {version.live && (
+            </>
+          )}
+          {section === 'Products & prices' && <CatalogEditor site={site} edit={edit} />}
+          {section === 'Events' && (
+            <>
+              <label>
+                Event layout
+                <select
+                  className={select}
+                  value={site.layout}
+                  onChange={(e) => edit({ layout: e.target.value as Site['layout'] })}
+                >
+                  <option value="cards">Cards</option>
+                  <option value="list">List</option>
+                </select>
+              </label>
+              <p>
+                Enter times in your device’s time zone. Visitors see East Africa Time. Use public HTTPS links only.
+                Never share private webinar access links.
+              </p>
+              {site.events.map((item, i) => (
+                <fieldset key={i} className="grid min-w-0 gap-3 rounded-xl border p-4 sm:grid-cols-2">
+                  <legend>Event {i + 1}</legend>
+                  <label>
+                    Title
+                    <Input maxLength={90} value={item.title} onChange={(e) => update(i, { title: e.target.value })} />
+                  </label>
+                  <label>
+                    Format
+                    <select
+                      className={select}
+                      value={item.kind}
+                      onChange={(e) => update(i, { kind: e.target.value as EventItem['kind'] })}
+                    >
+                      <option>Event</option>
+                      <option>Webinar</option>
+                    </select>
+                  </label>
+                  {(['start', 'end'] as const).map((field) => (
+                    <label key={field} className="min-w-0">
+                      {field === 'start' ? 'Start' : 'End'}
+                      <Input
+                        type="datetime-local"
+                        value={local(item[field])}
+                        onChange={(e) =>
+                          update(i, { [field]: e.target.value ? new Date(e.target.value).toISOString() : '' })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    Venue
+                    <Input maxLength={80} value={item.venue} onChange={(e) => update(i, { venue: e.target.value })} />
+                  </label>
+                  <label>
+                    Button
+                    <select
+                      className={select}
+                      value={item.action}
+                      onChange={(e) => update(i, { action: e.target.value as EventItem['action'] })}
+                    >
+                      <option>Register</option>
+                      <option>Get tickets</option>
+                    </select>
+                  </label>
+                  <label>
+                    Registration or ticket URL
+                    <Input value={item.url} onChange={(e) => update(i, { url: e.target.value })} />
+                  </label>
+                  <label>
+                    Recap URL after event
+                    <Input value={item.replay} onChange={(e) => update(i, { replay: e.target.value })} />
+                  </label>
+                  <Button variant="outline" onClick={() => edit({ events: site.events.filter((_, j) => j !== i) })}>
+                    Remove event
+                  </Button>
+                </fieldset>
+              ))}
+              <div>
+                <Button
+                  disabled={site.events.length >= 30}
+                  variant="outline"
+                  onClick={() =>
+                    edit({
+                      events: [
+                        ...site.events,
+                        {
+                          title: '',
+                          kind: 'Event',
+                          start: '',
+                          end: '',
+                          venue: '',
+                          action: 'Register',
+                          url: '',
+                          replay: '',
+                        },
+                      ],
+                    })
+                  }
+                >
+                  Add event
+                </Button>
+              </div>
+            </>
+          )}
+          {!parsed.success && (
+            <p>
+              {parsed.error.issues[0].path.join(' · ')} — {parsed.error.issues[0].message}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
+              disabled={!parsed.success}
+              onClick={() => setPreview(preview ? null : Date.now())}
+            >
+              {preview ? 'Close preview' : 'Preview'}
+            </Button>
+            <Button variant="outline" disabled={!parsed.success} onClick={() => change.mutate('save')}>
+              Save draft
+            </Button>
+            <Button
+              disabled={!parsed.success}
               onClick={() => {
-                if (window.confirm('Restore the staff welcome page?')) change.mutate('unpublish');
+                if (window.confirm('Publish these details and links on your public website?')) change.mutate('publish');
               }}
             >
-              Unpublish
+              Publish
             </Button>
-          )}
-        </div>
-      </fieldset>
-      {change.isError ? <p role="alert">{getErrorMessage(change.error)}</p> : <p role="status">{notice}</p>}
-      {preview && parsed.success && <Website site={parsed.data} color={color} now={preview} />}
-    </Card>
+            {version.live && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (window.confirm('Restore the staff welcome page?')) change.mutate('unpublish');
+                }}
+              >
+                Unpublish
+              </Button>
+            )}
+          </div>
+        </fieldset>
+        {change.isError ? <p role="alert">{getErrorMessage(change.error)}</p> : <p role="status">{notice}</p>}
+        {preview && parsed.success && <Website site={parsed.data} color={color} now={preview} />}
+      </Card>
+    </>
   );
 }

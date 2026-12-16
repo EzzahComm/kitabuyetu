@@ -11,11 +11,20 @@ export async function siteSettings(ctx: TenantContext, input?: z.infer<typeof si
     throw new ForbiddenError();
   return withDb(ctx, async (db) => {
     await assertWhiteLabelAccess(db, id);
-    const projection = 'organization_id AS "organizationId", revision,draft,published IS NOT NULL AS live';
+    const projection =
+      'organization_id AS "organizationId", revision,draft,published,published IS NOT NULL AS live,draft IS DISTINCT FROM published AS changed,updated_at AS "updatedAt"';
     if (!input)
       return (
         (await db.query<SiteState>(`SELECT ${projection} FROM enterprise_sites WHERE organization_id=$1`, [id]))
-          .rows[0] ?? { organizationId: id, revision: 0, draft: null, live: false }
+          .rows[0] ?? {
+          organizationId: id,
+          revision: 0,
+          draft: null,
+          live: false,
+          published: null,
+          changed: false,
+          updatedAt: null,
+        }
       );
     if (
       input.action === 'publish' &&
@@ -33,7 +42,7 @@ export async function siteSettings(ctx: TenantContext, input?: z.infer<typeof si
             [id, draft, input.action === 'publish'],
           )
         : await db.query<SiteState>(
-            `UPDATE enterprise_sites SET revision=revision+1,draft=coalesce($3::jsonb,draft),
+            `UPDATE enterprise_sites SET updated_at=now(),revision=revision+1,draft=coalesce($3::jsonb,draft),
  published=CASE $4 WHEN 'publish' THEN $3::jsonb WHEN 'unpublish' THEN NULL ELSE published END
  WHERE organization_id=$1 AND revision=$2 RETURNING ${projection}`,
             [id, input.revision, draft, input.action],

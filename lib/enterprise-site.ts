@@ -24,6 +24,17 @@ const event = z
     replay: link,
   })
   .refine((e) => Date.parse(e.end) > Date.parse(e.start), 'End must follow start.');
+const product = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(160),
+  price: z
+    .string()
+    .trim()
+    .regex(/^(0|[1-9]\d{0,8})(\.\d{1,2})?$/, 'Enter a KES amount with up to two decimal places.'),
+  available: z.boolean(),
+  photo: link,
+});
+export type Product = z.infer<typeof product>;
 export const siteSchema = z.strictObject({
   headline: z.string().trim().min(1).max(90),
   intro: z.string().trim().max(200),
@@ -33,10 +44,24 @@ export const siteSchema = z.strictObject({
     .trim()
     .max(120)
     .regex(/^[a-zA-Z0-9_-]*$/),
+  products: z.array(product).max(50).optional(),
+  whatsapp: z
+    .string()
+    .trim()
+    .regex(/^(\+[1-9]\d{7,14})?$/, 'Enter an international number, e.g. +254712345678.')
+    .optional(),
   events: z.array(event).max(30),
 });
 export type Site = z.infer<typeof siteSchema>;
-export type SiteState = { organizationId: string; revision: number; draft: Site | null; live: boolean };
+export type SiteState = {
+  organizationId: string;
+  revision: number;
+  draft: Site | null;
+  live: boolean;
+  published: Site | null;
+  changed: boolean;
+  updatedAt: string | null;
+};
 const version = { organizationId: z.uuid(), revision: z.number().int().nonnegative() };
 export const siteChange = z.discriminatedUnion('action', [
   z.strictObject({ ...version, action: z.literal('unpublish') }),

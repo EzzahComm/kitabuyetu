@@ -216,3 +216,38 @@ it('applies coordinator identity, version checks and strict content validation a
   const res = await getSite(buildRequest(path, { headers }));
   expect((await res.json()).data).toMatchObject({ organizationId: a.organizationId, revision: 1, live: false });
 });
+
+it('keeps each client’s CMS prices, publication and dashboard independent of subscriptions', async () => {
+  const a = await setup(),
+    b = await setup();
+  const site: Site = {
+    headline: 'Our shop',
+    intro: '',
+    campaign: '',
+    events: [],
+    layout: 'cards',
+    products: [{ name: 'Shirt', description: '', photo: '', available: true, price: '500' }],
+    whatsapp: '+254712345678',
+  };
+  const other = 'shop.example.org';
+  await rawQuery(
+    'INSERT INTO enterprise_domains (organization_id,hostname,verified_at) VALUES ($1,$2,now()),($3,$4,now())',
+    [a.organizationId, host, b.organizationId, other],
+  );
+  const fees = () =>
+    rawQuery('SELECT organization_id,monthly_fee FROM organization_subscriptions ORDER BY organization_id');
+  const before = await fees();
+  const live = await siteSettings(a, { organizationId: a.organizationId, revision: 0, action: 'publish', site });
+  expect(live.changed).toBe(false);
+  expect(live.updatedAt).toBeTruthy();
+  const revised = { ...site, products: [{ ...site.products![0], price: '250.75' }] };
+  const draft = await siteSettings(a, { organizationId: a.organizationId, revision: 1, action: 'save', site: revised });
+  expect(draft.changed).toBe(true);
+  expect(draft.published).toEqual(site);
+  expect((await publicEntry(host))?.site).toEqual(site);
+  expect((await publicEntry(other))?.site).toBeNull();
+  expect((await siteSettings(b)).published).toBeNull();
+  await siteSettings(a, { organizationId: a.organizationId, revision: 2, action: 'publish', site: revised });
+  expect((await publicEntry(host))?.site).toEqual(revised);
+  expect(await fees()).toEqual(before);
+});

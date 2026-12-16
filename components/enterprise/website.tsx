@@ -1,4 +1,6 @@
 'use client';
+import Image from 'next/image';
+import { whatsappHref } from '@/components/marketing/routes';
 import { accent } from './brand';
 import { schedule, type Site } from '@/lib/enterprise-site';
 const date = new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' });
@@ -60,6 +62,52 @@ export function Website({
               </div>
             </section>
           ),
+      )}
+      {!!site.products?.length && (
+        <section className="space-y-3">
+          <h2 className="text-xl font-semibold">Products & services</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {site.products.map((product, i) => {
+              const price =
+                'KES ' +
+                Number(product.price).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+              return (
+                <article key={i} className="min-w-0 space-y-2 rounded-xl border bg-white p-5">
+                  {product.photo && (
+                    <Image
+                      alt={product.name}
+                      src={product.photo}
+                      width={480}
+                      height={320}
+                      unoptimized
+                      referrerPolicy="no-referrer"
+                      className="h-44 w-full rounded-lg object-contain"
+                    />
+                  )}
+                  <h3 className="font-semibold text-lg">{product.name}</h3>
+                  {product.description && <p>{product.description}</p>}
+                  <p className="font-semibold">{price}</p>
+                  {!product.available ? (
+                    <p>Unavailable</p>
+                  ) : (
+                    site.whatsapp &&
+                    button(
+                      'Enquire on WhatsApp',
+                      whatsappHref(
+                        site.whatsapp,
+                        'Hello, I’m interested in ' +
+                          product.name +
+                          ' listed at ' +
+                          price +
+                          '. Please confirm availability and delivery.',
+                      ),
+                    )
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
     </div>
   );

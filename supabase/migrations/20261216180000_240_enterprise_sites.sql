@@ -1,6 +1,7 @@
 -- No row means the original staff welcome page.
 CREATE TABLE public.enterprise_sites (
   organization_id uuid PRIMARY KEY REFERENCES public.organizations(id) ON DELETE CASCADE,
+  updated_at timestamptz NOT NULL DEFAULT now(),
   revision integer NOT NULL CHECK (revision > 0),
   draft jsonb NOT NULL CHECK (jsonb_typeof(draft)='object'),
   published jsonb CHECK (jsonb_typeof(published)='object')
