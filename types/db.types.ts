@@ -219,6 +219,7 @@ export interface JournalEntry {
 }
 
 export interface JournalLine {
+  entry_date: Date;
   id: string;
   group_id: string;
   journal_entry_id: string;
