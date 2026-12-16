@@ -1,5 +1,6 @@
 'use client';
 
+import { WebsiteManagerLink } from '@/components/layout/website-manager-link';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -207,6 +208,7 @@ export default function ReminderLayout({ children }: { children: React.ReactNode
             <Menu size={18} />
           </button>
           <div className="ml-auto flex items-center gap-3">
+            <WebsiteManagerLink />
             {isTenantUser(user) && (
               <div className="hidden text-right leading-tight sm:block">
                 <p className="text-xs font-medium text-foreground">

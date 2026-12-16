@@ -58,3 +58,13 @@ The dashboard reports verified address, saved revision, last save, pending chang
 2. Under **Products & prices**, add up to 50 products, variants or services. Set KES prices to at most two decimal places. Host optional photos on an approved HTTPS image origin configured in ENTERPRISE_LOGO_HOSTS. Check the preview for blocked images.
 3. Enter the organisation’s public WhatsApp number in international format. Confirm ownership before publishing. Leave it empty to disable enquiries. Unavailable items remain visible without an enquiry link. The link opens a prepared message. No order is recorded or payment collected by the website.
 4. Preview and save a draft. Publishing applies all three sections. Confirm the live price and WhatsApp recipient without sending the message. Check another client’s CMS and site remain unchanged. The platform store, SaaS prices, subscriptions and ledger are independent.
+
+## Websites purchased by groups
+
+Apply migration 241 after the enterprise CMS migration. Under Admin → Groups, open the verified customer account and find **Website access**. Match the purchase or website ownership to that group before enabling it. Choose the unique hosted slug and optionally enter the client's existing HTTPS site address. Disable access from the same card when the website entitlement ends. The draft and order records remain available on reactivation.
+
+The chairperson uses **Website manager** with their group sign-in and assigns roles to active group members. Administrators publish and unpublish. Editors save content and events. Store managers save product and price changes and manage order enquiries. Analysts can see publication status and counts. Only the chairperson assigns roles.
+
+The hosted version is available at `/client-sites/<slug>` after publication. For an existing site, connect its templates to `/client-sites/<slug>/content` and render the published fields using its existing design. This feed is public. Empty results or a 404 mean the site is unpublished or disabled. Keep drafts, payments and staff credentials outside the public template.
+
+The dashboard counts hosted page loads over 30 days. WhatsApp enquiries can be tracked by entering an order reference and status. Link clicks do not create orders.

@@ -1,5 +1,6 @@
 'use client';
 
+import { GroupWebsiteSettings } from '@/components/admin/group-website-settings';
 import { workspaceLabel } from '@/lib/groups/workspace';
 import { use, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -340,6 +341,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
         </div>
       </PageHeader>
 
+      <GroupWebsiteSettings key={id} groupId={id} />
       {/* Suspended banner */}
       {grp.onboarding_status === 'suspended' && (
         <Alert variant="destructive">

@@ -63,6 +63,8 @@ export const ENTITLEMENT_RULES: ReadonlyArray<readonly [string, RouteEntitlement
   // payment. A group with ZERO subscriptions has to reach this to render its
   // own subscribe page, which is why /billing/entitlements lives here too.
   ['/api/v1/billing', 'open'],
+  // The website route checks its own purchased entitlement and active membership.
+  ['/api/v1/website', 'open'],
   // Send the STK prompt, poll its status, and receive Safaricom's callback —
   // the actual act of paying.
   ['/api/v1/mpesa', 'open'],

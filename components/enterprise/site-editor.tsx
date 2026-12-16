@@ -30,9 +30,21 @@ function local(iso: string) {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
-function Editor({ organizationId, color, initial }: Props & { initial: SiteState }) {
+export function Editor({
+  organizationId,
+  color,
+  initial,
+  scope = 'administrator',
+  save,
+  showDashboard = true,
+}: Props & {
+  initial: SiteState;
+  scope?: 'administrator' | 'editor' | 'store_manager';
+  save?: (action: 'save' | 'publish' | 'unpublish', revision: number, site: Site) => Promise<SiteState>;
+  showDashboard?: boolean;
+}) {
   const cache = useQueryClient();
-  const [section, selectSection] = useState('Content');
+  const [section, selectSection] = useState(scope === 'store_manager' ? 'Products & prices' : 'Content');
   const [version, setVersion] = useState(initial);
   const [site, set] = useState(initial.draft ?? blank);
   const [preview, setPreview] = useState<number | null>(null);
@@ -40,17 +52,25 @@ function Editor({ organizationId, color, initial }: Props & { initial: SiteState
   const parsed = siteSchema.safeParse(site);
   const change = useMutation({
     mutationFn: (action: 'save' | 'publish' | 'unpublish') =>
-      adminApi.post<SiteState>(path, {
-        action,
-        organizationId,
-        revision: version.revision,
-        ...(action === 'unpublish' ? {} : { site }),
-      }),
+      save
+        ? save(action, version.revision, site)
+        : adminApi.post<SiteState>(path, {
+            action,
+            organizationId,
+            revision: version.revision,
+            ...(action === 'unpublish' ? {} : { site }),
+          }),
     onSuccess: (data, action) => {
       setVersion(data);
       cache.setQueryData(key(organizationId), data);
       message(
-        action === 'publish' ? 'Published.' : action === 'save' ? 'Draft saved.' : 'Staff welcome page restored.',
+        action === 'publish'
+          ? 'Published.'
+          : action === 'save'
+            ? 'Draft saved.'
+            : showDashboard
+              ? 'Staff welcome page restored.'
+              : 'Website unpublished.',
       );
     },
   });
@@ -65,13 +85,18 @@ function Editor({ organizationId, color, initial }: Props & { initial: SiteState
   const select = 'block rounded-md border bg-background p-2';
   return (
     <>
-      <SiteDashboard state={version} />
+      {showDashboard && <SiteDashboard state={version} />}
       <Card className="max-w-3xl space-y-4 p-5 text-sm">
         <h2 className="text-lg font-semibold">Public website · {version.live ? 'Published' : 'Draft'}</h2>
         <p>Publishing updates all sections together and keeps staff sign-in.</p>
         <fieldset disabled={change.isPending} className="grid min-w-0 gap-4">
           <div className="flex flex-wrap gap-2">
-            {['Content', 'Events', 'Products & prices'].map((label) => (
+            {(scope === 'store_manager'
+              ? ['Products & prices']
+              : scope === 'editor'
+                ? ['Content', 'Events']
+                : ['Content', 'Events', 'Products & prices']
+            ).map((label) => (
               <Button
                 key={label}
                 variant={section === label ? 'default' : 'outline'}
@@ -221,19 +246,22 @@ function Editor({ organizationId, color, initial }: Props & { initial: SiteState
             <Button variant="outline" disabled={!parsed.success} onClick={() => change.mutate('save')}>
               Save draft
             </Button>
-            <Button
-              disabled={!parsed.success}
-              onClick={() => {
-                if (window.confirm('Publish these details and links on your public website?')) change.mutate('publish');
-              }}
-            >
-              Publish
-            </Button>
-            {version.live && (
+            {scope === 'administrator' && (
+              <Button
+                disabled={!parsed.success}
+                onClick={() => {
+                  if (window.confirm('Publish these details and links on your public website?'))
+                    change.mutate('publish');
+                }}
+              >
+                Publish
+              </Button>
+            )}
+            {scope === 'administrator' && version.live && (
               <Button
                 variant="outline"
                 onClick={() => {
-                  if (window.confirm('Restore the staff welcome page?')) change.mutate('unpublish');
+                  if (window.confirm('Unpublish this website?')) change.mutate('unpublish');
                 }}
               >
                 Unpublish
