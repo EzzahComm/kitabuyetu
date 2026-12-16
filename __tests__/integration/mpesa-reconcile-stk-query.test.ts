@@ -6,6 +6,7 @@
  * every five minutes. A request the sweep fails gets the same PayBill fallback
  * SMS the live failure callback sends — once.
  */
+import { readFileSync } from 'node:fs';
 import { runReconciliation, stkQueryOutcome } from '@/lib/services/mpesa-reconciliation.service';
 import { createTestGroup } from './helpers/fixtures';
 import { rawQuery } from './helpers/db';
@@ -165,6 +166,60 @@ describe('runReconciliation — STK Push Query outcomes', () => {
     // Without this link the self-healed contribution is real money in the
     // ledger that payment-level reporting reads as unclassified.
     expect(row.contribution_payment_id).toBe(row.payment_id);
+  });
+
+  it('distinguishes an already posted recovery from a second credit without modifying either', async () => {
+    const checkout = await seedStale(groupId, 'review', '0', {
+      purpose: 'contribution',
+      phone: memberPhone,
+      accountReference: 'CONTRIB',
+    });
+    await runReconciliation(groupId, null);
+    // Reproduce a historical recovery before payment links were stored.
+    await rawQuery(
+      `WITH txn AS (
+      INSERT INTO mpesa_transactions(group_id,transaction_type,direction,amount,status,is_test)
+      VALUES ($1,'stk_push','inbound',100,'pending',false) RETURNING id
+    ) UPDATE mpesa_stk_requests SET mpesa_transaction_id=txn.id FROM txn WHERE checkout_request_id=$2`,
+      [groupId, checkout],
+    );
+    const [{ id, journal_entry_id: journalId }] = await rawQuery<{ id: string; journal_entry_id: string }>(
+      `
+      UPDATE contributions SET payment_id=NULL WHERE id=(SELECT contribution_id FROM mpesa_stk_requests
+        WHERE checkout_request_id=$1) RETURNING id,journal_entry_id`,
+      [checkout],
+    );
+    await rawQuery('UPDATE journal_entries SET is_test=false WHERE id=$1', [journalId]);
+    const payload = {
+      Body: {
+        stkCallback: {
+          CheckoutRequestID: checkout,
+          MerchantRequestID: 'merchant-' + checkout,
+          ResultCode: 0,
+          CallbackMetadata: {
+            Item: [
+              { Name: 'Amount', Value: 100 },
+              { Name: 'MpesaReceiptNumber', Value: 'REVIEW0001' },
+            ],
+          },
+        },
+      },
+    };
+    await rawQuery("INSERT INTO mpesa_callbacks(callback_type,body) VALUES ('stk_push',$1),('stk_push',$1)", [
+      JSON.stringify(payload),
+    ]);
+    const report = readFileSync('scripts/ops/reconcile-stk-receipts.sql', 'utf8');
+    expect(await rawQuery(report)).toEqual([
+      expect.objectContaining({ finding: 'posted contribution missing payment link', recovered: true }),
+    ]);
+    await rawQuery(
+      `INSERT INTO contributions(group_id,member_id,group_membership_id,amount,contribution_date,status,payment_method,mpesa_receipt_number)
+      SELECT group_id,member_id,group_membership_id,amount,contribution_date,status,payment_method,'REVIEW0001'
+      FROM contributions WHERE id=$1`,
+      [id],
+    );
+    expect(await rawQuery(report)).toEqual([expect.objectContaining({ finding: 'possible duplicate credit' })]);
+    expect(await rawQuery('SELECT payment_id FROM contributions WHERE id=$1', [id])).toEqual([{ payment_id: null }]);
   });
 
   it('sends the PayBill fallback SMS once for a cancelled contribution prompt', async () => {

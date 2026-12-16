@@ -25,6 +25,16 @@ Of 63 STK audit records, 40 successful checkouts matched requested and paid amou
 
 The isolated PostgreSQL runs passed 70 focused tests in UTC and 70 in Nairobi under app_tenant. The new authenticated financial workflow test uses the login handler and proxy for a verified test treasurer. It checks unpaid billing visibility, HTTP 402 on journals, access after fixture provisioning, and matching journal, trial balance, profit and loss, balance sheet, cash flow and equity results. Redis and the external rate limiter are stubbed. Subscription activation, duplicate callbacks and replay handling run separately against fixtures. No live STK prompt was issued. Hosted authenticated acceptance remains open.
 
+### Receipt review · 16 December 2026
+
+All ten STK gaps had completed STK Query recovery records. The read-only [STK report](../scripts/ops/reconcile-stk-receipts.sql) separated the following cases.
+
+- Seven contributions totaling KES 2,500 have a single matching posted journal and lack a payment link. Verify the provider statement before approving any metadata repair. Do not replay or post them again.
+- Two checkouts totaling KES 150 each matched two contribution rows for the same member, group and amount. Each pair has two distinct, balanced, posted non-test journals. Hold both for finance review against the statement and any prior corrections. Do not apply the old payment-link backfill to these cases.
+- One KES 5 campaign payment has no matching donation by receipt or campaign and amount. Check the provider settlement and campaign history before deciding its disposition.
+
+The [C2B report](../scripts/ops/reconcile-c2b-receipts.sql) matched 28 payments and five resolved routing records. The remaining receipt has a test marker and an unrecognized shortcode. Confirm its origin before closing. Three C2B records and two STK records lacked standard fields. Routing resolution alone does not establish settlement. No production data was changed.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Reconcile the callback exceptions against provider statements and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
