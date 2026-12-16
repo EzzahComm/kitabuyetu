@@ -1,5 +1,9 @@
 'use client';
 
+import { DuesPanel } from '@/components/accounting/dues-panel';
+import { BudgetPanel } from '@/components/accounting/budget-panel';
+import { useAuth, isTenantUser } from '@/lib/auth/context';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import React, { useState } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -65,6 +69,10 @@ interface JournalLine {
 export default function AccountingPage() {
   const { toast } = useToast();
   const canManageAccounting = useHasPermission('accounting.manage');
+  const { user } = useAuth();
+  const groupId = isTenantUser(user) ? user.groupId : '';
+  const { workspaceModules } = useEntitlements();
+  const showDues = canManageAccounting && (!workspaceModules || workspaceModules.includes('savings'));
   const [tab, setTab] = useState('trial');
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<JournalLine[]>([
@@ -224,8 +232,10 @@ export default function AccountingPage() {
       />
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
+        <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="trial">Trial Balance</TabsTrigger>
+          {showDues && <TabsTrigger value="dues">Dues &amp; invoices</TabsTrigger>}
+          <TabsTrigger value="budgets">Budgets</TabsTrigger>
           <TabsTrigger value="journals">Journal Entries</TabsTrigger>
           <TabsTrigger value="pnl">P&amp;L</TabsTrigger>
           <TabsTrigger value="balance">Balance Sheet</TabsTrigger>
@@ -234,6 +244,16 @@ export default function AccountingPage() {
           <TabsTrigger value="accounts">Chart of Accounts</TabsTrigger>
           <TabsTrigger value="policies">Policies</TabsTrigger>
         </TabsList>
+        {showDues && groupId && (
+          <TabsContent value="dues" className="mt-4">
+            <DuesPanel key={groupId} groupId={groupId} />
+          </TabsContent>
+        )}
+        {groupId && (
+          <TabsContent value="budgets" className="mt-4">
+            <BudgetPanel key={groupId} groupId={groupId} manage={canManageAccounting} />
+          </TabsContent>
+        )}
 
         <TabsContent value="trial" className="mt-4">
           {errorTB ? (
