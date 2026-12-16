@@ -152,8 +152,12 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
       !custom ||
       !['GET', 'HEAD'].includes(req.method) ||
       !['/', '/enterprise', '/enterprise/login'].includes(pathname)
-    )
-      return new NextResponse(null, { status: 404, headers });
+    ) {
+      return new NextResponse('Not Found', {
+        status: 404,
+        headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
     const target = req.nextUrl.clone();
     target.pathname = '/enterprise-entry';
     // Next may replace Host with the internal rewrite origin. Discard any
