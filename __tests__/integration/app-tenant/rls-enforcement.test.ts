@@ -60,6 +60,22 @@ describe('app_tenant RLS enforcement (real Postgres, no service-layer WHERE clau
     expect(role.rolsuper).toBe(false);
   });
 
+  it('isolates club rosters and volunteers even without a group filter', async () => {
+    const a = { groupId: groupAId, userId: officerAId, role: 'chairperson' };
+    const b = { groupId: groupBId, userId: officerBId, role: 'chairperson' };
+    await withDb(a, async (db) => {
+      await db.query(
+        `WITH r AS (INSERT INTO club_rosters(group_id,title,kind) VALUES ($1,'Service','committee') RETURNING *)
+         INSERT INTO club_assignments(group_id,roster_id,kind,member_id,position) SELECT group_id,id,kind,$2,'chair' FROM r`,
+        [groupAId, officerAId],
+      );
+    });
+    for (const table of ['club_rosters', 'club_assignments']) {
+      expect(await withDb(a, async (db) => (await db.query(`SELECT * FROM ${table}`)).rowCount)).toBe(1);
+      expect(await withDb(b, async (db) => (await db.query(`SELECT * FROM ${table}`)).rowCount)).toBe(0);
+    }
+  });
+
   it("returns only group A's meeting for a raw SELECT with NO WHERE clause, under group A's tenant context", async () => {
     const ctx: TenantContext = { userId: officerAId, groupId: groupAId, role: 'chairperson' };
 
