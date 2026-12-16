@@ -10,6 +10,11 @@ Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabu
 - Used explicit expiry or Nairobi midnight on the renewal date. Active plans receive configured grace (default seven days). Trials end at expiry. Undated grants retain existing access. Applied these boundaries to product access, billing reads and reporting. Migration 243 also excludes expired allowances from SMS reservations.
 - Rounded invoice lines with PostgreSQL decimal arithmetic before summing. Outstanding invoices become overdue the day after the Nairobi due date. Failed reminder delivery leaves the escalation level unchanged.
 
+## Acceptance evidence · 16 December 2026
+
+- Canonical [preview](https://kitabuyetu-g9tt6golt-ezzahcomm-kitabu-yetu.vercel.app) at `176392e1` served the login page and liveness endpoint with HTTP 200. Billing entitlements returned HTTP 401 without authentication. Both branch database settings point at loopback for visual verification. Authenticated preview acceptance remains blocked. Keep production data and credentials out of preview.
+- Use existing production records for read-only M-Pesa verification. Keep hosted staging paused. No live payment, callback replay or financial mutation is part of this check.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports and verify sandbox M-Pesa callbacks and replay handling end to end.
