@@ -15,9 +15,15 @@ Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabu
 - Canonical [preview](https://kitabuyetu-g9tt6golt-ezzahcomm-kitabu-yetu.vercel.app) at `176392e1` served the login page and liveness endpoint with HTTP 200. Billing entitlements returned HTTP 401 without authentication. Both branch database settings point at loopback for visual verification. Authenticated preview acceptance remains blocked. Keep production data and credentials out of preview.
 - Use existing production records for read-only M-Pesa verification. Keep hosted staging paused. No live payment, callback replay or financial mutation is part of this check.
 
+### Production reconciliation milestone
+
+Read-only checks found ten active groups whose only active plan falls beyond grace under the candidate rules. Review payment evidence and approved extensions for each before rollout. Do not extend or revoke access automatically on the basis of this audit.
+
+Of 63 STK audit records, 40 successful checkouts matched requested and paid amounts, 21 failed checkouts matched failed payments, and two lacked the expected body and had processing errors. Ten of the 40 successes had a completed payment without a receipt and a pending transaction. Two of those receipts appeared on contributions. Check the existing domain records before any correction to avoid duplicate posting. One of 12 paid subscription callbacks had no subscription linked by payment ID. Of 37 C2B confirmations, 28 matched payments, five matched resolved routing records, one receipt remained unmatched, and three lacked the standard fields. No invoice rows were available for production comparison. Historical records do not verify callback delivery to the candidate.
+
 ## Next P0 work
 
-1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports and verify sandbox M-Pesa callbacks and replay handling end to end.
+1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Reconcile the callback exceptions against provider statements and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
 2. Maintain passing combined CI and CodeQL. Before rollout, confirm production migration history for 238–243 and review existing active subscriptions with past renewal dates or missing boundaries. Identify groups whose access would change and reconcile any unrecorded renewals before enforcing expiry. Obtain existing approvals before any production action.
 3. Complete hosted recovery and Storage verification and review outstanding dependency advisories.
 
