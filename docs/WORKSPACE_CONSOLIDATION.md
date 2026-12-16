@@ -33,7 +33,15 @@ All ten STK gaps had completed STK Query recovery records. The read-only [STK re
 - Two checkouts totaling KES 150 each matched two contribution rows for the same member, group and amount. Each pair has two distinct, balanced, posted non-test journals. Hold both for finance review against the statement and any prior corrections. Do not apply the old payment-link backfill to these cases.
 - One KES 5 campaign payment has no matching donation by receipt or campaign and amount. Check the provider settlement and campaign history before deciding its disposition.
 
-The [C2B report](../scripts/ops/reconcile-c2b-receipts.sql) matched 28 payments and five resolved routing records. The remaining receipt has a test marker and an unrecognized shortcode. Confirm its origin before closing. Three C2B records and two STK records lacked standard fields. Routing resolution alone does not establish settlement. No production data was changed.
+The [C2B report](../scripts/ops/reconcile-c2b-receipts.sql) matched 28 payments and five resolved routing records. The remaining receipt has a test marker and no shortcode match among the other callbacks. Confirm its origin before closing. Three C2B records and two STK records lacked standard fields. Routing resolution alone does not establish settlement. No production data was changed.
+
+### Subscription evidence · 16 December 2026
+
+The [coverage report](../scripts/ops/reconcile-subscription-coverage.sql) matched all ten past-grace plans to completed monthly STK payments at their recorded rates. Nine Kitabu Yetu groups and one Chama Reminder group have no later completed subscription checkout for the product. The later unclassified receipts reviewed belonged to contributions or a campaign. One renewal date differed by one day under Nairobi calendar rules. Correcting that difference would not change the cutoff outcome.
+
+The unactivated September payment was KES 1 against the then-current KES 150 Kitabu Yetu Starter rate. It does not cover a monthly cycle. Do not activate a plan on that evidence. Review the small payment separately.
+
+Run the three reports as read-only SQL in a restricted finance session. Case prefixes identify the source records for review. Check for a unique match before relying on any prefix. Keep identifying information out of source control. Confirm independent provider records, off-platform renewals and approved extensions before changing access. No extension, revocation or correction was applied.
 
 ## Next P0 work
 
