@@ -32,6 +32,13 @@ WITH callbacks AS (
   GROUP BY j.id,j.group_id,j.reference
 ), cases AS (
   SELECT p.id, s.purpose, p.amount, t.status AS transaction_status,
+         -- Bind approval to exact records without publishing customer identifiers.
+         encode(sha256(convert_to(jsonb_build_array(
+           p.id,p.group_id,p.amount,s.id,t.id,e.checkout,e.merchant,e.receipt,
+           c.member_id,c.group_membership_id,c.id,c.journal_entry_id,c.contribution_date,
+           (SELECT jsonb_agg(jsonb_build_array(x.id,x.journal_entry_id) ORDER BY x.id)
+              FROM public.contributions x WHERE x.mpesa_receipt_number=e.receipt)
+         )::text,'UTF8')),'hex') AS case_digest,
          EXISTS (SELECT 1 FROM public.mpesa_reconciliations r WHERE
            r.details::jsonb @> jsonb_build_array(jsonb_build_object('id',s.id,'action','resolved_completed','code','0'))) AS recovered,
          CASE
@@ -74,5 +81,5 @@ WITH callbacks AS (
   LEFT JOIN postings j ON j.id=c.journal_entry_id AND j.group_id=p.group_id AND j.reference=e.checkout
   WHERE p.status='completed' AND p.payment_method='mpesa' AND p.mpesa_receipt_number IS NULL
 )
-SELECT left(id::text,12) AS payment_case, purpose, amount, transaction_status, recovered, finding
+SELECT left(id::text,12) AS payment_case, purpose, amount, transaction_status, recovered, finding, case_digest
 FROM cases ORDER BY finding, payment_case;

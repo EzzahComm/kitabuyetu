@@ -54,9 +54,13 @@ The provider statement was unavailable. All ten STK gaps had a successful stored
 
 CI uses the PostgreSQL 17 Alpine Docker Official Image on ECR Public after Docker Hub rate-limited the GitHub runner before checkout. Hosted staging remains paused.
 
+### Correction approval milestone · 16 December 2026 UTC
+
+[FIN-20261216-01](finance/approvals/FIN-20261216-01.md) records two pending decisions for the duplicate postings and missing links. The fresh check confirmed nine cases in three groups. Case fingerprints bind each request to the reviewed records. Use the [review procedure](finance/correction-procedure.md) for similar cases with fresh approvals. No production correction is authorized by the template.
+
 ## Next P0 work
 
-1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections below against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
+1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections above against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
 2. Maintain passing combined CI and CodeQL. Before rollout, confirm production migration history for 238–243 and review existing active subscriptions with past renewal dates or missing boundaries. Identify groups whose access would change and reconcile any unrecorded renewals before enforcing expiry. Obtain existing approvals before any production action.
 3. Complete hosted recovery and Storage verification and review outstanding dependency advisories.
 
