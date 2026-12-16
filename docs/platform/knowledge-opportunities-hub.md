@@ -44,6 +44,12 @@ grant, tenant feature flag or partner API is introduced here.
 - No automated source collection, public pages, admin UI, job schedule,
   automatic publication, cache, secrets or production mutation in this phase.
 
+## Offline batch check
+
+Run `npx tsx scripts/ops/check-hub-batch.ts < candidates.json` with a synthetic JSON array of up to 200 entries and 2 MiB. Use the migration's item field names with `source` set to a seeded source slug. Supply `external_id`, `kind`, `title`, `summary`, `publisher_name` and `original_url`. Include application links and dates as required for publication. Use ISO timestamps with an explicit offset or Z.
+
+The command checks publisher hosts, field limits, deadlines and event dates in memory. It flags repeated external IDs within a source and repeated normalized original URLs within the batch. It preserves URL queries and fragments. Exit code 1 indicates invalid input or flagged entries. The report gives zero-based indexes for review. The command makes no network calls or database writes. A platform reviewer must still confirm reuse rights and editorial suitability.
+
 ## Next steps (not enabled)
 
 1. Confirm hosting quotas, actual migration state, and provider rights.

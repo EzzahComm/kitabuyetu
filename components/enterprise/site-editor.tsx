@@ -62,7 +62,8 @@ export function Editor({
           }),
     onSuccess: (data, action) => {
       setVersion(data);
-      cache.setQueryData(key(organizationId), data);
+      // The group manager's save callback updates its own cache.
+      if (!save) cache.setQueryData(key(organizationId), data);
       message(
         action === 'publish'
           ? 'Published.'

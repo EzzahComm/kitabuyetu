@@ -68,14 +68,30 @@ Use the [blank request](finance/approvals/TEMPLATE.md) for future cases. FIN-202
 
 Updated the development email preview dependencies engine.io, socket.io-adapter and ws within their existing version ranges. The full npm lockfile audit went from five high and 54 moderate findings to zero high and 54 moderate. The production audit reported five moderate findings in the ExcelJS archive dependency chain, all tracing to [the glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g). npm reported no automatic fix for that chain. The GitHub token lacked access to the repository Dependabot alert inventory.
 
+### Release checks and pricing milestone · 16 December 2026 UTC
+
+Combined CI, tenant isolation and CodeQL passed at `f83d44b5`. The [canonical preview](https://kitabuyetu-ow3avj5wg-ezzahcomm-kitabu-yetu.vercel.app) returned 200 for login and health and 401 for anonymous entitlement access. Authenticated preview acceptance still needs an isolated fixture database. Supabase listed release staging as active during the check. Confirm its intended state with operations before use.
+
+The read-only production migration ledger ended at 237. Recheck 238–243 immediately before any rollout. The expiry review found nine Kitabu Yetu groups and one Chama Reminder group past grace with no other current plan for that product. All active plans had a boundary. Storage metadata covered four buckets and 25 objects totalling 1,815,681 bytes. Recovery still requires a verified restore of the database and object bytes.
+
+Billing Admin now copies standard group and Enterprise subscription rates and website service units into editable quotation lines. Enter the agreed rate for negotiated plans and the registrar cost for domains. For hosting and subscriptions, quantity represents months. The mixed-quotation form check exercised six lines, three months of hosting, a decimal registrar fee and the outgoing request with a simulated email queue.
+
+All 34 focused tests passed in UTC and Nairobi with PostgreSQL 17.12 and app_tenant. They include the signed-in treasurer workflow, subscription payment gating, quotation delivery, Enterprise domain isolation, Hub controls and group website permissions. The reminder fixture checked a KES 374.75 outstanding balance, a failed delivery, one successful retry and suppression after settlement. Email delivery and payment data were simulated.
+
+Group website checks cover editor, analyst and administrator role transitions, stale saves, revocation and unpublishing. The manager hides cached content on access errors and keeps group saves out of the Enterprise editor cache. The House of Arts name search found one candidate active group. Its linked records had no matching website quotation or fully paid website invoice. Require independent ownership or purchase evidence before mapping it.
+
+For [Subira #276](https://github.com/EzzahComm/kitabuyetu/issues/276), the dedicated project's latest production attempt used main at `71aa8d7d` and failed. The static export source exists at `sites/subira` on `subira/onboarding` at `a0b37720`. Vercel currently assigns the public hostname to the Kitabu Yetu project and the Enterprise domain registry has a current verification. Confirm the intended use of that address before changing production routing.
+
+The Hub has an [offline batch check](platform/knowledge-opportunities-hub.md#offline-batch-check). Collection and public serving remain gated on source permissions, quotas and approval.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections above against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
-2. Maintain passing combined CI and CodeQL. Before rollout, confirm production migration history for 238–243 and review existing active subscriptions with past renewal dates or missing boundaries. Identify groups whose access would change and reconcile any unrecorded renewals before enforcing expiry. Obtain existing approvals before any production action.
+2. Maintain passing combined CI and CodeQL. Refresh the migration ledger and reconcile any unrecorded renewals or approved extensions for the ten groups before enforcing expiry. Obtain existing approvals before any production action.
 3. Complete hosted recovery and Storage verification and review outstanding dependency advisories.
 
 ## P1 work
 
-Reconcile subscription pricing, website development, hosting and quotations. Validate Enterprise and purchased-group website access. Complete House of Arts ownership mapping, resolve [Subira deployment configuration](https://github.com/EzzahComm/kitabuyetu/issues/276), and continue the Knowledge & Opportunities Hub.
+Confirm negotiated commercial terms and exercise Enterprise and purchased-group website access in an authorised pilot. Complete House of Arts ownership mapping, resolve [Subira deployment configuration](https://github.com/EzzahComm/kitabuyetu/issues/276), and continue the Knowledge & Opportunities Hub.
 
 Update this prompt after every implementation milestone.

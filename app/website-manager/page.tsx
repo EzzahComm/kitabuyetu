@@ -28,7 +28,7 @@ function Manager({ groupId }: { groupId: string }) {
     mutationFn: (body: object) => api.post<GroupWebsite>('/website', body),
     onSuccess: (data) => cache.setQueryData(key, data),
   });
-  const website = result.data;
+  const website = result.isError ? undefined : result.data;
   return (
     <main className="mx-auto max-w-5xl space-y-5 px-4 py-8">
       <PageHeader

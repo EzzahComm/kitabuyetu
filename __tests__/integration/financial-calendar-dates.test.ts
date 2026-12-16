@@ -1,9 +1,13 @@
 import { contributionsService } from '@/lib/services/contributions.service';
 import { billingService } from '@/lib/services/billing.service';
+import { sendOverdueInvoiceReminders } from '@/lib/services/billing-email.service';
+import { sendTemplatedEmail } from '@/lib/services/email.service';
 import { reportsService } from '@/lib/services/reports.service';
 import { createTestGroup } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
+
+jest.mock('@/lib/services/email.service', () => ({ sendTemplatedEmail: jest.fn() }));
 
 beforeEach(resetDatabase);
 afterAll(resetDatabase);
@@ -67,4 +71,43 @@ it('sums rounded decimal lines and only marks unpaid past-due invoices overdue',
   expect(await overdue()).toBe(true);
   await rawQuery('UPDATE invoices SET paid_amount=total_amount WHERE id=$1', [invoice.id]);
   expect(await overdue()).toBe(false);
+});
+
+it('reminds for the unpaid balance only, retries a failed delivery and stops after settlement', async () => {
+  const { groupId, officerId } = await createTestGroup('treasurer');
+  const ctx = { groupId, userId: officerId, role: 'treasurer' };
+  await rawQuery("UPDATE members SET email='treasurer@example.test' WHERE id=$1", [officerId]);
+  await rawQuery('INSERT INTO billing_accounts (group_id) VALUES ($1) ON CONFLICT DO NOTHING', [groupId]);
+  const invoice = await billingService.generateInvoice(
+    ctx,
+    [{ description: 'Service', quantity: 1, unitPrice: 500 }],
+    0,
+  );
+  const delivery = jest.mocked(sendTemplatedEmail);
+  delivery
+    .mockResolvedValueOnce({ success: false, provider: 'none' })
+    .mockResolvedValue({ success: true, provider: 'none' });
+  const level = async () =>
+    (await rawQuery('SELECT overdue_notice_level FROM invoices WHERE id=$1', [invoice.id]))[0].overdue_notice_level;
+
+  await rawQuery('UPDATE invoices SET due_date=due_date-2, paid_amount=125.25 WHERE id=$1', [invoice.id]);
+  await sendOverdueInvoiceReminders();
+  expect(delivery).not.toHaveBeenCalled();
+  await rawQuery('UPDATE invoices SET due_date=due_date-1 WHERE id=$1', [invoice.id]);
+  await sendOverdueInvoiceReminders();
+  expect(delivery).toHaveBeenCalledWith(
+    expect.objectContaining({
+      templateKey: 'invoice_overdue_1',
+      referenceId: invoice.id,
+      to: 'treasurer@example.test',
+      vars: expect.objectContaining({ amountDue: '374.75', daysOverdue: '3' }),
+    }),
+  );
+  expect(await level()).toBe(0);
+  await sendOverdueInvoiceReminders();
+  expect(await level()).toBe(1);
+  await sendOverdueInvoiceReminders();
+  await rawQuery('UPDATE invoices SET due_date=due_date-5, paid_amount=total_amount WHERE id=$1', [invoice.id]);
+  await sendOverdueInvoiceReminders();
+  expect(delivery).toHaveBeenCalledTimes(2);
 });

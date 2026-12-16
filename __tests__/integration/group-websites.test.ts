@@ -57,6 +57,32 @@ it('lets a group with a purchased website manage only its own site, roles and or
   await recordWebsiteView(a.groupId);
   expect((await (await send()).json()).data).toMatchObject({ views: 1, orders: [{ reference: 'A1' }] });
   expect((await (await send(b)).json()).data).toMatchObject({ views: 0, orders: [] });
+  const assign = (role: string | null) => ({ action: 'staff', groupId: a.groupId, memberId: staff, role });
+  expect((await send(a, assign('administrator'), staff)).status).toBe(403);
+  expect((await send(a, assign('editor'))).status).toBe(200);
+  expect((await send(a, { ...update, action: 'save' }, staff)).status).toBe(409);
+  const edit = { ...publish, action: 'save', revision: 2, site: { ...draft, headline: 'New draft' } };
+  const edited = await send(a, edit, staff);
+  expect((await edited.json()).data).toMatchObject({
+    draft: { headline: 'New draft', products: [] },
+    orders: [],
+    staff: [],
+  });
+  expect((await send(a, assign('analyst'))).status).toBe(200);
+  expect((await (await send(a, undefined, staff)).json()).data).toMatchObject({
+    role: 'analyst',
+    draft: null,
+    orders: [],
+    staff: [],
+  });
+  expect((await send(a, { ...edit, revision: 3 }, staff)).status).toBe(403);
+  expect((await send(a, assign(null))).status).toBe(200);
+  expect((await send(a, undefined, staff)).status).toBe(404);
+  expect((await send(a, assign('administrator'))).status).toBe(200);
+  expect((await send(a, { action: 'unpublish', organizationId: a.groupId, revision: 3 }, staff)).status).toBe(200);
+  expect(await publicGroupWebsite(provision.slug)).toBeNull();
+  expect((await send(a, { ...publish, revision: 4 }, staff)).status).toBe(200);
+  expect((await publicGroupWebsite(provision.slug))?.site.headline).toBe(draft.headline);
   await rawQuery('UPDATE group_members SET is_active=false WHERE group_id=$1 AND member_id=$2', [a.groupId, staff]);
   expect((await send(a, undefined, staff)).status).toBe(404);
   await provisionWebsite(a.groupId, a.officerId, { ...provision, enabled: false });
