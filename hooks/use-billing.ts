@@ -42,6 +42,9 @@ export function useUpgradePlan(product?: SubscriptionProduct) {
     mutationFn: (planType: UpgradePlanInput['planType']) => billingApi.upgradePlan(planType, product),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: billingKeys.plans(product) });
+      if (product === 'chama_reminder') {
+        qc.invalidateQueries({ queryKey: ['billing', 'reminder-payments'] });
+      }
       // Buying a product changes what this session may reach, and the portal
       // shells gate on it.
       qc.invalidateQueries({ queryKey: billingKeys.entitlements });
