@@ -29,8 +29,8 @@ The isolated PostgreSQL runs passed 70 focused tests in UTC and 70 in Nairobi un
 
 All ten STK gaps had completed STK Query recovery records. The read-only [STK report](../scripts/ops/reconcile-stk-receipts.sql) separated the following cases.
 
-- Seven contributions totaling KES 2,500 have a single matching posted journal and lack a payment link. Verify the provider statement before approving any metadata repair. Do not replay or post them again.
-- Two checkouts totaling KES 150 each matched two contribution rows for the same member, group and amount. Each pair has two distinct, balanced, posted non-test journals. Hold both for finance review against the statement and any prior corrections. Do not apply the old payment-link backfill to these cases.
+- Seven contributions totaling KES 2,500 have a single matching posted journal and lack a payment link. Verify ownership and the independent STK Query evidence before approving any metadata repair. Do not replay or post them again.
+- Two checkouts totaling KES 150 each matched two contribution rows for the same member, group and amount. Each pair has two distinct, balanced, posted non-test journals. Hold both for finance review against the evidence below and any prior corrections. Do not apply the old payment-link backfill to these cases.
 - One KES 5 campaign payment has no matching donation by receipt or campaign and amount. Check the provider settlement and campaign history before deciding its disposition.
 
 The [C2B report](../scripts/ops/reconcile-c2b-receipts.sql) matched 28 payments and five resolved routing records. The remaining receipt has a test marker and no shortcode match among the other callbacks. Confirm its origin before closing. Three C2B records and two STK records lacked standard fields. Routing resolution alone does not establish settlement. No production data was changed.
@@ -41,11 +41,22 @@ The [coverage report](../scripts/ops/reconcile-subscription-coverage.sql) matche
 
 The unactivated September payment was KES 1 against the then-current KES 150 Kitabu Yetu Starter rate. It does not cover a monthly cycle. Do not activate a plan on that evidence. Review the small payment separately.
 
-Run the three reports as read-only SQL in a restricted finance session. Case prefixes identify the source records for review. Check for a unique match before relying on any prefix. Keep identifying information out of source control. Confirm independent provider records, off-platform renewals and approved extensions before changing access. No extension, revocation or correction was applied.
+Run the three reports as read-only SQL in a restricted finance session. Case prefixes identify the source records for review. Check for a unique match before relying on any prefix. Keep identifying information out of source control. Check provider status evidence, off-platform renewals and approved extensions before changing access. No extension, revocation or correction was applied.
+
+### Alternative evidence and proposed disposition
+
+The provider statement was unavailable. All ten STK gaps had a successful stored callback followed by a separate, successful STK Query result (code 0). The ten requests matched on checkout, merchant, group, amount and transaction. The stored results establish the application's payment history. They do not establish final bank settlement.
+
+- KES 50 and KES 100 were each credited twice. In each case one checkout and receipt mapped to two completed contributions for the same group, member, date and amount. The two journal references matched the checkout and receipt respectively. Both posted identical debits to 1001 and credits to 4001. No linked reversal, extra referenced posting or subsequent debit to 4001 was found. The receipt entry came first in only one case.
+- Subject to finance approval and a fresh check for offsets, retain one receipt-backed contribution per payment. Reconcile the checkout, payment and receipt references. Reverse the redundant recovery entry and its contribution effect exactly once through the approved accounting process. Verify a KES 150 reduction in each affected account balance in aggregate and in the relevant members’ contribution totals. Do not refund the payer, delete history or repeat collection.
+- The seven single postings need metadata reconciliation only. The KES 5 campaign checkout has successful payment evidence and a campaign ID but no matching donation or journal by either reference. Review campaign attribution separately before allocating once.
+- Three C2B payloads were empty. Two malformed STK payloads lacked payment identifiers. Keep those as operational exceptions. Do not create financial entries from them.
+
+CI uses the PostgreSQL 17 Alpine Docker Official Image on ECR Public after Docker Hub rate-limited the GitHub runner before checkout. Hosted staging remains paused.
 
 ## Next P0 work
 
-1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Reconcile the callback exceptions against provider statements and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
+1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections below against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
 2. Maintain passing combined CI and CodeQL. Before rollout, confirm production migration history for 238–243 and review existing active subscriptions with past renewal dates or missing boundaries. Identify groups whose access would change and reconcile any unrecorded renewals before enforcing expiry. Obtain existing approvals before any production action.
 3. Complete hosted recovery and Storage verification and review outstanding dependency advisories.
 

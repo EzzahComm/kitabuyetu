@@ -6,6 +6,8 @@
  * every five minutes. A request the sweep fails gets the same PayBill fallback
  * SMS the live failure callback sends — once.
  */
+import { withAdminDb } from '@/lib/db';
+import { postSystemJournal } from '@/lib/services/accounting.service';
 import { readFileSync } from 'node:fs';
 import { runReconciliation, stkQueryOutcome } from '@/lib/services/mpesa-reconciliation.service';
 import { createTestGroup } from './helpers/fixtures';
@@ -219,6 +221,23 @@ describe('runReconciliation — STK Push Query outcomes', () => {
       [id],
     );
     expect(await rawQuery(report)).toEqual([expect.objectContaining({ finding: 'possible duplicate credit' })]);
+    const secondJournal = await withAdminDb((db) =>
+      postSystemJournal(
+        db,
+        groupId,
+        null,
+        'Receipt fixture',
+        [
+          { accountCode: '1001', debit: 100 },
+          { accountCode: '4001', credit: 100 },
+        ],
+        { reference: 'REVIEW0001' },
+      ),
+    );
+    await rawQuery("UPDATE contributions SET journal_entry_id=$1 WHERE mpesa_receipt_number='REVIEW0001'", [
+      secondJournal,
+    ]);
+    expect(await rawQuery(report)).toEqual([expect.objectContaining({ finding: 'duplicate posted journals' })]);
     expect(await rawQuery('SELECT payment_id FROM contributions WHERE id=$1', [id])).toEqual([{ payment_id: null }]);
   });
 
