@@ -21,6 +21,10 @@ Read-only checks found ten active groups whose only active plan falls beyond gra
 
 Of 63 STK audit records, 40 successful checkouts matched requested and paid amounts, 21 failed checkouts matched failed payments, and two lacked the expected body and had processing errors. Ten of the 40 successes had a completed payment without a receipt and a pending transaction. Two of those receipts appeared on contributions. Check the existing domain records before any correction to avoid duplicate posting. One of 12 paid subscription callbacks had no subscription linked by payment ID. Of 37 C2B confirmations, 28 matched payments, five matched resolved routing records, one receipt remained unmatched, and three lacked the standard fields. No invoice rows were available for production comparison. Historical records do not verify callback delivery to the candidate.
 
+### Authenticated local acceptance milestone
+
+The isolated PostgreSQL runs passed 70 focused tests in UTC and 70 in Nairobi under app_tenant. The new authenticated financial workflow test uses the login handler and proxy for a verified test treasurer. It checks unpaid billing visibility, HTTP 402 on journals, access after fixture provisioning, and matching journal, trial balance, profit and loss, balance sheet, cash flow and equity results. Redis and the external rate limiter are stubbed. Subscription activation, duplicate callbacks and replay handling run separately against fixtures. No live STK prompt was issued. Hosted authenticated acceptance remains open.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Reconcile the callback exceptions against provider statements and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
