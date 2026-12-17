@@ -21,15 +21,15 @@ describe('migrationTransactionBody', () => {
     expect(() => migrationTransactionBody(sql)).toThrow('Unpaired migration transaction wrapper');
   });
 
-  it.each([
-    '20261212165952_231_mpesa_collection_ownership.sql',
-    '20261212181815_232_mpesa_dispute_review.sql',
-  ])('keeps the actual wrapped migration inside the caller transaction: %s', (filename) => {
-    const sql = readFileSync('supabase/migrations/' + filename, 'utf8');
-    const body = migrationTransactionBody(sql);
-    expect(body).not.toMatch(/^begin;$/im);
-    expect(body).not.toMatch(/^commit;$/im);
-    expect(body).toContain('set local');
-    expect(body).toContain('create table');
-  });
+  it.each(['20261212165952_231_mpesa_collection_ownership.sql', '20261212181815_232_mpesa_dispute_review.sql'])(
+    'keeps the actual wrapped migration inside the caller transaction: %s',
+    (filename) => {
+      const sql = readFileSync('supabase/migrations/' + filename, 'utf8');
+      const body = migrationTransactionBody(sql);
+      expect(body).not.toMatch(/^begin;$/im);
+      expect(body).not.toMatch(/^commit;$/im);
+      expect(body).toContain('set local');
+      expect(body).toContain('create table');
+    },
+  );
 });

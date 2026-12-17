@@ -84,6 +84,12 @@ For [Subira #276](https://github.com/EzzahComm/kitabuyetu/issues/276), the dedic
 
 The Hub has an [offline batch check](platform/knowledge-opportunities-hub.md#offline-batch-check). Collection and public serving remain gated on source permissions, quotas and approval.
 
+### Migration runner and release checks
+
+The offline migration preflight passed all 11 tests. The migration runner now keeps wrapped SQL and its ledger row in the same transaction. On disposable PostgreSQL 17, forcing the ledger insert to fail rolled back the wrapped DDL.
+
+The Quality Gate at `b2cb21d3` stopped on formatting in the migration transaction test. After formatting, the repository-wide Prettier, brand and type checks passed locally, along with all 1,356 unit tests. The isolated PostgreSQL run applied 264 migration files and passed 36 focused financial tests in UTC and again in Nairobi with `app_tenant`. This covers the signed-in treasurer flow, payment gating, subscription locks, financial reports, dues and rollback-only correction rehearsal. Hosted authenticated acceptance remains open.
+
 ## Next P0 work
 
 1. Complete authenticated financial acceptance on the canonical preview. Verify locked access, payment, cycle and amount, renewal, grace expiry, partial settlement and overdue reminders. Check Bookkeeper reports. Review the proposed corrections above against provider evidence and existing postings. Use existing configuration for read-only verification. Keep live settlement and replays out of acceptance.
