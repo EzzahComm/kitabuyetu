@@ -565,17 +565,25 @@ export async function handleSTKCallback(
       [receipt, cb.CheckoutRequestID],
     );
     const existing = existingRows[0];
+    if (existing?.status === 'reversed' || existing?.status === 'refunded') {
+      return { paymentId: null, reversed: true };
+    }
     if (existing?.status === 'completed') {
       return { paymentId: existing.id, alreadyDone: true };
     }
 
     // 3. Mark payments / invoices / m-pesa rows completed.
-    const { rows: payRows } = await db.query<{ id: string; invoice_id: string | null; status: string }>(
+    const { rows: payRows } = await db.query<{
+      id: string;
+      group_id: string;
+      invoice_id: string | null;
+      status: string;
+    }>(
       `UPDATE payments
        SET    status='completed', mpesa_receipt_number=$1,
               mpesa_raw_callback=$2, payment_date=NOW()
        WHERE  mpesa_checkout_request_id=$3 AND status='pending'
-       RETURNING id, invoice_id, status`,
+       RETURNING id, group_id, invoice_id, status`,
       [receipt, rawBody, cb.CheckoutRequestID],
     );
     const paymentId = payRows[0]?.id ?? null;
@@ -610,36 +618,25 @@ export async function handleSTKCallback(
     }
 
     if (payRows[0]?.invoice_id) {
-      const { rows: invRows } = await db.query<{ id: string; total_amount: string }>(
-        `UPDATE invoices
-         SET paid_amount=paid_amount+$1,
-             status=CASE WHEN paid_amount+$1>=total_amount THEN 'completed'::payment_status
-                         ELSE status END
-         WHERE id=$2
-         RETURNING id, total_amount`,
-        [amount.toFixed(2), payRows[0].invoice_id],
-      );
-
-      // Audit: invoice paid amount updated
-      if (invRows[0]) {
-        await recordInvoiceReceipt(db, invRows[0].id, receipt, amount);
-        await db.query(
-          `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
+      const groupId = payRows[0].group_id;
+      if (stkReq?.group_id && stkReq.group_id !== groupId) throw new Error('STK payment group mismatch');
+      await recordInvoiceReceipt(db, { groupId, invoiceId: payRows[0].invoice_id }, receipt, amount);
+      await db.query(
+        `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
            VALUES ($1, $2, $3, $4, $5, $6)`,
-          [
-            stkReq?.group_id ?? null,
-            null, // system-triggered
-            'invoice.payment_received',
-            'invoice',
-            invRows[0].id,
-            JSON.stringify({
-              paid_amount_delta: amount.toFixed(2),
-              payment_receipt: receipt,
-              via_mpesa_receipt: receipt,
-            }),
-          ],
-        );
-      }
+        [
+          groupId,
+          null, // system-triggered
+          'invoice.payment_received',
+          'invoice',
+          payRows[0].invoice_id,
+          JSON.stringify({
+            paid_amount_delta: amount.toFixed(2),
+            payment_receipt: receipt,
+            via_mpesa_receipt: receipt,
+          }),
+        ],
+      );
 
       // Invoice-bound payments (registration/subscription/sms_topup) allocate
       // to the billing pipeline right here (§3.5 dispatch table).
@@ -754,6 +751,7 @@ export async function handleSTKCallback(
     return { paymentId, alreadyDone: false };
   });
 
+  if (result.reversed) return { success: false, mpesaReceiptNumber: receipt, amount, paymentId: null };
   await cacheMpesaStatus(cb.CheckoutRequestID, 'completed');
   return {
     success: true,
