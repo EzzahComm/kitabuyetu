@@ -3,6 +3,7 @@ import { WhatsAppPreferences, usePreferences } from './preferences';
 import { Setup, type GroupStatus } from './readiness';
 import { RecipientPicker } from './recipient-picker';
 import { Statement } from './statement';
+import { type CampaignParameter, nameFields, fieldLabels, previewTemplate } from '@/lib/communications/merge-fields';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { adminApi, api } from '@/lib/api/client';
@@ -29,7 +30,7 @@ type Data = {
   stats: { spent: string; delivered: string; failed: string; queued: string; review: string };
   sms?: { sms_credits: number; sms_allowance_used: number };
   flags: Flags;
-  draft?: { template_id: string; member_ids: string[]; parameters: string[] };
+  draft?: { template_id: string; member_ids: string[]; parameters: CampaignParameter[] };
   templates: {
     id: string;
     name: string;
@@ -402,7 +403,12 @@ function Sponsors({ d, command }: Section) {
 function Composer({ d, command, scope }: Section & { scope: string }) {
   const [id, setId] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [params, setParams] = useState<string[]>([]);
+  const [params, setParams] = useState<CampaignParameter[]>([]);
+  function updateParameter(index: number, value: CampaignParameter) {
+    const next = params.slice();
+    next[index] = value;
+    setParams(next);
+  }
   const [payer, setPayer] = useState('');
   const [time, setTime] = useState('');
   const t = d.templates.find((t) => t.id === id);
@@ -477,25 +483,50 @@ function Composer({ d, command, scope }: Section & { scope: string }) {
                   ))}
                 </select>
               </label>
-              {t?.variables.map((v, i) => (
-                <label key={i} className="block">
-                  {v}
-                  <Input
-                    required
-                    maxLength={200}
-                    value={params[i] ?? ''}
-                    onChange={(e) => {
-                      const next = params.slice();
-                      next[i] = e.target.value;
-                      setParams(next);
-                    }}
-                  />
-                </label>
-              ))}
+              {t?.variables.map((v, i) => {
+                const value = params[i] ?? '';
+                return (
+                  <div key={i} className="space-y-2">
+                    <label className="block">
+                      {v}
+                      <select
+                        className={selectStyle}
+                        value={typeof value === 'string' ? '' : value.field}
+                        onChange={(e) => {
+                          const field = nameFields.find((f) => f === e.target.value);
+                          updateParameter(i, field ? { field } : '');
+                        }}
+                      >
+                        <option value="">Same text for everyone</option>
+                        {nameFields.map((field) => (
+                          <option key={field} value={field}>
+                            Member · {fieldLabels[field]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {typeof value === 'string' && (
+                      <Input
+                        aria-label={v + ' text'}
+                        required
+                        maxLength={200}
+                        value={value}
+                        onChange={(e) => updateParameter(i, e.target.value)}
+                      />
+                    )}
+                  </div>
+                );
+              })}
               {t && (
                 <div className="whitespace-pre-wrap break-words rounded-lg bg-muted p-4">
-                  {t.body.replace(/{{(\d+)}}/g, (match, n) => params[Number(n) - 1] || match)}
+                  {previewTemplate(t.body, params)}
                 </div>
+              )}
+              {params.some((value) => typeof value === 'object') && (
+                <p className="text-sm text-muted-foreground">
+                  Each recipient’s name comes from their member profile at delivery. Check the bracketed fields in the
+                  preview before reviewing cost.
+                </p>
               )}
               <label className="block">
                 Pay from

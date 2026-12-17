@@ -1,3 +1,4 @@
+import { decodeParameter } from './merge-fields';
 import type { Recipient, RecipientPage } from './recipients';
 import { env } from '@/lib/env';
 import type { PoolClient } from 'pg';
@@ -203,7 +204,7 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
   return {
     wallet: w,
     readiness,
-    draft,
+    draft: draft ? { ...draft, parameters: draft.parameters.map(decodeParameter) } : draft,
     stats: { ...stats, ...spend },
     payments,
     sponsors,

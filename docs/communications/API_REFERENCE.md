@@ -22,6 +22,10 @@ Use `POST /api/v1/communications/recipients` to read the directory. The wallet o
 
 The composer retains selections across pages and searches. Select all applies to the visible page. Each campaign can include up to 1,000 distinct members. Directory inclusion does not imply consent. The quote and send checks still determine eligibility.
 
+For drafts and quotes, pass one entry in `parameters` per approved template variable, in order. Use a fixed string or an object such as `{"field":"first_name"}`. Only `first_name`, `last_name` and `full_name` are supported. Strings remain literal, including text inside braces. The composer previews field labels. The server validates names for eligible members at quote and confirmation, then uses the current member profile after checking consent at dispatch. If a required name becomes invalid after confirmation, the worker cancels that recipient's delivery and releases the hold.
+
+Deploy the updated worker before making personalized drafts and quotes available. Existing text-only campaigns remain compatible. Drain pending personalized intents before rolling back the worker.
+
 Request a fresh quote after funding or changing recipients. Expiry is the earlier of ten minutes or rate expiry. The displayed maximum includes tax. A low balance, expired or invalidated quote returns a conflict. A blocked feature returns forbidden. No retry should generate a new request ID for the same payment.
 
 ## Organization routes under /api/admin/organization/communications

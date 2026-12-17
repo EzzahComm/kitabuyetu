@@ -12,7 +12,7 @@ import {
   statementPage,
   recipientPage,
 } from '@/lib/communications/wallet';
-import { quote, reserve } from '@/lib/communications/quotes';
+import { quote, reserve, saveDraft } from '@/lib/communications/quotes';
 import { recordEnterpriseReceipt } from '@/lib/services/enterprise-billing.service';
 import { startTopup, fulfillTopup } from '@/lib/communications/topups';
 import { recordStatus, inbound, type Status } from '@/lib/communications/settlement';
@@ -68,7 +68,7 @@ beforeEach(async () => {
     .mocked(sendApprovedTemplate)
     .mockImplementation(async (input) => ({ status: 'accepted', id: 'wamid.' + input.intent }));
 });
-async function setup(count = 1) {
+async function setup(count = 1, variables: string[] = []) {
   const { groupId, officerId: userId } = await createTestGroup('chairperson');
   process.env.COMMUNICATION_PILOT_IDS = groupId;
   const ctx = { groupId, userId, role: 'chairperson' };
@@ -80,9 +80,9 @@ async function setup(count = 1) {
     [groupId, memberIds],
   );
   const [t] = await rawQuery<{ id: string }>(
-    `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,body,approved_by,verified_at)
- values($1,'fixture','test-business','test-phone','receipt','en',1,'utility','receipts','Received',$2,now()) returning id`,
-    [groupId, userId],
+    `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,body,approved_by,verified_at,variables)
+ values($1,'fixture','test-business','test-phone','receipt','en',1,'utility','receipts',$3,$2,now(),$4) returning id`,
+    [groupId, userId, ['Received', ...variables.map((_, i) => '{{' + (i + 1) + '}}')].join(' '), variables],
   );
   await rawQuery(
     `insert into communications.rates(version,category,rules,verified,approved_by,effective_at,expires_at) values($1,'utility',$2,true,$3,now()-interval '1 day',now()+interval '1 day')`,
@@ -617,6 +617,49 @@ it('records cancellation without credit or automatic re-prompting', async () => 
   expect((await run((db) => overview(db, ctx))).payments[0].state).toBe('cancelled');
   expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
   expect(initiateStkPush).toHaveBeenCalledTimes(1);
+});
+it('merges only approved member name fields and preserves fixed text across drafts and dispatch', async () => {
+  const { ctx, p } = await setup(2, ['Greeting', 'Recipient', 'Event']);
+  const input = { ...p, parameters: [{ field: 'first_name' }, { field: 'full_name' }, 'Meeting {{first_name}}'] };
+  await expect(
+    run((db) => quote(db, ctx, { ...input, parameters: [{ field: 'phone' }, 'abc', 'test'] })),
+  ).rejects.toThrow();
+  await run((db) => saveDraft(db, ctx, input));
+  expect((await run((db) => overview(db, ctx))).draft.parameters).toEqual(input.parameters);
+  await fund(ctx);
+  const q = await run((db) => quote(db, ctx, input));
+  expect(q.total).toBe('200');
+  await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  await rawQuery("update members set first_name='Amina' where id=$1", [ctx.userId]);
+  const profiles = await rawQuery<{ phone: string; first_name: string; last_name: string }>(
+    'select phone,first_name,last_name from members where id=any($1::uuid[])',
+    [p.memberIds],
+  );
+  await dispatchOne();
+  await dispatchOne();
+  expect(sendApprovedTemplate).toHaveBeenCalledTimes(2);
+  for (const m of profiles) {
+    expect(sendApprovedTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: m.phone.replace(/^\+/, ''),
+        parameters: [m.first_name, m.first_name + ' ' + m.last_name, 'Meeting {{first_name}}'],
+      }),
+    );
+  }
+});
+it('rejects invalid names at confirmation and releases a hold if the field becomes unusable before dispatch', async () => {
+  const { ctx, w, p } = await setup(1, ['Name']);
+  await fund(ctx);
+  const q = await run((db) => quote(db, ctx, { ...p, parameters: [{ field: 'last_name' }] }));
+  const rename = (value: string) => rawQuery('update members set last_name=$2 where id=$1', [ctx.userId, value]);
+  await rename('Bad\nName');
+  await expect(run((db) => reserve(db, ctx, { quoteId: q.id }))).rejects.toThrow('invalid name');
+  await rename('Example');
+  await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  await rename('Bad\nName');
+  await dispatchOne();
+  expect(sendApprovedTemplate).not.toHaveBeenCalled();
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
 it('runs a draft through authenticated routes, signed delivery, replay and a scoped statement', async () => {
   const { ctx, w, p } = await setup();
