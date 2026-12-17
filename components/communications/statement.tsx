@@ -1,20 +1,13 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { collectStatement, type StatementRow as Row, type StatementPage } from '@/lib/communications/statement-export';
+import { useState, useRef, useEffect } from 'react';
 import { api, adminApi } from '@/lib/api/client';
 import { rowsToCsv, csvFilename } from '@/lib/utils/csv';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Panel, kes, when, selectStyle } from './common';
 
-type Row = Record<string, string | null> & {
-  id: string;
-  kind: string;
-  amount: string;
-  available_after: string;
-  reserved_after: string;
-  created_at: string;
-};
 const headers = [
   'id',
   'created_at',
@@ -45,12 +38,60 @@ function download(items: Row[]) {
       ),
     ),
   );
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  save(new Blob([csv], { type: 'text/csv;charset=utf-8' }), csvFilename('communications-cents'));
+}
+function save(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = csvFilename('communications-cents');
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function ExportPdf({ walletId, path, organization }: { walletId: string; path: string; organization: boolean }) {
+  const active = useRef<AbortController | null>(null);
+  const [count, setCount] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => () => active.current?.abort(), []);
+  async function generate() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setCount(0);
+    setError('');
+    try {
+      const report = await collectStatement(
+        path,
+        walletId,
+        (url) => (organization ? adminApi : api).get<StatementPage>(url),
+        controller.signal,
+        setCount,
+      );
+      const { statementBlob } = await import('@/components/pdf/communications-statement');
+      controller.signal.throwIfAborted();
+      const blob = await statementBlob(report);
+      if (!controller.signal.aborted) save(blob, 'communications-' + new Date().toISOString().slice(0, 10) + '.pdf');
+    } catch {
+      if (!controller.signal.aborted)
+        setError('Could not create the complete statement. Refresh or select a shorter date range and retry.');
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setCount(null);
+    }
+  }
+  return (
+    <>
+      <Button size="sm" onClick={generate} disabled={count !== null}>
+        PDF · all matching entries
+      </Button>
+      {count !== null && <span role="status">Preparing PDF · {count} entries loaded</span>}
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
 }
 export function Statement({ organization, scope }: { organization: boolean; scope: string }) {
   const [pages, setPages] = useState<string[]>([]);
@@ -67,7 +108,7 @@ export function Statement({ organization, scope }: { organization: boolean; scop
   const path = (organization ? '/organization' : '') + '/communications/statement?' + search;
   const { data, isLoading, error } = useQuery({
     queryKey: ['communications', scope, path],
-    queryFn: () => (organization ? adminApi : api).get<{ items: Row[]; next: string | null }>(path),
+    queryFn: () => (organization ? adminApi : api).get<StatementPage>(path),
     enabled: !invalid,
     retry: false,
   });
@@ -174,6 +215,9 @@ export function Statement({ organization, scope }: { organization: boolean; scop
         <Button size="sm" disabled={!items.length} onClick={() => download(items)}>
           CSV · page in cents
         </Button>
+        {data?.walletId && items.length > 0 && !error && !invalid && (
+          <ExportPdf key={scope + path} path={path} walletId={data.walletId} organization={organization} />
+        )}
       </div>
     </Panel>
   );

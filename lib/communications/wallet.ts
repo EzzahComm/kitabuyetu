@@ -295,5 +295,16 @@ export async function statementPage(db: PoolClient, ctx: TenantContext, query: U
  order by l.id desc limit 51`,
     [w.id, p.before, p.kind, p.from, p.to],
   );
-  return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
+  const {
+    rows: [owner],
+  } = await db.query<{ name: string }>(
+    ctx.groupId ? 'select name from groups where id=$1' : 'select name from organizations where id=$1',
+    [ctx.groupId || ctx.organizationId],
+  );
+  return {
+    walletId: w.id,
+    ownerName: owner.name,
+    items: rows.slice(0, 50),
+    next: rows.length > 50 ? rows[49].id : null,
+  };
 }

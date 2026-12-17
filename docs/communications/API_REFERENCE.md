@@ -27,7 +27,9 @@ GET wallet, GET statement and POST budget or topups use the lead’s own organiz
 
 Group and organization statements accept inclusive Nairobi calendar dates in `YYYY-MM-DD` format. Omit either bound for an open-ended search. For example, `GET /api/v1/communications/statement?kind=charge&from=2026-12-01&to=2026-12-31` returns December charges, newest ledger ID first. Invalid dates and reversed ranges fail validation.
 
-Keep the same filters and pass the returned `next` value as `before` for older entries. A null cursor means the last page. Changing filters starts a new search. CSV downloads contain only the displayed page, with amounts in cents and original timestamps.
+Keep the same filters and pass the returned `next` value as `before` for older entries. A null cursor means the last page. Changing filters starts a new search. Each response includes the authorized wallet's `walletId` and `ownerName`. CSV downloads contain only the displayed page, with amounts in cents and original timestamps.
+
+The PDF action starts at the newest matching entry, even from an older page. It follows the existing cursor under the same permissions and filters, checking the wallet ID and ledger order at each step. A failed page or a wallet change stops the download. The browser renders KES amounts and Nairobi times locally. Available and held balances are the historical wallet balances after each posting, including the effects of transactions outside the filters. For very large statements, use narrower date ranges to reduce browser memory use.
 
 ## Platform routes under /api/admin/communications
 
@@ -47,7 +49,7 @@ Keep the same filters and pass the returned `next` value as `before` for older e
 
 The disputes endpoints recheck current active super administrator status in the database. The payer cannot propose or decide. Evidence IDs refer to independently verified finance records. The API validates the identifier format and records the attestation. It has no connection to a finance ticket system. Neither proposals nor approvals can grant credits, reassign claims or submit refunds.
 
-Validation is in `lib/communications`. Category values are utility, marketing and authentication. Pricing also accepts service. Statement money is encoded as decimal strings of integer cents. Report revenue and costs use mills. Display timestamps in Africa/Nairobi. Treat phone inputs, callback payloads and parameters as sensitive. Limit access to records by purpose. The statement supports cursor pagination, transaction type filters and CSV downloads of the visible page. PDF, date filters and full-range exports remain open.
+Validation is in `lib/communications`. Category values are utility, marketing and authentication. Pricing also accepts service. Statement money is encoded as decimal strings of integer cents. Report revenue and costs use mills. Display timestamps in Africa/Nairobi. Treat phone inputs, callback payloads and parameters as sensitive. Limit access to records by purpose. The statement supports date and type filters, a CSV of the visible page and a PDF of all matching entries.
 
 ### Role details
 

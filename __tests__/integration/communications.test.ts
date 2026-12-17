@@ -143,7 +143,13 @@ it('filters statement dates as inclusive Nairobi days and rejects invalid ranges
       return statementPage(db, ctx, new URLSearchParams(filters));
     });
   const range = 'from=' + credit.day + '&to=' + credit.day;
-  expect((await page(range + '&kind=credit')).items).toHaveLength(1);
+  const result = await page(range + '&kind=credit');
+  expect(result.items).toHaveLength(1);
+  const [owner] = await rawQuery(
+    'select g.name,w.id from groups g join communications.wallets w on w.group_id=g.id where g.id=$1',
+    [ctx.groupId],
+  );
+  expect(result).toMatchObject({ walletId: owner.id, ownerName: owner.name });
   expect((await page(range + '&kind=refund')).items).toEqual([]);
   expect((await page('to=' + credit.previous)).items).toEqual([]);
   expect((await page('from=' + credit.following)).items).toEqual([]);
@@ -405,7 +411,13 @@ it('requires active organization access and never falls back to group funds', as
   const sponsored = await run((db) => quote(db, ctx, { ...p, sponsorId: s.id }));
   await run((db) => reserve(db, ctx, { quoteId: sponsored.id }));
   const reserves = new URLSearchParams('kind=reserve&from=2000-01-01');
-  expect((await run((db) => statementPage(db, org, reserves))).items).toHaveLength(1);
+  const orgPage = await run((db) => statementPage(db, org, reserves));
+  const [owner] = await rawQuery(
+    'select o.name,w.id from organizations o join communications.wallets w on w.organization_id=o.id where o.id=$1',
+    [organizationId],
+  );
+  expect(orgPage).toMatchObject({ walletId: owner.id, ownerName: owner.name });
+  expect(orgPage.items).toHaveLength(1);
   expect((await run((db) => statementPage(db, ctx, reserves))).items).toHaveLength(0);
   const orgReport = await run((db) => overview(db, org));
   expect(orgReport.wallet).toMatchObject({ available: '9900', reserved: '100' });
