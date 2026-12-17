@@ -136,7 +136,7 @@ export default async function FundraisePage() {
 
       <CtaBand
         title="Raising money for a cause?"
-        subtitle={`Plans from KES ${PLAN_MONTHLY_FEES.changisha.starter} a month, plus ${CHANGISHA_PRICING.platformFeePct}% and the M-Pesa charge when you withdraw.`}
+        subtitle={`Plans from KES ${PLAN_MONTHLY_FEES.changisha.starter} a month. The standard withdrawal fee is ${CHANGISHA_PRICING.platformFeePct}% plus the M-Pesa transfer charge.`}
         footnote="Donors pay nothing extra · Every campaign checked before it goes live"
         showPlanPrices={false}
         primary={{ label: 'Start a campaign', href: '/start-campaign' }}
