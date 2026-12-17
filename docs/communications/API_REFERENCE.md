@@ -9,7 +9,7 @@ All paths use existing session middleware, the normal success envelope and serve
 | GET    | preferences | Effective category opt-ins, permissions and pilot availability                                                        | Active member                     |
 | POST   | preferences | category, allowed. Consent is scoped to the current number and group                                                  | Self                              |
 | GET    | wallet      | Balances, funding attempts, usage, templates, campaigns and permitted statements                                      | Secretary, chairperson, treasurer |
-| GET    | statement   | Optional kind and before ledger ID. Returns 50 postings and a next cursor                                             | Treasurer or chairperson          |
+| GET    | statement   | Optional kind, from, to and before ledger ID. Returns up to 50 postings and a next cursor                             | Treasurer or chairperson          |
 | POST   | draft       | templateId, memberIds and parameters. One per officer per group for 24 hours. Re-select schedule and payer on restore | Secretary or chairperson          |
 | POST   | quote       | templateId, memberIds (1–1,000), parameters, optional sponsorId and scheduledAt (UTC)                                 | Secretary, chairperson            |
 | POST   | confirm     | quoteId. A duplicate returns the existing authorization                                                               | Same initiator                    |
@@ -22,6 +22,12 @@ Request a fresh quote after funding or changing recipients. Expiry is the earlie
 ## Organization routes under /api/admin/organization/communications
 
 GET wallet, GET statement and POST budget or topups use the lead’s own organization wallet. POST sponsors takes groupId, optional programId, category, monthly cents, recipients, ends (UTC), roles and numeric priority. POST revoke accepts the sponsorship id. No personal or group debit is inferred.
+
+## Statement dates and pagination
+
+Group and organization statements accept inclusive Nairobi calendar dates in `YYYY-MM-DD` format. Omit either bound for an open-ended search. For example, `GET /api/v1/communications/statement?kind=charge&from=2026-12-01&to=2026-12-31` returns December charges, newest ledger ID first. Invalid dates and reversed ranges fail validation.
+
+Keep the same filters and pass the returned `next` value as `before` for older entries. A null cursor means the last page. Changing filters starts a new search. CSV downloads contain only the displayed page, with amounts in cents and original timestamps.
 
 ## Platform routes under /api/admin/communications
 

@@ -264,9 +264,14 @@ export async function productAvailable(db: PoolClient, ctx: TenantContext) {
 }
 
 export async function statementPage(db: PoolClient, ctx: TenantContext, query: URLSearchParams) {
-  const w = await wallet(db, ctx, 'statement');
+  const day = z
+    .string()
+    .date()
+    .refine((value) => !value.startsWith('0000-'));
   const p = z
     .object({
+      from: day.optional(),
+      to: day.optional(),
       before: z
         .string()
         .regex(/^\d{1,18}$/)
@@ -275,6 +280,8 @@ export async function statementPage(db: PoolClient, ctx: TenantContext, query: U
     })
     .strict()
     .parse(Object.fromEntries(query));
+  if (p.from && p.to && p.from > p.to) throw new ValidationError('Start date must be on or before the end date.');
+  const w = await wallet(db, ctx, 'statement');
   const { rows } = await db.query(
     `select l.id,l.kind,l.amount,l.tax,l.available_after,l.reserved_after,l.created_at,
  coalesce(l.actor,q.actor) actor,coalesce(l.intent_id,l.topup_id,l.adjustment_id)::text as reference,
@@ -283,8 +290,10 @@ export async function statementPage(db: PoolClient, ctx: TenantContext, query: U
  left join communications.intents i on i.id=l.intent_id left join communications.quotes q on q.id=i.quote_id
  left join communications.rates r on r.id=q.rate_id
  where l.wallet_id=$1 and ($2::bigint is null or l.id<$2) and ($3::text is null or l.kind=$3)
+ and ($4::date is null or l.created_at >= ($4::date::timestamp at time zone 'Africa/Nairobi'))
+ and ($5::date is null or l.created_at < (($5::date + 1)::timestamp at time zone 'Africa/Nairobi'))
  order by l.id desc limit 51`,
-    [w.id, p.before, p.kind],
+    [w.id, p.before, p.kind, p.from, p.to],
   );
   return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
 }

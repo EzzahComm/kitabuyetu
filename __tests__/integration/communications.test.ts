@@ -3,7 +3,7 @@ import { withAdminDb } from '@/lib/db';
 import { createTestGroup, addGroupOfficer, createTestOrganization } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
-import { preferences, wallet, budget, overview, sponsor } from '@/lib/communications/wallet';
+import { preferences, wallet, budget, overview, sponsor, statementPage } from '@/lib/communications/wallet';
 import { quote, reserve } from '@/lib/communications/quotes';
 import { recordEnterpriseReceipt } from '@/lib/services/enterprise-billing.service';
 import { startTopup, fulfillTopup } from '@/lib/communications/topups';
@@ -130,6 +130,27 @@ async function fund(ctx: Awaited<ReturnType<typeof setup>>['ctx']) {
 const balance = async (id: string) =>
   (await rawQuery('select available,reserved from communications.wallets where id=$1', [id]))[0];
 const status = (event: Status) => recordStatus(event, 'test-business', 'test-phone');
+it('filters statement dates as inclusive Nairobi days and rejects invalid ranges', async () => {
+  const { ctx } = await setup();
+  await fund(ctx);
+  const [credit] = await rawQuery<{ day: string; previous: string; following: string }>(
+    `select d::text as day,(d-1)::text as previous,(d+1)::text as following
+      from (select (created_at at time zone 'Africa/Nairobi')::date d from communications.ledger where kind='credit') dates`,
+  );
+  const page = (filters: string) =>
+    run(async (db) => {
+      await db.query("SET LOCAL TIME ZONE 'America/Los_Angeles'");
+      return statementPage(db, ctx, new URLSearchParams(filters));
+    });
+  const range = 'from=' + credit.day + '&to=' + credit.day;
+  expect((await page(range + '&kind=credit')).items).toHaveLength(1);
+  expect((await page(range + '&kind=refund')).items).toEqual([]);
+  expect((await page('to=' + credit.previous)).items).toEqual([]);
+  expect((await page('from=' + credit.following)).items).toEqual([]);
+  await expect(page('from=2026-02-29')).rejects.toThrow();
+  await expect(page('from=' + credit.following + '&to=' + credit.day)).rejects.toThrow('Start date');
+});
+
 it('credits twice, authorizes 140, settles 135, releases 5 and survives replay', async () => {
   const { ctx, w, p } = await setup(140);
   await fund(ctx);
@@ -169,6 +190,19 @@ it('credits twice, authorizes 140, settles 135, releases 5 and survives replay',
     ).toHaveLength(0);
   }
   expect((await run((db) => overview(db, ctx))).stats.spent).toBe('13500');
+  const filters = new URLSearchParams('kind=charge&from=2000-01-01&to=2099-12-31');
+  const ids = new Set<string>();
+  for (const count of [50, 50, 35]) {
+    const page = await run((db) => statementPage(db, ctx, filters));
+    expect(page.items).toHaveLength(count);
+    for (const item of page.items) {
+      expect(item.kind).toBe('charge');
+      ids.add(item.id);
+    }
+    if (page.next) filters.set('before', page.next);
+    else expect(count).toBe(35);
+  }
+  expect(ids.size).toBe(135);
   await expect(rawQuery('delete from communications.ledger')).rejects.toThrow('Immutable');
 }, 120000);
 it('isolates members, rejects price tampering, revalidates consent and serializes competing budget claims', async () => {
@@ -370,6 +404,9 @@ it('requires active organization access and never falls back to group funds', as
   await fund(org);
   const sponsored = await run((db) => quote(db, ctx, { ...p, sponsorId: s.id }));
   await run((db) => reserve(db, ctx, { quoteId: sponsored.id }));
+  const reserves = new URLSearchParams('kind=reserve&from=2000-01-01');
+  expect((await run((db) => statementPage(db, org, reserves))).items).toHaveLength(1);
+  expect((await run((db) => statementPage(db, ctx, reserves))).items).toHaveLength(0);
   const orgReport = await run((db) => overview(db, org));
   expect(orgReport.wallet).toMatchObject({ available: '9900', reserved: '100' });
   expect(orgReport.sponsors[0].remaining).toBe('400');

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, adminApi } from '@/lib/api/client';
 import { rowsToCsv, csvFilename } from '@/lib/utils/csv';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Panel, kes, when, selectStyle } from './common';
 
@@ -54,47 +55,100 @@ function download(items: Row[]) {
 export function Statement({ organization, scope }: { organization: boolean; scope: string }) {
   const [pages, setPages] = useState<string[]>([]);
   const [kind, setKind] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const invalid = Boolean(from && to && from > to);
   const before = pages.at(-1);
   const search = new URLSearchParams();
   if (before) search.set('before', before);
+  if (from) search.set('from', from);
+  if (to) search.set('to', to);
   if (kind) search.set('kind', kind);
   const path = (organization ? '/organization' : '') + '/communications/statement?' + search;
   const { data, isLoading, error } = useQuery({
     queryKey: ['communications', scope, path],
     queryFn: () => (organization ? adminApi : api).get<{ items: Row[]; next: string | null }>(path),
+    enabled: !invalid,
     retry: false,
   });
   const items = data?.items ?? [];
   return (
     <Panel title="Usage statement">
-      <label>
-        Transaction type
-        <select
-          className={selectStyle}
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value);
-            setPages([]);
-          }}
-        >
-          <option value="">All transactions</option>
-          {['credit', 'reserve', 'charge', 'release', 'refund', 'reverse', 'promotion'].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </label>
-      {isLoading ? (
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label>
+          Transaction type
+          <select
+            className={selectStyle}
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setPages([]);
+            }}
+          >
+            <option value="">All transactions</option>
+            {['credit', 'reserve', 'charge', 'release', 'refund', 'reverse', 'promotion'].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+        <label className="min-w-0">
+          From
+          <Input
+            className="mt-1"
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setPages([]);
+            }}
+          />
+        </label>
+        <label className="min-w-0">
+          Through
+          <Input
+            className="mt-1"
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setPages([]);
+            }}
+          />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">Dates include both days in Nairobi time.</span>
+        {(kind || from || to) && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setFrom('');
+              setTo('');
+              setKind('');
+              setPages([]);
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
+      {invalid ? (
+        <p role="alert">Start date must be on or before the end date.</p>
+      ) : isLoading ? (
         <p role="status">Loading statement…</p>
       ) : error ? (
         <p role="alert">{error.message}</p>
       ) : (
-        !items.length && <p>No transactions yet.</p>
+        !items.length && <p>{kind || from || to ? 'No transactions match these filters.' : 'No transactions yet.'}</p>
       )}
       <div className="max-h-80 overflow-auto">
         {items.map((r) => (
           <details key={r.id} className="border-b py-2">
             <summary className="cursor-pointer">
-              {when(r.created_at)} · #{r.id} · {r.kind} · {kes(r.amount)}
+              {when(r.created_at, true)} · #{r.id} · {r.kind} · {kes(r.amount)}
             </summary>
             <p>
               Available {kes(r.available_after)} · Held {kes(r.reserved_after)}
