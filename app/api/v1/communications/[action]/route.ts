@@ -3,7 +3,7 @@ import { withAdminDb } from '@/lib/db';
 import { ok, notFound } from '@/lib/utils/response';
 type Params = { params: Promise<{ action: string }> };
 import { withAuth } from '@/lib/auth/middleware';
-import { overview, budget, preferences, statementPage } from '@/lib/communications/wallet';
+import { overview, budget, preferences, statementPage, recipientPage } from '@/lib/communications/wallet';
 import { quote, reserve, saveDraft } from '@/lib/communications/quotes';
 import { cancel } from '@/lib/communications/worker';
 import { startTopup } from '@/lib/communications/topups';
@@ -31,6 +31,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         return ok(await withAdminDb((db) => preferences(db, ctx, body)));
       case 'budget':
         return ok(await withAdminDb((db) => budget(db, ctx, body)));
+      case 'recipients':
+        return ok(await withAdminDb((db) => recipientPage(db, ctx, body)));
       case 'draft':
         return ok(await withAdminDb((db) => saveDraft(db, ctx, body)));
       case 'quote':

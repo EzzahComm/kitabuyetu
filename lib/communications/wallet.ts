@@ -1,3 +1,5 @@
+import { decodeParameter } from './merge-fields';
+import type { Recipient, RecipientPage } from './recipients';
 import { env } from '@/lib/env';
 import type { PoolClient } from 'pg';
 import { z } from 'zod/v3';
@@ -113,6 +115,33 @@ export async function budget(db: PoolClient, ctx: TenantContext, input: unknown)
   return { saved: true };
 }
 
+export async function recipientPage(db: PoolClient, ctx: TenantContext, input: unknown): Promise<RecipientPage> {
+  await authorize(db, ctx, 'send');
+  requireEnabled(controls(ctx.groupId, 'group').wallet);
+  const { search, after } = z
+    .object({
+      search: z.string().trim().max(120).default(''),
+      after: z
+        .object({ id: z.string().uuid(), name: z.string().max(512) })
+        .strict()
+        .nullish(),
+    })
+    .strict()
+    .parse(input);
+  const { rows } = await db.query<Recipient>(
+    `select id,name from (
+       select m.id,concat_ws(' ',m.first_name,m.last_name) as name
+       from group_members gm join members m on m.id=gm.member_id
+       where gm.group_id=$1 and gm.is_active and gm.status='active' and m.is_active
+     ) directory
+     where strpos(lower(name),lower($2::text))>0
+       and ($3::uuid is null or (name,id)>($4::text,$3::uuid))
+     order by name,id limit 51`,
+    [ctx.groupId, search, after?.id, after?.name],
+  );
+  return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49] : null };
+}
+
 export async function overview(db: PoolClient, ctx: TenantContext) {
   const w = await wallet(db, ctx, 'view');
   const readiness = ctx.groupId ? (await groupReadiness(db, ctx.groupId))[0] : undefined;
@@ -154,13 +183,6 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
           [ctx.groupId, env.WHATSAPP_BUSINESS_ID, env.WHATSAPP_PHONE_ID],
         )
       ).rows;
-  const members =
-    org || !permissions.send.includes(ctx.role)
-      ? []
-      : await query(
-          `select m.id,concat_ws(' ',m.first_name,m.last_name) as name from group_members gm join members m on m.id=gm.member_id where gm.group_id=$1 and gm.is_active and gm.status='active' and m.is_active order by name,m.id limit 1000`,
-          ctx.groupId,
-        );
   const sms = org
     ? null
     : (await query('select sms_credits,sms_allowance_used from billing_accounts where group_id=$1', ctx.groupId))[0];
@@ -182,12 +204,11 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
   return {
     wallet: w,
     readiness,
-    draft,
+    draft: draft ? { ...draft, parameters: draft.parameters.map(decodeParameter) } : draft,
     stats: { ...stats, ...spend },
     payments,
     sponsors,
     templates,
-    members,
     sms,
     flags,
     campaigns,
@@ -264,9 +285,14 @@ export async function productAvailable(db: PoolClient, ctx: TenantContext) {
 }
 
 export async function statementPage(db: PoolClient, ctx: TenantContext, query: URLSearchParams) {
-  const w = await wallet(db, ctx, 'statement');
+  const day = z
+    .string()
+    .date()
+    .refine((value) => !value.startsWith('0000-'));
   const p = z
     .object({
+      from: day.optional(),
+      to: day.optional(),
       before: z
         .string()
         .regex(/^\d{1,18}$/)
@@ -275,6 +301,8 @@ export async function statementPage(db: PoolClient, ctx: TenantContext, query: U
     })
     .strict()
     .parse(Object.fromEntries(query));
+  if (p.from && p.to && p.from > p.to) throw new ValidationError('Start date must be on or before the end date.');
+  const w = await wallet(db, ctx, 'statement');
   const { rows } = await db.query(
     `select l.id,l.kind,l.amount,l.tax,l.available_after,l.reserved_after,l.created_at,
  coalesce(l.actor,q.actor) actor,coalesce(l.intent_id,l.topup_id,l.adjustment_id)::text as reference,
@@ -283,8 +311,21 @@ export async function statementPage(db: PoolClient, ctx: TenantContext, query: U
  left join communications.intents i on i.id=l.intent_id left join communications.quotes q on q.id=i.quote_id
  left join communications.rates r on r.id=q.rate_id
  where l.wallet_id=$1 and ($2::bigint is null or l.id<$2) and ($3::text is null or l.kind=$3)
+ and ($4::date is null or l.created_at >= ($4::date::timestamp at time zone 'Africa/Nairobi'))
+ and ($5::date is null or l.created_at < (($5::date + 1)::timestamp at time zone 'Africa/Nairobi'))
  order by l.id desc limit 51`,
-    [w.id, p.before, p.kind],
+    [w.id, p.before, p.kind, p.from, p.to],
   );
-  return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
+  const {
+    rows: [owner],
+  } = await db.query<{ name: string }>(
+    ctx.groupId ? 'select name from groups where id=$1' : 'select name from organizations where id=$1',
+    [ctx.groupId || ctx.organizationId],
+  );
+  return {
+    walletId: w.id,
+    ownerName: owner.name,
+    items: rows.slice(0, 50),
+    next: rows.length > 50 ? rows[49].id : null,
+  };
 }

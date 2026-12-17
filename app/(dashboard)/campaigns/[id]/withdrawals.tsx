@@ -1,5 +1,6 @@
 'use client';
 
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import { StatusPill } from '@/components/shared/status-pill';
 import { ConfirmDialog, MoneyActionDialog } from '@/components/shared/confirm-dialog';
 import {
   useCampaignWithdrawals,
+  useWithdrawalEstimate,
   useRequestCampaignWithdrawal,
   useCampaignWithdrawalAction,
 } from '@/hooks/use-campaigns';
@@ -37,6 +39,13 @@ export function CampaignWithdrawals({ campaignId, amountRaised }: { campaignId: 
   const { toast } = useToast();
   const [requestOpen, setRequestOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const gross = requestOpen ? Number(amount) : 0;
+  const debounced = useDebouncedValue(gross, 350);
+  const estimate = useWithdrawalEstimate(campaignId, debounced);
+  const current =
+    gross === debounced && estimate.data?.grossAmount === gross && !estimate.isFetching && !estimate.isError
+      ? estimate.data
+      : null;
   const [approveTarget, setApproveTarget] = useState<CampaignWithdrawalRow | null>(null);
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -47,7 +56,8 @@ export function CampaignWithdrawals({ campaignId, amountRaised }: { campaignId: 
 
   const onRequest = async () => {
     try {
-      await requestMut.mutateAsync(Number(amount));
+      if (!current) return;
+      await requestMut.mutateAsync(current.grossAmount);
       toast({
         title: 'Withdrawal requested',
         description: 'Funds reserved — the other two offices must approve, then Kitabu Yetu signs off.',
@@ -173,19 +183,56 @@ export function CampaignWithdrawals({ campaignId, amountRaised }: { campaignId: 
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
-              <Label>Amount (KES)</Label>
-              <Input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
-              <p className="text-xs text-muted-foreground">
-                Raised so far: {formatKES(amountRaised)}. The platform fee and M-Pesa cost are deducted from this amount
-                before it reaches the payout destination.
-              </p>
+              <Label htmlFor="withdrawal-amount">Withdrawal amount (KES)</Label>
+              <Input
+                id="withdrawal-amount"
+                type="number"
+                min={1}
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Raised so far {formatKES(amountRaised)}</p>
+            </div>
+            <div aria-live="polite" className="text-sm">
+              {gross > 0 &&
+                (current ? (
+                  <>
+                    <dl className="space-y-2 rounded-lg bg-muted p-3 tabular-nums">
+                      <div className="flex justify-between">
+                        <dt>Platform fee ({current.platformFeePct}%)</dt>
+                        <dd>{formatKES(current.platformFeeAmount)}</dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt>M-Pesa charge</dt>
+                        <dd>{formatKES(current.mpesaChargeAmount)}</dd>
+                      </div>
+                      <div className="flex justify-between border-t pt-2 font-semibold">
+                        <dt>Estimated payout</dt>
+                        <dd>{formatKES(current.netAmount)}</dd>
+                      </div>
+                    </dl>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Fees and available funds are checked again when you request the withdrawal.
+                    </p>
+                  </>
+                ) : gross === debounced && estimate.isError && !estimate.isFetching ? (
+                  <>
+                    <p className="text-destructive">{getErrorMessage(estimate.error)}</p>
+                    <Button type="button" variant="outline" onClick={() => void estimate.refetch()}>
+                      Retry estimate
+                    </Button>
+                  </>
+                ) : (
+                  'Calculating fees…'
+                ))}
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRequestOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={onRequest} loading={requestMut.isPending} disabled={!amount || Number(amount) <= 0}>
+            <Button onClick={onRequest} loading={requestMut.isPending} disabled={!current}>
               Request
             </Button>
           </DialogFooter>
@@ -202,6 +249,8 @@ export function CampaignWithdrawals({ campaignId, amountRaised }: { campaignId: 
             ? [
                 { label: 'Paid to', value: describePayoutDestination(approveTarget) },
                 { label: 'Gross amount', value: formatKES(approveTarget.gross_amount) },
+                { label: 'Platform fee', value: formatKES(approveTarget.platform_fee_amount) },
+                { label: 'M-Pesa charge', value: formatKES(approveTarget.mpesa_charge_amount) },
                 { label: 'Requested', value: formatDate(approveTarget.requested_at) },
               ]
             : []

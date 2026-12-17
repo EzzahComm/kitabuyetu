@@ -11,6 +11,8 @@
  *   KYT-SUB-<group_code>                      → SaaS subscription invoice
  *   KYT-SHARE-<group_code>[-<member_code>]    → share purchase
  *   INV-YYYY-NNNNNN                           → direct invoice payment
+ *   KY-YYYYMM-NNNN                            → one-off invoice
+ *   INV-YYYYMMDD-HHHHHH                       → scheduled invoice
  *
  * The parser is intentionally permissive: Safaricom uppercases the field on
  * transmission, members type with inconsistent separators (- _ space), and
@@ -55,16 +57,21 @@ const KNOWN_PREFIXES: Record<string, BillRefKind> = {
  * Used to disambiguate a token as a group code vs. a member/loan id.
  */
 const GROUP_CODE_RE = /^KY[0-9]{7}$/;
-const INVOICE_RE = /^INV-\d{4}-\d{4,8}$/;
+// Legacy references, next_invoice_number(), and recurring schedule invoices.
+const INVOICE_RE = /^(?:INV-\d{4}-\d{4,8}|KY-\d{6}-\d{4}|INV-\d{8}-[A-F0-9]{6})$/;
 const UUID_RE = /^[0-9A-F]{8}-?[0-9A-F]{4}-?[0-9A-F]{4}-?[0-9A-F]{4}-?[0-9A-F]{12}$/;
 
 export function parseBillRefNumber(input: string | null | undefined): RoutingDecision {
   const raw = (input ?? '').toString();
   const normalised = normalise(raw);
 
-  // Invoice number: INV-YYYY-NNNNNN. Highest priority — distinct format.
+  // Scheduled invoices store the six UUID characters in lowercase.
   if (INVOICE_RE.test(normalised)) {
-    return decision('invoice', { normalised, raw, invoiceNumber: normalised });
+    const invoiceNumber = normalised.replace(
+      /^(INV-\d{8}-)([A-F0-9]{6})$/,
+      (_, prefix, suffix) => prefix + suffix.toLowerCase(),
+    );
+    return decision('invoice', { normalised, raw, invoiceNumber });
   }
 
   // Everything else is platform-prefixed. Strip leading KYT- and split.

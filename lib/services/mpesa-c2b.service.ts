@@ -28,6 +28,7 @@ import {
   logPaymentEvent,
   emitOutbox,
   spinePaymentId,
+  markSpineAllocated,
 } from './mpesa-spine.service';
 import {
   type C2BFulfilmentInput,
@@ -520,7 +521,8 @@ async function resolveC2BGroupId(
       `SELECT group_id FROM invoices WHERE invoice_number = $1 LIMIT 1`,
       [route.invoiceNumber],
     );
-    if (rows[0]) return rows[0].group_id;
+    // Unknown invoices belong in the unrouted queue, even for a known phone.
+    return rows[0]?.group_id ?? null;
   }
   if (route.kind === 'loan_repayment' && route.entityId) {
     const { rows } = await db.query<{ group_id: string }>(
@@ -553,18 +555,21 @@ async function resolveC2BGroupId(
 async function fulfilC2B(db: PoolClient, in_: C2BFulfilmentInput): Promise<void> {
   const { route } = in_;
 
-  // Direct invoice payment — flip the invoice to paid
+  // Direct invoice payment — apply the confirmed amount
   if (route.kind === 'invoice' && route.invoiceNumber) {
-    const invoice = await db.query(
-      `UPDATE invoices
-       SET    paid_amount = paid_amount + $1,
-              status      = CASE WHEN paid_amount + $1 >= total_amount
-                                 THEN 'completed'::payment_status
-                                 ELSE status END
-       WHERE  invoice_number = $2 AND group_id = $3 RETURNING id`,
-      [in_.amount.toFixed(2), route.invoiceNumber, in_.groupId],
+    const invoiceId = await recordInvoiceReceipt(
+      db,
+      { groupId: in_.groupId, invoiceNumber: route.invoiceNumber },
+      in_.receipt,
+      in_.amount,
     );
-    if (invoice.rowCount) await recordInvoiceReceipt(db, invoice.rows[0].id, in_.receipt, in_.amount);
+    const linked = await db.query(
+      `UPDATE payments SET invoice_id=$1
+       WHERE group_id=$2 AND mpesa_receipt_number=$3 AND invoice_id IS NULL`,
+      [invoiceId, in_.groupId, in_.receipt],
+    );
+    if (linked.rowCount !== 1) throw new Error('Unable to link PayBill payment to invoice');
+    await markSpineAllocated(db, in_.receipt, { detail: { product: 'invoice', invoiceId } });
     return;
   }
 

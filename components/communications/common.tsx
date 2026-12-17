@@ -11,11 +11,12 @@ export function kes(value: string | number | bigint, scale = 2) {
     (n < 0n ? '−' : '') + 'KES ' + BigInt(digits.slice(0, -scale)).toLocaleString('en-KE') + '.' + digits.slice(-scale)
   );
 }
-export const when = (date: string) =>
+export const when = (date: string, includeYear = false) =>
   new Date(date).toLocaleString('en-KE', {
     timeZone: 'Africa/Nairobi',
     day: 'numeric',
     month: 'short',
+    year: includeYear ? 'numeric' : undefined,
     hour: '2-digit',
     minute: '2-digit',
   });

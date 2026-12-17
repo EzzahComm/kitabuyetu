@@ -93,13 +93,14 @@ describe('loan repayment frequency', () => {
     const [totals] = await rawQuery<{ total_repayable: string }>(`SELECT total_repayable FROM loans WHERE id = $1`, [
       loan.id,
     ]);
+    // Keep SQL dates as calendar dates. Local midnight in Nairobi is the previous day in UTC.
     const installments = await rawQuery<{
       installment_number: number;
-      due_date: Date;
+      due_date: string;
       total_due: string;
       closing_balance: string;
     }>(
-      `SELECT installment_number, due_date, total_due, closing_balance
+      `SELECT installment_number, due_date::text AS due_date, total_due, closing_balance
        FROM loan_repayments WHERE loan_id = $1 ORDER BY installment_number`,
       [loan.id],
     );
@@ -188,7 +189,7 @@ describe('loan repayment frequency', () => {
       const d1 = new Date(loan.installments[1].due_date).getTime();
       expect((d1 - d0) / 86_400_000).toBe(7);
       // First instalment falls a week after disbursement, not on it.
-      expect(new Date(loan.installments[0].due_date).toISOString().slice(0, 10)).toBe('2026-02-07');
+      expect(loan.installments[0].due_date).toBe('2026-02-07');
     });
 
     it('sticks to the 28th once a month-end date clamps through February', async () => {
@@ -209,7 +210,7 @@ describe('loan repayment frequency', () => {
         method: 'flat',
         freq: 'monthly',
       });
-      const dates = loan.installments.map((r) => new Date(r.due_date).toISOString().slice(0, 10));
+      const dates = loan.installments.map((r) => r.due_date);
       expect(dates).toEqual(['2026-02-28', '2026-03-28', '2026-04-28']);
     });
   });

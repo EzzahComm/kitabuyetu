@@ -1,3 +1,4 @@
+import { decodeParameter } from './merge-fields';
 import { withAdminDb, type TenantContext } from '@/lib/db';
 import type { PoolClient } from 'pg';
 import { sendApprovedTemplate, type TemplateRequest } from '@/lib/integrations/whatsapp-client';
@@ -63,8 +64,12 @@ async function claim(): Promise<TemplateRequest | false | null> {
       }
       const {
         recipients: [r],
-      } = await eligible(db, i.group_id, [i.member_id], t.category);
+        resolved,
+      } = await eligible(db, i.group_id, [i.member_id], t.category, i.parameters.map(decodeParameter));
       requireEnabled(!!r && (i.recipients as Recipient[]).some((p) => p.id === r.id && p.phone === r.phone));
+      const parameters = resolved.get(i.member_id);
+      if (!parameters || parameters.length !== t.variables.length)
+        throw new ConflictError('Template parameters changed.');
       const w = await payer(db, ctx, t.category, i.sponsor_id);
       requireEnabled(w.id === i.wallet_id && w.status === 'active');
       const {
@@ -78,7 +83,7 @@ async function claim(): Promise<TemplateRequest | false | null> {
         "update communications.intents set dispatch='dispatching',message_id=$2,attempted_at=now() where id=$1",
         [i.id, msg.id],
       );
-      return { to: r.phone, name: t.name, language: t.language, parameters: i.parameters, intent: i.id };
+      return { to: r.phone, name: t.name, language: t.language, parameters, intent: i.id };
     } catch (e) {
       if (!(e instanceof ForbiddenError || e instanceof ConflictError)) throw e;
       await cancelOne(db, i.id, 'Dispatch eligibility changed');
