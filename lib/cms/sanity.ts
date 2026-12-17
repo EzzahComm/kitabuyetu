@@ -66,7 +66,8 @@ const client: SanityClient | null = isValidProjectId(projectId)
       projectId,
       dataset,
       apiVersion: '2026-01-01',
-      useCdn: true,
+      useCdn: false,
+      perspective: 'published',
     })
   : null;
 
@@ -99,10 +100,16 @@ const POST_FIELDS = `
   howToSteps
 `;
 
-async function sanityFetch<T>(query: string, params: Record<string, unknown> = {}): Promise<T | null> {
+async function sanityFetch<T>(
+  type: 'post' | 'job',
+  query: string,
+  params: Record<string, unknown> = {},
+): Promise<T | null> {
   if (!client) return null;
   try {
-    return await client.fetch<T>(query, params, { next: { revalidate: REVALIDATE_SECONDS } });
+    return await client.fetch<T>(query, params, {
+      next: { revalidate: REVALIDATE_SECONDS, tags: ['sanity-public-' + type] },
+    });
   } catch {
     // Studio/API unreachable or misconfigured — pages fall back to an empty
     // list rather than crashing the public site over a content-hub outage.
@@ -112,13 +119,16 @@ async function sanityFetch<T>(query: string, params: Record<string, unknown> = {
 
 export async function getPosts(): Promise<Post[]> {
   const posts = await sanityFetch<Post[]>(
+    'post',
     `*[_type == "post" && defined(publishedAt)] | order(publishedAt desc) { ${POST_FIELDS} }`,
   );
   return posts ?? [];
 }
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
-  return sanityFetch<Post | null>(`*[_type == "post" && slug.current == $slug][0] { ${POST_FIELDS} }`, { slug });
+  return sanityFetch<Post | null>('post', `*[_type == "post" && slug.current == $slug][0] { ${POST_FIELDS} }`, {
+    slug,
+  });
 }
 
 /** Titles/excerpts for a post's `relatedSlugs`, in the order given — for the
@@ -127,6 +137,7 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
 export async function getRelatedPosts(slugs: string[]): Promise<RelatedPost[]> {
   if (slugs.length === 0) return [];
   const posts = await sanityFetch<RelatedPost[]>(
+    'post',
     `*[_type == "post" && defined(publishedAt) && slug.current in $slugs] { "slug": slug.current, title, excerpt }`,
     { slugs },
   );
@@ -165,13 +176,14 @@ const JOB_FIELDS = `
 
 export async function getOpenJobs(): Promise<Job[]> {
   const jobs = await sanityFetch<Job[]>(
+    'job',
     `*[_type == "job" && isOpen != false] | order(postedAt desc) { ${JOB_FIELDS} }`,
   );
   return jobs ?? [];
 }
 
 export async function getJobBySlug(slug: string): Promise<Job | null> {
-  return sanityFetch<Job | null>(`*[_type == "job" && slug.current == $slug][0] { ${JOB_FIELDS} }`, { slug });
+  return sanityFetch<Job | null>('job', `*[_type == "job" && slug.current == $slug][0] { ${JOB_FIELDS} }`, { slug });
 }
 
 /** Intake uses the authoritative content API so a recently closed vacancy cannot accept a new application. */
@@ -200,7 +212,9 @@ async function publicDocuments<T>(
       .fetch<unknown[]>(
         query,
         { slug: slug ?? null },
-        cacheSeconds ? { next: { revalidate: cacheSeconds } } : { cache: 'no-store' },
+        cacheSeconds
+          ? { next: { revalidate: cacheSeconds, tags: ['sanity-public-communityEvent'] } }
+          : { cache: 'no-store' },
       );
     return rows.flatMap((row) => {
       const parsed = schema.safeParse(row);
