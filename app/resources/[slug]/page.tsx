@@ -6,7 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import { PortableText, type PortableTextComponents } from '@portabletext/react';
 import { PageShell } from '@/components/marketing/page-shell';
 import { OG_FALLBACK } from '@/components/marketing/page-metadata';
-import { getPostBySlug, getPosts, getRelatedPosts, urlForImage } from '@/lib/cms/sanity';
+import { getPostBySlug, getPostSlugs, getRelatedPosts, urlForImage } from '@/lib/cms/sanity';
 import { fallbackPhoto } from '@/components/marketing/photos';
 
 interface PostPageProps {
@@ -14,8 +14,8 @@ interface PostPageProps {
 }
 
 export async function generateStaticParams() {
-  const posts = await getPosts();
-  return posts.map((post) => ({ slug: post.slug }));
+  const slugs = await getPostSlugs();
+  return slugs.map((slug) => ({ slug }));
 }
 
 const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://kitabuyetu.co.ke').replace(/\/$/, '');

@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { urlForImage, type Post, type PostCategory } from '@/lib/cms/sanity';
+import { urlForImage, type PostSummary, type PostCategory } from '@/lib/cms/sanity';
 import { fallbackPhoto } from './photos';
 
 export const CATEGORY_LABEL: Record<PostCategory, string> = {
@@ -18,7 +18,7 @@ function formatDate(iso: string | null): string | null {
 }
 
 /** One blog/resources card — shared by /resources and the home page's latest-posts strip. */
-export function PostCard({ post, headingAs: Heading = 'h3' }: { post: Post; headingAs?: 'h2' | 'h3' }) {
+export function PostCard({ post, headingAs: Heading = 'h3' }: { post: PostSummary; headingAs?: 'h2' | 'h3' }) {
   const cover = urlForImage(post.coverImage);
   const date = formatDate(post.publishedAt);
   return (
