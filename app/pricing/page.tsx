@@ -1,3 +1,4 @@
+import { PlanFinder } from './plan-finder';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check, Gift, MessageSquareText, Network } from 'lucide-react';
@@ -164,6 +165,9 @@ export default function PricingPage() {
       layout="sections"
     >
       <FinanzaSection labelledBy="kitabu-yetu-heading" className="pt-4 lg:pt-8">
+        <div className="mb-10">
+          <PlanFinder />
+        </div>
         <FinanzaHeading
           id="kitabu-yetu-heading"
           pill="Bookkeeper"
