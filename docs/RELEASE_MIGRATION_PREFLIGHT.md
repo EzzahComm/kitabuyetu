@@ -13,7 +13,7 @@ The script accepts an array of objects or an object containing a
 `migrations` array, for example:
 
 ```json
-{"migrations": [{"version": "20260101000000", "name": "example_migration"}]}
+{ "migrations": [{ "version": "20260101000000", "name": "example_migration" }] }
 ```
 
 From the integration checkout:
@@ -36,4 +36,3 @@ Review reported name differences separately, since a historical filename may
 have been renamed without changing the applied version. Migration versions are
 14-digit identifiers, not proof of a valid calendar timestamp; existing
 non-calendar identifiers are reported as legacy warnings rather than renamed.
-
