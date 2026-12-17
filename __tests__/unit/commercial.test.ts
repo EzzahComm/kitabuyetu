@@ -1,4 +1,4 @@
-import { forecast, groupFit, organizationFit } from '@/lib/billing/commercial';
+import { snapshotMetrics, forecast, groupFit, organizationFit } from '@/lib/billing/commercial';
 
 test('SMS bundle boundaries and overflow', () => {
   expect(groupFit('kitabu_yetu', 100)).toEqual({ tier: 'starter', extra: 0 });
@@ -41,3 +41,36 @@ test('only the fee is revenue and one-off sales do not recur', () => {
 test.each(['-1', '0.1', 'Infinity', '1000001'])('rejects invalid counts %s', (v) =>
   expect(forecast({ kitabu_yetu_growth: v })).toBeNull(),
 );
+
+describe('commercial snapshot', () => {
+  const data = {
+    as_of: '2026-12-17',
+    groups: '300',
+    organizations: '2999',
+    subscriptions: '3600',
+    enterprise: '2999',
+    invoices: '0',
+    topups: '100',
+    fees: '400',
+    wa_net: '1',
+    wa_cost: '0.750',
+    sms_cost: '1',
+    unpriced: '0',
+  };
+  test('uses monthly value once, separately from multi-month receipts', () => {
+    const m = snapshotMetrics(data);
+    expect(m.afterMessaging).toBe(7098.25);
+    expect(forecast({ overhead: '100', kitabu_yetu_growth: '1' }, m)).toMatchObject({
+      recurring: 3599,
+      usage: 401,
+      gross: 3998.25,
+      operating: 3898.25,
+    });
+  });
+  test.each([{ unpriced: '3' }, { enterprise: null }, { wa_cost: null }, { wa_net: null }])(
+    'withholds incomplete estimates %j',
+    (missing) => {
+      expect(snapshotMetrics({ ...data, ...missing }).afterMessaging).toBeNull();
+    },
+  );
+});

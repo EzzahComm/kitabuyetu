@@ -22,3 +22,11 @@ For example, 1,000 Growth groups at KES 300 produce KES 300,000 monthly. At an i
 Track first confirmed payments per registration cohort, renewals per subscription due, recurring revenue by product, and gross profit per paid group. Compare cohorts over a complete renewal cycle. Investigate low activation before cutting prices. If usage rises while margin falls, inspect bundled SMS consumption and provider rates. Keep WhatsApp sales at zero until verified rates and billable deliveries are available.
 
 Scenarios are local estimates and reset on reload. Use settled payments and accounting records for financial reporting.
+
+## Using the financial snapshot
+
+Billing Operations refreshes the finance-only snapshot every minute while the tab is active. The period starts at midnight Nairobi time on the first of the month. Use Refresh after a payment. The main active plan KPI can include unpaid plans. The snapshot counts current, unexpired group plans linked to completed KES payments and active organisations with current paid coverage.
+
+The receipts comparison adds classified group payments, Enterprise receipts, completed withdrawal fees and net WhatsApp sales. Group payments use payment date, falling back to creation time. The comparison subtracts the estimated cost of consumed SMS segments at the applicable daily provider rate and posted WhatsApp delivery expenses. Wallet deposits, member contributions and campaign principal are excluded. Prepaid SMS receipts and SMS usage can occur in different months. This is a management estimate combining receipts and activity. It cannot replace the accounting statements.
+
+Import freezes the paid monthly value, actual withdrawal fees, net WhatsApp sales and messaging costs. The scenario does not import cash receipts. Enter earned SMS revenue separately. Reset before import to clear an earlier scenario, or keep the inputs to model additions. If a ledger is unavailable or consumed SMS lack rates, the combined result and import stay unavailable. Review the provider cost history and deployment migrations before using the manual model.
