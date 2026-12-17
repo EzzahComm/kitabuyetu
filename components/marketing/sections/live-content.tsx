@@ -10,7 +10,7 @@ import { ROUTES } from '../routes';
 
 /** The three newest posts from the Sanity blog. Renders nothing when the CMS has none (or is unreachable). */
 export async function LatestPostsSection({ id }: { id?: string }) {
-  const posts = (await getPosts()).slice(0, 3);
+  const posts = await getPosts('latest');
   if (posts.length === 0) return null;
   return (
     <FinanzaSection id={id} labelledBy="blog-heading">

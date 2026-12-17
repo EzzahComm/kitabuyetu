@@ -81,6 +81,12 @@ export function urlForImage(image: Post['coverImage']): string | null {
   return builder.image(image).width(1200).fit('max').auto('format').url();
 }
 
+export type PostSummary = Pick<Post, 'slug' | 'title' | 'excerpt' | 'category' | 'coverImage' | 'publishedAt'>;
+
+const POST_LIST =
+  '*[_type == "post" && defined(publishedAt) && defined(slug.current)] | order(publishedAt desc, _id asc)';
+const SUMMARY_FIELDS = `"slug": slug.current, title, excerpt, category, coverImage, publishedAt`;
+
 const POST_FIELDS = `
   "slug": slug.current,
   title,
@@ -117,12 +123,14 @@ async function sanityFetch<T>(
   }
 }
 
-export async function getPosts(): Promise<Post[]> {
-  const posts = await sanityFetch<Post[]>(
-    'post',
-    `*[_type == "post" && defined(publishedAt)] | order(publishedAt desc) { ${POST_FIELDS} }`,
-  );
+export async function getPosts(scope: 'all' | 'latest' = 'all'): Promise<PostSummary[]> {
+  const slice = scope === 'latest' ? '[0...3]' : '';
+  const posts = await sanityFetch<PostSummary[]>('post', `${POST_LIST}${slice} { ${SUMMARY_FIELDS} }`);
   return posts ?? [];
+}
+
+export async function getPostSlugs(): Promise<string[]> {
+  return (await sanityFetch<string[]>('post', `(${POST_LIST})[].slug.current`)) ?? [];
 }
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
