@@ -1,3 +1,4 @@
+import type { Recipient, RecipientPage } from './recipients';
 import { env } from '@/lib/env';
 import type { PoolClient } from 'pg';
 import { z } from 'zod/v3';
@@ -113,6 +114,33 @@ export async function budget(db: PoolClient, ctx: TenantContext, input: unknown)
   return { saved: true };
 }
 
+export async function recipientPage(db: PoolClient, ctx: TenantContext, input: unknown): Promise<RecipientPage> {
+  await authorize(db, ctx, 'send');
+  requireEnabled(controls(ctx.groupId, 'group').wallet);
+  const { search, after } = z
+    .object({
+      search: z.string().trim().max(120).default(''),
+      after: z
+        .object({ id: z.string().uuid(), name: z.string().max(512) })
+        .strict()
+        .nullish(),
+    })
+    .strict()
+    .parse(input);
+  const { rows } = await db.query<Recipient>(
+    `select id,name from (
+       select m.id,concat_ws(' ',m.first_name,m.last_name) as name
+       from group_members gm join members m on m.id=gm.member_id
+       where gm.group_id=$1 and gm.is_active and gm.status='active' and m.is_active
+     ) directory
+     where strpos(lower(name),lower($2::text))>0
+       and ($3::uuid is null or (name,id)>($4::text,$3::uuid))
+     order by name,id limit 51`,
+    [ctx.groupId, search, after?.id, after?.name],
+  );
+  return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49] : null };
+}
+
 export async function overview(db: PoolClient, ctx: TenantContext) {
   const w = await wallet(db, ctx, 'view');
   const readiness = ctx.groupId ? (await groupReadiness(db, ctx.groupId))[0] : undefined;
@@ -154,13 +182,6 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
           [ctx.groupId, env.WHATSAPP_BUSINESS_ID, env.WHATSAPP_PHONE_ID],
         )
       ).rows;
-  const members =
-    org || !permissions.send.includes(ctx.role)
-      ? []
-      : await query(
-          `select m.id,concat_ws(' ',m.first_name,m.last_name) as name from group_members gm join members m on m.id=gm.member_id where gm.group_id=$1 and gm.is_active and gm.status='active' and m.is_active order by name,m.id limit 1000`,
-          ctx.groupId,
-        );
   const sms = org
     ? null
     : (await query('select sms_credits,sms_allowance_used from billing_accounts where group_id=$1', ctx.groupId))[0];
@@ -187,7 +208,6 @@ export async function overview(db: PoolClient, ctx: TenantContext) {
     payments,
     sponsors,
     templates,
-    members,
     sms,
     flags,
     campaigns,

@@ -3,7 +3,15 @@ import { withAdminDb } from '@/lib/db';
 import { createTestGroup, addGroupOfficer, createTestOrganization } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
-import { preferences, wallet, budget, overview, sponsor, statementPage } from '@/lib/communications/wallet';
+import {
+  preferences,
+  wallet,
+  budget,
+  overview,
+  sponsor,
+  statementPage,
+  recipientPage,
+} from '@/lib/communications/wallet';
 import { quote, reserve } from '@/lib/communications/quotes';
 import { recordEnterpriseReceipt } from '@/lib/services/enterprise-billing.service';
 import { startTopup, fulfillTopup } from '@/lib/communications/topups';
@@ -429,10 +437,60 @@ it('requires active organization access and never falls back to group funds', as
   expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
 import { analytics, manage } from '@/lib/communications/admin';
-import { GET as groupGet } from '@/app/api/v1/communications/[action]/route';
+import { GET as groupGet, POST as groupPost } from '@/app/api/v1/communications/[action]/route';
 import { GET as adminGet } from '@/app/api/admin/communications/[action]/route';
 import { authHeaders, backofficeHeaders, buildRequest } from './helpers/request';
 
+it('paginates identical names, searches beyond 1,000 and scopes directory access', async () => {
+  const { ctx } = await setup();
+  const other = await createTestGroup('chairperson');
+  await rawQuery(`UPDATE members SET first_name='Zebra',last_name='Outside' WHERE id=$1`, [other.officerId]);
+  await rawQuery(
+    `WITH inserted AS (
+   INSERT INTO members(first_name,last_name,phone,password_hash)
+   SELECT CASE WHEN n=1001 THEN 'Zebra' ELSE 'Directory' END,'Member',
+          '2541'||lpad(n::text,8,'0'),'fixture' FROM generate_series(1,1001) n
+   RETURNING id,first_name,last_name,phone)
+   SELECT link_member_to_group(id,$1,'member',first_name,last_name,phone) FROM inserted`,
+    [ctx.groupId],
+  );
+  const page = (search: string, after?: { id: string; name: string } | null) =>
+    run((db) => recipientPage(db, ctx, { search, after }));
+  const first = await page('Directory');
+  expect(first.items).toHaveLength(50);
+  expect(first.next).toEqual(first.items.at(-1));
+  const seen = new Set<string>();
+  let current = first;
+  for (let index = 0; index < 20; index++) {
+    expect(current.items).toHaveLength(50);
+    for (const member of current.items) seen.add(member.id);
+    if (index < 19) {
+      expect(current.next).not.toBeNull();
+      current = await page('Directory', current.next);
+    }
+  }
+  expect(current.next).toBeNull();
+  expect(seen.size).toBe(1000);
+  const result = await page('  zEBra ');
+  expect(result.items).toEqual([{ id: expect.any(String), name: 'Zebra Member' }]);
+  expect(result.next).toBeNull();
+  expect((await page('%')).items).toEqual([]);
+  const request = (userId: string, role: string) =>
+    groupPost(
+      buildRequest('/api/v1/communications/recipients', {
+        method: 'POST',
+        headers: authHeaders({ ...ctx, userId, role }),
+        body: { search: 'Zebra' },
+      }),
+      { params: Promise.resolve({ action: 'recipients' }) },
+    );
+  expect((await request(ctx.userId, ctx.role)).status).toBe(200);
+  expect((await request(result.items[0].id, 'member')).status).toBe(403);
+  expect((await request(other.officerId, 'chairperson')).status).toBe(403);
+  await rawQuery('update members set is_active=false where id=$1', [result.items[0].id]);
+  expect((await page('zebra')).items).toEqual([]);
+  expect(await run((db) => overview(db, ctx))).not.toHaveProperty('members');
+});
 it('enforces route scopes and independent approval with balanced compensation', async () => {
   const { ctx, w } = await setup();
   const other = await addGroupOfficer(ctx.groupId, ctx.userId, 'member');

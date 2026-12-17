@@ -10,12 +10,17 @@ All paths use existing session middleware, the normal success envelope and serve
 | POST   | preferences | category, allowed. Consent is scoped to the current number and group                                                  | Self                              |
 | GET    | wallet      | Balances, funding attempts, usage, templates, campaigns and permitted statements                                      | Secretary, chairperson, treasurer |
 | GET    | statement   | Optional kind, from, to and before ledger ID. Returns up to 50 postings and a next cursor                             | Treasurer or chairperson          |
+| POST   | recipients  | Optional search and after cursor. Returns up to 50 active members with IDs and names, plus next                       | Secretary or chairperson          |
 | POST   | draft       | templateId, memberIds and parameters. One per officer per group for 24 hours. Re-select schedule and payer on restore | Secretary or chairperson          |
 | POST   | quote       | templateId, memberIds (1–1,000), parameters, optional sponsorId and scheduledAt (UTC)                                 | Secretary, chairperson            |
 | POST   | confirm     | quoteId. A duplicate returns the existing authorization                                                               | Same initiator                    |
 | POST   | cancel      | quoteId. Releases only unsent items                                                                                   | Initiator or chairperson          |
 | POST   | budget      | daily, monthly, preferred and threshold in integer cents                                                              | Treasurer, chairperson            |
 | POST   | topups      | phone, kes in whole KES and requestId UUID                                                                            | Secretary, chairperson, treasurer |
+
+Use `POST /api/v1/communications/recipients` to read the directory. The wallet overview no longer embeds a member list. Send `{}` for the first page or supply `search` for a case-insensitive, literal name match (120 characters maximum). For the next page, pass the returned `next` object as `after` with the same search. A null cursor ends the results. Names sort first and member IDs break ties. Clear the cursor when changing the search.
+
+The composer retains selections across pages and searches. Select all applies to the visible page. Each campaign can include up to 1,000 distinct members. Directory inclusion does not imply consent. The quote and send checks still determine eligibility.
 
 Request a fresh quote after funding or changing recipients. Expiry is the earlier of ten minutes or rate expiry. The displayed maximum includes tax. A low balance, expired or invalidated quote returns a conflict. A blocked feature returns forbidden. No retry should generate a new request ID for the same payment.
 

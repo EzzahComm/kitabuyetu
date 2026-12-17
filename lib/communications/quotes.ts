@@ -7,12 +7,13 @@ import { safeNormalizePhone } from '@/lib/utils/phone';
 import { controls, requireEnabled, monthStart, singleUsePilot } from './controls';
 import { authorize, wallet } from './wallet';
 import { calculatePrice } from './pricing';
+import { recipientLimit } from './recipients';
 
 const uuid = z.string().uuid();
 const quoteSchema = z
   .object({
     templateId: uuid,
-    memberIds: z.array(uuid).min(1).max(1000),
+    memberIds: z.array(uuid).min(1).max(recipientLimit),
     parameters: z
       .array(
         z

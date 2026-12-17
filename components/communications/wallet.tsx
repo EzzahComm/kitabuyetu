@@ -1,6 +1,7 @@
 'use client';
 import { WhatsAppPreferences, usePreferences } from './preferences';
 import { Setup, type GroupStatus } from './readiness';
+import { RecipientPicker } from './recipient-picker';
 import { Statement } from './statement';
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -38,7 +39,6 @@ type Data = {
     category: string;
     version: number;
   }[];
-  members: { id: string; name: string }[];
   payments: { id: string; created_at: string; state: string; receipt: string | null; cents: string }[];
   sponsors: {
     id: string;
@@ -180,7 +180,7 @@ function Account({ organization, scope }: { organization: boolean; scope: string
               </Button>
             </Panel>
           </div>
-          {p?.canSend && <Composer d={d} command={command} />}
+          {p?.canSend && <Composer d={d} command={command} scope={scope} />}
           {organization && d.flags.sponsorship && <Sponsors d={d} command={command} />}
           {!!d.campaigns.length && (
             <Panel title="Recent campaigns">
@@ -399,10 +399,8 @@ function Sponsors({ d, command }: Section) {
     </Panel>
   );
 }
-function Composer({ d, command }: Section) {
+function Composer({ d, command, scope }: Section & { scope: string }) {
   const [id, setId] = useState('');
-  const [filter, setFilter] = useState('');
-  const visible = d.members.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const [selected, setSelected] = useState<string[]>([]);
   const [params, setParams] = useState<string[]>([]);
   const [payer, setPayer] = useState('');
@@ -519,44 +517,14 @@ function Composer({ d, command }: Section) {
                 </label>
               )}
             </div>
-            <div>
-              <Input
-                type="search"
-                className="mb-3"
-                aria-label="Find a member"
-                placeholder="Find a member"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              <label className="flex gap-2 pb-2">
-                <input
-                  type="checkbox"
-                  disabled={!visible.length}
-                  checked={!!visible.length && visible.every((m) => selected.includes(m.id))}
-                  onChange={(e) => {
-                    const ids = new Set(visible.map((m) => m.id));
-                    setSelected(
-                      e.target.checked ? [...new Set([...selected, ...ids])] : selected.filter((id) => !ids.has(id)),
-                    );
-                  }}
-                />
-                Select all {visible.length} shown · {selected.length} selected in total
-              </label>
-              <div className="max-h-56 overflow-auto rounded-lg border p-3">
-                {visible.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 py-2">
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(m.id)}
-                      onChange={(e) =>
-                        setSelected(e.target.checked ? [...selected, m.id] : selected.filter((a) => a !== m.id))
-                      }
-                    />
-                    {m.name}
-                  </label>
-                ))}
-              </div>
-            </div>
+            <RecipientPicker
+              scope={scope}
+              selected={selected}
+              onSelect={(ids) => {
+                reset();
+                setSelected(ids);
+              }}
+            />
           </fieldset>
           <Button
             type="submit"
