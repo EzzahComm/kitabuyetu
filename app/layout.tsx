@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, DM_Mono } from 'next/font/google';
+import Script from 'next/script';
 import './globals.css';
 import { Providers } from '@/providers';
 import { SpeedInsights } from '@vercel/speed-insights/next';
@@ -125,6 +126,16 @@ gtag('config', '${GOOGLE_TAG_ID}');`,
       </head>
       <body className={`${inter.variable} ${dmMono.variable} font-sans antialiased`}>
         <Providers>{children}</Providers>
+        <Script id="metricool-tracker" strategy="afterInteractive">
+          {`(() => {
+            if (window.location.hostname !== 'kitabuyetu.co.ke' &&
+                window.location.hostname !== 'www.kitabuyetu.co.ke') return;
+            const script = document.createElement('script');
+            script.src = 'https://tracker.metricool.com/resources/be.js';
+            script.onload = () => window.beTracker.t({ hash: '39e4f260ce2544ed43051aa3ff0c78d3' });
+            document.head.appendChild(script);
+          })();`}
+        </Script>
         <SpeedInsights />
       </body>
     </html>
