@@ -49,3 +49,36 @@ export function useRejectMemberPayout() {
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }
+
+interface PendingPilotPayout {
+  id: string;
+  reference: string;
+  group_name: string;
+  amount: string;
+  environment: 'production' | 'sandbox';
+  state: 'queued' | 'sending' | 'accepted' | 'unknown' | 'failed' | 'settled';
+  failure_reason: string | null;
+  evidence_conflict: boolean;
+  can_query: boolean;
+}
+
+export function usePendingPilotPayouts() {
+  return useQuery({
+    queryKey: [...KEY, 'monitor'],
+    queryFn: () => adminFetch<PendingPilotPayout[]>('/api/admin/member-payouts?view=monitor'),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+}
+
+export function useQueryPayoutStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      adminFetch<unknown>(`/api/admin/member-payouts/${id}/reconcile`, {
+        method: 'POST',
+        json: { action: 'query_status' },
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...KEY, 'monitor'] }),
+  });
+}

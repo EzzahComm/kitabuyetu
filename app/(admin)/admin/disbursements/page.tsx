@@ -3,9 +3,7 @@
 /**
  * Kitabu Yetu sign-off for group → member disbursements (migration 218). A
  * disbursement reaches this queue only after the group's treasurer has
- * approved it; signing off releases it (M-Pesa) or executes it and posts the
- * group and member ledgers (cash / bank transfer). Declining returns the
- * reserved funds to the group.
+ * approved it. Sign-off queues an M-Pesa payout. Declining releases the hold.
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +15,8 @@ import { PageHeader } from '@/components/shared/page-header';
 import { MoneyActionDialog } from '@/components/shared/confirm-dialog';
 import {
   useAwaitingMemberPayouts,
+  usePendingPilotPayouts,
+  useQueryPayoutStatus,
   useApproveMemberPayout,
   useRejectMemberPayout,
   type PlatformPayoutRow,
@@ -33,6 +33,8 @@ const METHOD_LABEL: Record<PlatformPayoutRow['payment_method'], string> = {
 export default function AdminDisbursementsPage() {
   const { toast } = useToast();
   const { data: rows, isLoading } = useAwaitingMemberPayouts();
+  const monitor = usePendingPilotPayouts();
+  const status = useQueryPayoutStatus();
   const approve = useApproveMemberPayout();
   const reject = useRejectMemberPayout();
   const [approving, setApproving] = useState<PlatformPayoutRow | null>(null);
@@ -44,10 +46,7 @@ export default function AdminDisbursementsPage() {
       await approve.mutateAsync(row.id);
       toast({
         title: `${row.reference} signed off`,
-        description:
-          row.payment_method === 'mpesa'
-            ? 'Sent to M-Pesa. Ledgers post when Safaricom confirms.'
-            : 'Executed. Group and member ledgers have been posted.',
+        description: 'Queued for a balance check. The ledgers update when Safaricom confirms payment.',
       });
     } catch (e) {
       toast({ variant: 'destructive', title: 'Sign-off failed', description: getErrorMessage(e) });
@@ -117,6 +116,64 @@ export default function AdminDisbursementsPage() {
         </div>
       )}
 
+      {monitor.isError && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Unable to load M-Pesa follow-up. A current super-admin session is required.
+        </p>
+      )}
+      {!!monitor.data?.length && (
+        <section aria-label="M-Pesa follow-up" className="space-y-3">
+          <h2 className="text-lg font-semibold">M-Pesa follow-up</h2>
+          {monitor.data.map((item) => (
+            <Card key={item.id}>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
+                <div className="space-y-1">
+                  <p className="font-medium">
+                    {item.group_name} · {item.reference} · {formatKES(Number(item.amount))}
+                  </p>
+                  <p>
+                    {item.environment === 'sandbox' ? 'Sandbox' : 'Production'} ·{' '}
+                    {item.evidence_conflict
+                      ? 'Conflicting evidence. Review the original transaction with Safaricom.'
+                      : (item.failure_reason ??
+                        (item.state === 'queued' ? 'Queued for balance check' : 'Awaiting payment result'))}
+                  </p>
+                  {item.state === 'unknown' && !item.evidence_conflict && !item.can_query && (
+                    <p className="text-muted-foreground">
+                      Funds remain reserved. Wait for a provider result or trace the original transaction with
+                      Safaricom.
+                    </p>
+                  )}
+                </div>
+                {item.can_query && (
+                  <Button
+                    variant="outline"
+                    disabled={status.isPending}
+                    onClick={() =>
+                      status.mutate(item.id, {
+                        onSuccess: () =>
+                          toast({
+                            title: 'Status check requested',
+                            description: 'Funds remain reserved until Safaricom confirms the outcome.',
+                          }),
+                        onError: (e) =>
+                          toast({
+                            variant: 'destructive',
+                            title: 'Status check failed',
+                            description: getErrorMessage(e),
+                          }),
+                      })
+                    }
+                  >
+                    Check M-Pesa status
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </section>
+      )}
+
       {approving && (
         <MoneyActionDialog
           open={!!approving}
@@ -132,7 +189,7 @@ export default function AdminDisbursementsPage() {
           ]}
           warning={
             approving.payment_method === 'mpesa'
-              ? "Signing off sends the money to the member's registered phone immediately."
+              ? "Signing off authorizes payment to the member's registered phone as soon as the balance check passes."
               : 'Legacy cash/bank payouts are blocked. Decline and ask the group to resubmit via M-Pesa.'
           }
           confirmLabel="Sign off"

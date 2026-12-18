@@ -134,7 +134,7 @@ const METHOD_LABEL: Record<Method, string> = {
 const STATUS_LABEL: Record<PayoutStatus, string> = {
   pending_approval: 'Awaiting treasurer',
   awaiting_platform: 'Awaiting Kitabu Yetu',
-  approved: 'Released',
+  approved: 'Queued for M-Pesa',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
   dispatched: 'Sent — awaiting M-Pesa',
@@ -155,6 +155,9 @@ const FILTERS: { value: '' | PayoutStatus; label: string }[] = [
   { value: '', label: 'All' },
   { value: 'pending_approval', label: 'Pending' },
   { value: 'awaiting_platform', label: 'With Kitabu Yetu' },
+  { value: 'approved', label: 'Queued' },
+  { value: 'dispatched', label: 'Sent' },
+  { value: 'timed_out', label: 'Outcome unknown' },
   { value: 'completed', label: 'Completed' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'failed', label: 'Failed' },
