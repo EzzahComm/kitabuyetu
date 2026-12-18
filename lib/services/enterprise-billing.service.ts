@@ -1,4 +1,5 @@
 import { billingAttachment, dateLabel, invoiceInstructions, money } from '@/components/pdf/billing-document';
+import { enqueuePlatformEvent } from './platform-delivery';
 import { insertJob } from '@/lib/jobs/db';
 import { sendTemplatedEmail } from './email.service';
 import type { PoolClient } from 'pg';
@@ -212,10 +213,11 @@ export async function recordEnterpriseReceipt(
   );
   if (!rows[0].settled_at && updated.rows[0].settled_at) {
     await db.query(
-      `UPDATE enterprise_coverage SET paid_until=greatest(now(),paid_until)+interval '1 month'
+      `UPDATE enterprise_coverage SET paid_until=greatest(now(),paid_until,trial_ends_at)+interval '1 month'
       WHERE organization_id=$1`,
       [rows[0].organization_id],
     );
+    await enqueuePlatformEvent(db, rows[0].organization_id, 'invoice.settled', reference);
   }
 }
 

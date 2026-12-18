@@ -57,6 +57,10 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       if (!result.success) throw new Error(result.error || 'Billing email failed');
       return { message: result.dryRun ? 'Billing email dry run' : 'Billing email accepted', provider: result.provider };
     }
+    case 'platform_delivery': {
+      const { deliverPlatformEvent } = await import('@/lib/services/platform-delivery');
+      return deliverPlatformEvent(job.payload);
+    }
     case 'enterprise_invoice': {
       const { sendEnterpriseInvoice } = await import('@/lib/services/enterprise-billing.service');
       return sendEnterpriseInvoice();
