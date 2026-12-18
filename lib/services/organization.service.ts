@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import { withDb, withAdminDb, type TenantContext } from '@/lib/db';
 import { computeMemberFinancialSnapshot } from './member-balances.service';
 import { logger } from '@/lib/logger';
@@ -280,7 +281,7 @@ export const organizationService = {
            -- "no Kitabu Yetu plan".
            LEFT JOIN LATERAL (
              SELECT s.plan_type, s.status FROM subscriptions s
-             WHERE s.group_id = g.id AND s.status = 'active'
+             WHERE s.group_id = g.id AND s.status = 'active' AND ${inSubscriptionWindow}
                AND s.product = 'kitabu_yetu'
              LIMIT 1
            ) sub ON true

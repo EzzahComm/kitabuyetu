@@ -94,10 +94,10 @@ async function fetchLinesWithActuals(
             - COALESCE(SUM(jl.debit)  FILTER (WHERE je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3), 0)
        END::text AS actual_amount
      FROM budget_lines bl
-     JOIN accounts a ON a.id = bl.account_id
-     LEFT JOIN journal_lines jl ON jl.account_id = a.id
+     JOIN accounts a ON a.id = bl.account_id AND a.group_id=bl.group_id
+     LEFT JOIN journal_lines jl ON jl.account_id = a.id AND jl.group_id=bl.group_id
        AND jl.entry_date BETWEEN $2 AND $3
-     LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id
+     LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND je.group_id=bl.group_id AND NOT je.is_test
      WHERE bl.budget_id = $1
      GROUP BY bl.id, bl.budget_id, bl.account_id, a.account_code, a.name, a.type,
               bl.planned_amount, bl.notes
@@ -169,7 +169,7 @@ export const budgetService = {
       const { rows } = await client.query<Budget>(
         `SELECT ${BUDGET_COLUMNS} FROM budgets
          WHERE ${where}
-         ORDER BY period_start ${orderDir}
+         ORDER BY period_start ${orderDir}, id
          LIMIT $${idx} OFFSET $${idx + 1}`,
         [...values, limit, offset],
       );

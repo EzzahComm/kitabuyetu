@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { QuoteAccount } from '@/lib/billing/document-history';
+import { quotationRates } from '@/lib/billing/quotation-rates';
 import { adminFetch } from '@/hooks/use-admin';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,6 +36,15 @@ export function BillingDocuments() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const total = lines.reduce((sum, l) => sum + Math.round(Number(l.unitPrice) * 100) * Number(l.quantity), 0) / 100;
+  const blank = lines.find((line) => !line.description && !line.plan && !line.unitPrice && line.quantity === '1');
+  function addRate(name: string) {
+    const rate = quotationRates.flatMap((group) => group.items).find((item) => item.description === name);
+    if (!rate) return;
+    const { description, plan, unitPrice } = rate;
+    const line = { ...(blank ?? emptyLine()), description, plan, unitPrice };
+    setLines(blank ? lines.map((row) => (row === blank ? line : row)) : [...lines, line]);
+    setRequestId('');
+  }
   function update(key: string, column: 'description' | 'quantity' | 'plan' | 'unitPrice', value: string) {
     setLines(lines.map((l) => (l.key === key ? { ...l, [column]: value } : l)));
   }
@@ -170,6 +180,32 @@ export function BillingDocuments() {
                 <input className={field} name="validUntil" type="date" required />
               </label>
             </div>
+            <label className="block">
+              Add from rate card
+              <select
+                className={field}
+                value=""
+                disabled={!blank && lines.length >= 50}
+                onChange={(e) => addRate(e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a service or subscription
+                </option>
+                {quotationRates.map(({ label, items }) => (
+                  <optgroup key={label} label={label}>
+                    {items.map(({ description, price }) => (
+                      <option key={description} value={description}>
+                        {description} · {price}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <p className="text-xs text-muted-foreground">
+              For monthly services, enter the number of months in Qty. Confirm starting rates and enter agreed prices
+              and registrar costs before sending.
+            </p>
             {lines.map((l, i) => (
               <fieldset key={l.key} className="grid gap-2 sm:grid-cols-[3fr_1fr_2fr_2fr_auto] sm:items-end">
                 <legend className="sr-only">Service {i + 1}</legend>
@@ -196,7 +232,7 @@ export function BillingDocuments() {
                   />
                 </label>
                 <label>
-                  Plan (optional)
+                  Plan or unit (optional)
                   <input
                     className={field}
                     maxLength={40}
