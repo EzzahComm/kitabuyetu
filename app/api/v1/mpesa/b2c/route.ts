@@ -25,11 +25,18 @@ export async function POST(req: NextRequest): Promise<Response> {
   const type = req.nextUrl.searchParams.get('type');
   const callerIp = getCallerIp(req);
 
-  if (type === 'pilot_result' || type === 'pilot_timeout') {
+  const kind = type?.startsWith('pilot_') ? type.slice(6) : null;
+  if (
+    kind === 'result' ||
+    kind === 'timeout' ||
+    kind === 'balance' ||
+    kind === 'balance_timeout' ||
+    kind === 'status' ||
+    kind === 'status_timeout'
+  ) {
     const { isMemberPayoutCallback, recordPilotCallback, processPilotEvidence } =
       await import('@/lib/services/member-payout-b2c-pilot.service');
     const id = req.nextUrl.searchParams.get('attempt') ?? '';
-    const kind = type === 'pilot_result' ? 'result' : 'timeout';
     if (
       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
       !isMemberPayoutCallback(id, kind, req.nextUrl.searchParams.get('token'))

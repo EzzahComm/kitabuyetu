@@ -157,7 +157,11 @@ interface TokenEntry {
 // In-process memory cache — avoids Redis round-trip for same-instance hits
 let _memToken: TokenEntry | null = null;
 
-const REDIS_TOKEN_KEY = 'daraja:token'; // actual key: ky:daraja:token (prefix added by ioredis)
+const TOKEN_CACHE_SCOPE = crypto
+  .createHash('sha256')
+  .update(JSON.stringify([BASE_URL, CONSUMER_KEY, CONSUMER_SECRET]))
+  .digest('hex');
+const REDIS_TOKEN_KEY = `daraja:token:${TOKEN_CACHE_SCOPE}`;
 
 export async function getAccessToken(): Promise<string> {
   // 1. In-memory (fastest — zero network)
@@ -530,9 +534,24 @@ export interface B2CResponse {
 
 export async function initiateB2C(
   input: B2CInput,
-  pilot?: { requestId: string; shortcode: string; resultUrl: string; timeoutUrl: string },
+  pilot?: {
+    requestId: string;
+    environment: 'sandbox' | 'production';
+    shortcode: string;
+    resultUrl: string;
+    timeoutUrl: string;
+  },
 ): Promise<B2CResponse & { originatorId: string }> {
-  if (pilot && !IS_SANDBOX) throw new Error('The member payout pilot requires Daraja sandbox');
+  if (pilot && pilot.environment !== (IS_SANDBOX ? 'sandbox' : 'production')) {
+    throw new Error('The payout environment does not match the Daraja client');
+  }
+  if (
+    pilot?.environment === 'production' &&
+    (process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED !== 'true' ||
+      pilot.shortcode !== process.env.MPESA_B2C_SHORTCODE?.trim())
+  ) {
+    throw new Error('Live member payout dispatch is disabled for this shortcode');
+  }
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
   const origId = pilot?.requestId ?? originatorId();
@@ -783,6 +802,22 @@ export async function requestReversal(input: ReversalInput): Promise<ReversalRes
 
 export type TxIdentifierType = '1' | '2' | '3' | '4'; // MSISDN | Till | PayBill | ShortCode
 
+type PayoutQuery = {
+  environment: 'sandbox' | 'production';
+  resultUrl: string;
+  timeoutUrl: string;
+};
+
+function checkPayoutQuery(query: PayoutQuery | undefined, shortcode: string) {
+  if (
+    query &&
+    (query.environment !== (IS_SANDBOX ? 'sandbox' : 'production') ||
+      shortcode !== process.env.MPESA_B2C_SHORTCODE?.trim())
+  ) {
+    throw new Error('Payout query does not match the Daraja environment and sender');
+  }
+}
+
 export interface TransactionStatusInput {
   transactionId: string;
   partyA: string;
@@ -799,29 +834,41 @@ export interface TransactionStatusResponse {
   responseDescription: string;
 }
 
-export async function queryTransactionStatus(input: TransactionStatusInput): Promise<TransactionStatusResponse> {
+export async function queryTransactionStatus(
+  input: TransactionStatusInput,
+  query?: PayoutQuery,
+): Promise<TransactionStatusResponse> {
+  checkPayoutQuery(query, input.partyA);
   const origId = originatorId();
   const c = await makeClient();
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/transactionstatus/v1/query', {
-      Initiator: INITIATOR_NAME,
-      SecurityCredential: getSecurityCredential(),
-      CommandID: 'TransactionStatusQuery',
-      TransactionID: input.transactionId,
-      OriginatorConversationID: origId,
-      PartyA: input.partyA,
-      IdentifierType: input.identifierType,
-      Remarks: input.remarks.slice(0, 100),
-      Occasion: (input.occasion ?? input.remarks).slice(0, 100),
-      ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=result`),
-      QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=timeout`),
-    }),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>(
+        '/mpesa/transactionstatus/v1/query',
+        {
+          Initiator: INITIATOR_NAME,
+          SecurityCredential: getSecurityCredential(),
+          CommandID: 'TransactionStatusQuery',
+          TransactionID: input.transactionId,
+          OriginatorConversationID: origId,
+          PartyA: input.partyA,
+          IdentifierType: input.identifierType,
+          Remarks: input.remarks.slice(0, 100),
+          Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+          ResultURL:
+            query?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=result`),
+          QueueTimeOutURL:
+            query?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=timeout`),
+        },
+        query ? { timeout: 5_000 } : undefined,
+      ),
+    query ? 1 : 3,
   );
 
   return {
@@ -843,26 +890,33 @@ export interface BalanceResponse {
   responseDescription: string;
 }
 
-export async function queryAccountBalance(shortcode = SHORTCODE): Promise<BalanceResponse> {
+export async function queryAccountBalance(shortcode = SHORTCODE, query?: PayoutQuery): Promise<BalanceResponse> {
+  checkPayoutQuery(query, shortcode);
   const origId = originatorId();
   const c = await makeClient();
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/accountbalance/v1/query', {
-      Initiator: INITIATOR_NAME,
-      SecurityCredential: getSecurityCredential(),
-      CommandID: 'AccountBalance',
-      PartyA: shortcode,
-      IdentifierType: '4',
-      Remarks: 'Balance query',
-      QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=timeout`),
-      ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=result`),
-    }),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>(
+        '/mpesa/accountbalance/v1/query',
+        {
+          Initiator: INITIATOR_NAME,
+          SecurityCredential: getSecurityCredential(),
+          CommandID: 'AccountBalance',
+          PartyA: shortcode,
+          IdentifierType: '4',
+          Remarks: 'Balance query',
+          QueueTimeOutURL: query?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=timeout`),
+          ResultURL: query?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=result`),
+        },
+        query ? { timeout: 5_000 } : undefined,
+      ),
+    query ? 1 : 3,
   );
 
   return {

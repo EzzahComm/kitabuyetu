@@ -17,6 +17,8 @@ jest.mock('next/server', () => ({ ...jest.requireActual('next/server'), after: j
 jest.mock('@/lib/services/daraja.service', () => ({
   ...jest.requireActual('@/lib/services/daraja.service'),
   initiateB2C: jest.fn(),
+  queryAccountBalance: jest.fn(),
+  queryTransactionStatus: jest.fn(),
 }));
 jest.mock('@/lib/sms/trigger-engine', () => ({
   emitBusinessEvent: jest.fn().mockResolvedValue({ evaluated: 0, matched: 0, dispatched: 0, deferred: 0, skipped: 0 }),
@@ -33,6 +35,8 @@ import { resetDatabase } from './helpers/cleanup';
 import { authHeaders, backofficeHeaders, buildRequest } from './helpers/request';
 import { POST as initiateRoute } from '@/app/api/v1/member-payouts/route';
 import { GET as detailRoute, POST as actionRoute } from '@/app/api/v1/member-payouts/[id]/route';
+import { GET as monitorRoute } from '@/app/api/admin/member-payouts/route';
+import { POST as reconcileRoute } from '@/app/api/admin/member-payouts/[id]/reconcile/route';
 import { POST as platformApproveRoute } from '@/app/api/admin/member-payouts/[id]/approve/route';
 import { POST as platformRejectRoute } from '@/app/api/admin/member-payouts/[id]/reject/route';
 import { POST as spineActionRoute } from '@/app/api/v1/mpesa/disbursements/[id]/route';
@@ -45,10 +49,11 @@ import {
   recordPilotCallback,
   sweepMemberPayoutPilot,
 } from '@/lib/services/member-payout-b2c-pilot.service';
+import { disbursementsService } from '@/lib/services/disbursements.service';
 import { getReconciliation } from '@/lib/services/member-payouts.service';
 import { computeMemberFinancialSnapshot } from '@/lib/services/member-balances.service';
 import { listMyPassbook } from '@/lib/services/member-passbook.service';
-import { initiateB2C as darajaB2C } from '@/lib/services/daraja.service';
+import { initiateB2C as darajaB2C, queryAccountBalance, queryTransactionStatus } from '@/lib/services/daraja.service';
 import { emitBusinessEvent } from '@/lib/sms/trigger-engine';
 import { withAdminDb } from '@/lib/db';
 
@@ -126,6 +131,34 @@ async function platform(id: string, decision: 'approve' | 'reject', reason?: str
   return { status: res.status, json: (await res.json()) as ApiBody };
 }
 
+function queryAck(id: string) {
+  return { conversationId: `conv-${id}`, originatorConversationId: `orig-${id}`, responseCode: '0' };
+}
+
+function queryResult(url: string, params: Record<string, unknown>) {
+  const id = new URL(url).searchParams.get('attempt')!;
+  return {
+    Result: {
+      ResultCode: 0,
+      ConversationID: queryAck(id).conversationId,
+      OriginatorConversationID: queryAck(id).originatorConversationId,
+      ResultParameters: { ResultParameter: Object.entries(params).map(([Key, Value]) => ({ Key, Value })) },
+    },
+  };
+}
+
+async function receiveQuery(url: string, params: Record<string, unknown>) {
+  const path = new URL(url);
+  const response = await b2cCallbackRoute(
+    buildRequest(path.pathname + path.search, {
+      method: 'POST',
+      body: queryResult(url, params),
+    }),
+  );
+  expect(response.status).toBe(200);
+  await (after as jest.Mock).mock.calls.at(-1)![0]();
+}
+
 async function deliverResult(id: string, body: unknown) {
   const evidence = await recordPilotCallback(id, 'result', body);
   if (!evidence) throw new Error('Missing sandbox attempt');
@@ -198,6 +231,24 @@ describe('member disbursements', () => {
     process.env.MPESA_B2C_SHORTCODE = '600000';
     process.env.MPESA_CALLBACK_BASE_URL = 'https://sandbox-callback.example';
     process.env.MPESA_CALLBACK_TOKEN = 'test-pilot-callback-secret';
+    (queryAccountBalance as jest.Mock).mockImplementation(
+      async (shortcode: string, { resultUrl }: { resultUrl: string }) => {
+        const id = new URL(resultUrl).searchParams.get('attempt')!;
+        const amount = shortcode === '700001' ? 300 : 100_000;
+        // Exercise callback persistence even when it beats the HTTP acknowledgement.
+        await recordPilotCallback(
+          id,
+          'balance',
+          queryResult(resultUrl, {
+            AccountBalance: `Utility Account|KES|${amount}.00|0|0&Charges Paid Account|KES|250.00|0|0`,
+          }),
+        );
+        return queryAck(id);
+      },
+    );
+    (queryTransactionStatus as jest.Mock).mockImplementation(async (_input, { resultUrl }) =>
+      queryAck(new URL(resultUrl).searchParams.get('attempt')!),
+    );
     chair = { id: g.chairId, role: 'chairperson' };
     treasurer = { id: g.treasurerId, role: 'treasurer' };
     secretary = { id: g.secretaryId, role: 'secretary' };
@@ -354,11 +405,16 @@ describe('member disbursements', () => {
       const badCallback = new URL(callback);
       badCallback.searchParams.set('token', 'invalid');
       await b2cCallbackRoute(buildRequest(badCallback.toString(), { method: 'POST', body }));
-      expect(await rawQuery('SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1', [id])).toHaveLength(0);
+      expect(
+        await rawQuery('SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1 AND query_id IS NULL', [id]),
+      ).toHaveLength(0);
       const afterCallback = await b2cCallbackRoute(buildRequest(requestPath, { method: 'POST', body }));
       expect(afterCallback.status).toBe(200);
       expect((await row(id)).status).toBe('dispatched');
-      const durable = await rawQuery('SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1', [id]);
+      const durable = await rawQuery(
+        'SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1 AND query_id IS NULL',
+        [id],
+      );
       expect(durable).toHaveLength(1);
       await (after as jest.Mock).mock.calls.at(-1)![0]();
       expect((await row(id)).status).toBe('completed');
@@ -538,6 +594,56 @@ describe('member disbursements', () => {
   // ─── M-Pesa ─────────────────────────────────────────────────────────────
 
   describe('M-Pesa disbursement', () => {
+    it('blocks a phone-only instruction that would bypass a pilot group’s approval workflow', async () => {
+      await expect(
+        disbursementsService.initiateDisbursement(
+          { groupId: g.groupId, userId: treasurer.id, role: 'treasurer' },
+          { phone: '254712345678', amount: 100, occasion: 'Bypass', idempotencyKey: crypto.randomUUID() },
+        ),
+      ).rejects.toThrow('member payout approval workflow');
+    });
+
+    it('never pays on an unauthenticated, mismatched or stale balance result, and resumes from a fresh one', async () => {
+      const { json } = await initiate(g, chair, { amount: 110 });
+      const id = json.data!.id;
+      await act(g, treasurer, id, { action: 'approve' });
+      (queryAccountBalance as jest.Mock).mockImplementationOnce(async (_code, { resultUrl }) =>
+        queryAck(new URL(resultUrl).searchParams.get('attempt')!),
+      );
+      const count = (darajaB2C as jest.Mock).mock.calls.length;
+      await platform(id, 'approve');
+      expect((await row(id)).status).toBe('approved');
+      const [, { resultUrl }] = (queryAccountBalance as jest.Mock).mock.calls.at(-1)!;
+      const url = new URL(resultUrl);
+      const params = { AccountBalance: 'Utility Account|KES|400.00|0|0' };
+      const wrongKind = new URL(resultUrl);
+      wrongKind.searchParams.set('type', 'pilot_status');
+      await b2cCallbackRoute(
+        buildRequest(wrongKind.pathname + wrongKind.search, {
+          method: 'POST',
+          body: queryResult(resultUrl, params),
+        }),
+      );
+      expect(await rawQuery('SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1', [id])).toHaveLength(0);
+      const bad = queryResult(resultUrl, params);
+      bad.Result.ConversationID = 'other-query';
+      await b2cCallbackRoute(buildRequest(url.pathname + url.search, { method: 'POST', body: bad }));
+      await (after as jest.Mock).mock.calls.at(-1)![0]();
+      await rawQuery(
+        "UPDATE member_payout_b2c_queries SET requested_at = now() - interval '4 minutes' WHERE payout_id = $1",
+        [id],
+      );
+      await receiveQuery(resultUrl, params);
+      expect((await row(id)).status).toBe('approved');
+      expect((await cash(g.groupId)).reserved).toBe(110);
+      expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(count);
+      mockProviderDispatch('FRESHBALANCE');
+      await dispatchMemberPayoutPilot(id);
+      await deliverResult(id, providerSuccess('FRESHBALANCE', 110));
+      expect((await row(id)).status).toBe('completed');
+      expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(count + 1);
+    });
+
     it('blocks sign-off in production even for a group on the sandbox allowlist', async () => {
       const { json } = await initiate(g, chair, { amount: 100 });
       const id = json.data!.id;
@@ -555,7 +661,73 @@ describe('member disbursements', () => {
       }
     });
 
-    it('releases an ambiguous payout only after an operator records matching final failure evidence', async () => {
+    it('serializes production payouts against the verified float and posts a live journal', async () => {
+      const liveGroup = await makeGroup();
+      const liveChair = { id: liveGroup.chairId, role: 'chairperson' };
+      const liveTreasurer = { id: liveGroup.treasurerId, role: 'treasurer' };
+      await fundGroupCashAccount(liveGroup.groupId, 1_000);
+      const settings = {
+        MPESA_ENV: 'production',
+        MPESA_MEMBER_PAYOUT_LIVE_ENABLED: 'true',
+        MPESA_B2C_SHORTCODE: '700001',
+        MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS: liveGroup.groupId,
+        MPESA_B2C_INITIATOR_NAME: 'fake-production-initiator',
+        MPESA_B2C_SECURITY_CREDENTIAL: 'fake-production-credential',
+      };
+      const original = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, settings);
+      try {
+        const first = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
+        const second = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
+        await act(liveGroup, liveTreasurer, first, { action: 'approve' });
+        await act(liveGroup, liveTreasurer, second, { action: 'approve' });
+        mockProviderDispatch('LIVEPILOT');
+        const calls = (darajaB2C as jest.Mock).mock.calls.length;
+        expect(
+          (await Promise.all([platform(first, 'approve'), platform(second, 'approve')])).map((r) => r.status),
+        ).toEqual([200, 200]);
+        expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(calls + 1);
+        expect((darajaB2C as jest.Mock).mock.calls.at(-1)?.[1]).toEqual(
+          expect.objectContaining({ environment: 'production', shortcode: '700001' }),
+        );
+        const [sent] = await rawQuery<{ id: string }>(
+          "SELECT id FROM disbursement_requests WHERE id = ANY($1::uuid[]) AND status = 'dispatched'",
+          [[first, second]],
+        );
+        await deliverResult(sent.id, providerSuccess('LIVEPILOT', 200));
+        const [posted] = await rawQuery<{ transaction_test: boolean; journal_test: boolean }>(
+          `SELECT tx.is_test AS transaction_test, j.is_test AS journal_test FROM disbursement_requests d
+             JOIN journal_entries j ON j.id = d.journal_entry_id
+             JOIN mpesa_b2c_transactions b ON b.id = d.b2c_transaction_id
+             JOIN mpesa_transactions tx ON tx.id = b.mpesa_transaction_id WHERE d.id = $1`,
+          [sent.id],
+        );
+        expect(posted).toEqual({ transaction_test: false, journal_test: false });
+
+        process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'false';
+        const blocked = first === sent.id ? second : first;
+        await dispatchMemberPayoutPilot(blocked);
+        expect((await row(blocked)).status).toBe('approved');
+        expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(calls + 1);
+
+        // The production attempt must also remain queued after switching to the sandbox.
+        process.env.MPESA_ENV = 'sandbox';
+        process.env.MPESA_B2C_SHORTCODE = '700001';
+        process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = liveGroup.groupId;
+        await dispatchMemberPayoutPilot(blocked);
+        expect((await row(blocked)).status).toBe('approved');
+        expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(calls + 1);
+      } finally {
+        process.env.MPESA_B2C_SHORTCODE = '600000';
+        process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = g.groupId;
+        for (const [key, value] of Object.entries(original)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    });
+
+    it('keeps a timeout reserved until an authenticated status check confirms final failure', async () => {
       const { json } = await initiate(g, chair, { amount: 120 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
@@ -565,18 +737,25 @@ describe('member disbursements', () => {
       await processPilotEvidence(evidenceId!);
       expect((await cash(g.groupId)).reserved).toBe(120);
       const [member] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [id]);
-      await reconcilePilotPayout(id, PLATFORM_ADMIN, {
-        outcome: 'failed',
-        providerReference: 'sandbox-final-failure',
-        shortcode: '600000',
-        amount: 120,
-        phone: member.phone,
+      await expect(reconcilePilotPayout(id, PLATFORM_ADMIN)).rejects.toThrow('No provider transaction ID');
+      const failure = providerSuccess('NOCONFIRMATION', 120);
+      failure.Result.ResultCode = 1;
+      await deliverResult(id, failure);
+      await reconcilePilotPayout(id, PLATFORM_ADMIN);
+      expect((await cash(g.groupId)).reserved).toBe(120);
+      const [, { resultUrl }] = (queryTransactionStatus as jest.Mock).mock.calls.at(-1)!;
+      await receiveQuery(resultUrl, {
+        ReceiptNo: 'NOCONFIRMATION',
+        Amount: '120.00',
+        TransactionStatus: 'Failed',
+        DebitPartyName: '600000 - Sender',
+        CreditPartyName: member.phone,
       });
       expect(await row(id)).toEqual(expect.objectContaining({ status: 'failed', journal_entry_id: null }));
       expect((await cash(g.groupId)).reserved).toBe(0);
     });
 
-    it('settles a fast callback before the acknowledgement and reserves the fee exactly once', async () => {
+    it('defers a fast callback until the acknowledgement and reserves the fee exactly once', async () => {
       const { computeB2CCharge } = await import('@/lib/services/mpesa-charges.service');
       (computeB2CCharge as jest.Mock).mockResolvedValueOnce(10);
       const { json } = await initiate(g, chair, { amount: 250 });
@@ -586,6 +765,7 @@ describe('member disbursements', () => {
       (darajaB2C as jest.Mock).mockImplementationOnce(async () => {
         expect((await cash(g.groupId)).reserved).toBe(260);
         await deliverResult(id, providerSuccess('FASTPAYOUT', 250));
+        expect((await row(id)).status).toBe('dispatched');
         return { responseCode: '0', conversationId: 'conv-FASTPAYOUT', originatorConversationId: 'oc-FASTPAYOUT' };
       });
       expect((await platform(id, 'approve')).status).toBe(200);
@@ -593,7 +773,7 @@ describe('member disbursements', () => {
       expect(await cash(g.groupId)).toEqual({ balance: before - 260, reserved: 0 });
     });
 
-    it('parks a lost acknowledgement, never resends, and settles from matching statement evidence', async () => {
+    it('parks a lost acknowledgement, never resends, and settles from matching Daraja status evidence', async () => {
       const { json } = await initiate(g, chair, { amount: 250 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
@@ -607,18 +787,50 @@ describe('member disbursements', () => {
       const [recipient] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [
         id,
       ]);
-      const evidence = {
-        outcome: 'paid' as const,
-        providerReference: 'sandbox-statement-1',
-        shortcode: '600000',
-        amount: 250,
-        phone: recipient.phone,
-        receipt: 'SBSTATEMENT01',
-      };
-      await expect(reconcilePilotPayout(id, PLATFORM_ADMIN, { ...evidence, amount: 251 })).rejects.toThrow(
-        'does not match',
+      const manual = await reconcileRoute(
+        buildRequest(`/api/admin/member-payouts/${id}/reconcile`, {
+          method: 'POST',
+          headers: backofficeHeaders({ userId: PLATFORM_ADMIN, platformRole: 'super_admin' }),
+          body: { outcome: 'paid', receipt: 'FAKERECEIPT' },
+        }),
+        { params: Promise.resolve({ id }) },
       );
-      await reconcilePilotPayout(id, PLATFORM_ADMIN, evidence);
+      expect(manual.status).toBe(422);
+      await deliverResult(id, providerSuccess('LATEPAYMENT', 250));
+      expect((await row(id)).status).toBe('timed_out');
+      const headers = backofficeHeaders({ userId: PLATFORM_ADMIN, platformRole: 'super_admin' });
+      const monitor = () => monitorRoute(buildRequest('/api/admin/member-payouts?view=monitor', { headers }));
+      const pending = await (await monitor()).json();
+      expect(pending.data).toContainEqual(
+        expect.objectContaining({ id, state: 'unknown', environment: 'sandbox', can_query: true }),
+      );
+      const check = () =>
+        reconcileRoute(
+          buildRequest(`/api/admin/member-payouts/${id}/reconcile`, {
+            method: 'POST',
+            headers,
+            body: { action: 'query_status' },
+          }),
+          { params: Promise.resolve({ id }) },
+        );
+      const previous = (queryTransactionStatus as jest.Mock).mock.calls.length;
+      expect((await check()).status).toBe(200);
+      expect((await check()).status).toBe(200);
+      expect((queryTransactionStatus as jest.Mock).mock.calls).toHaveLength(previous + 1);
+      const [input, { resultUrl }] = (queryTransactionStatus as jest.Mock).mock.calls.at(-1)!;
+      expect(input).toMatchObject({ transactionId: 'LATEPAYMENT', partyA: '600000' });
+      const params = {
+        ReceiptNo: 'LATEPAYMENT',
+        Amount: '250.00',
+        TransactionStatus: 'Completed',
+        DebitPartyName: '600000 - Sender',
+        CreditPartyName: recipient.phone,
+      };
+      await receiveQuery(resultUrl, { ...params, CreditPartyName: '254712345678 - Someone else' });
+      expect((await row(id)).status).toBe('timed_out');
+      await receiveQuery(resultUrl, params);
+      await receiveQuery(resultUrl, params);
+      expect((await (await monitor()).json()).data).not.toContainEqual(expect.objectContaining({ id }));
       expect((await row(id)).status).toBe('completed');
       expect((await cash(g.groupId)).reserved).toBe(0);
     });

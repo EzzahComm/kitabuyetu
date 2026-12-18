@@ -3,6 +3,16 @@
 Group → member payouts with separation of duties, Kitabu Yetu sign-off and automatic reconciliation of the
 group ledger and the member ledger.
 
+## Scope and funding audit
+
+| Transfer                     | Suitable rail                                                                 | Pilot coverage                                                                                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Group to a registered member | B2C `BusinessPayment` from the registered sender to the member's M-Pesa phone | Implemented for approved groups. The group funds the principal and estimated fee from account 1001.                                                        |
+| Kitabu Yetu to a member      | B2C from a platform-funded account                                            | Future work. Identify the platform liability, approval chain and journal before sharing this transport.                                                    |
+| Kitabu Yetu to a group       | B2B to a verified paybill or till if the group has a business account         | Future work. Verify beneficiary ownership, account reference and both sides of the transfer. Do not use an officer's personal number as the group account. |
+
+Group account 1001 is an internal ledger balance. Daraja debits the registered shortcode. Confirm backing for the participating groups and reconcile the shortcode against provider statements. The balance check accounts for this pilot's outstanding claims. Other services and external operators can also spend a shared shortcode's funds between a query and payment. A balance response never guarantees a payment.
+
 ## Original workflow (migration 218)
 
 | Concern           | Existing implementation (authoritative)                                                                                                                          | Used how                                                         |
@@ -121,33 +131,48 @@ Additional pathways closed by the cashless audit:
 - Generic manual journals cannot post to cash, bank, or M-Pesa/mobile-money accounts. Provider/system-generated postings remain available.
 - Support and marketing copy now describe the M-Pesa-only contribution workflow; legacy cash/bank history remains available for read-only reporting.
 
-## Daraja sandbox pilot
+## Group-to-member pilot (migrations 238 and 239)
 
-Migration 238 adds a durable outbound queue and an evidence inbox for new group-to-member payouts.
-Use a separate test deployment, database and Redis namespace with synthetic groups and test recipients.
-Configure `MPESA_ENV=sandbox`, the sandbox consumer key and secret, explicit `MPESA_B2C_SHORTCODE`,
-the Daraja initiator name and credential for the sandbox app, an externally reachable HTTPS
-`MPESA_CALLBACK_BASE_URL`, and an independent random `MPESA_CALLBACK_TOKEN`.
-Set `MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS` to the comma-separated test group UUIDs.
-The pilot accepts whole shillings up to KES 1,000 per payout. Production B2C dispatch
-through the member-payout sign-off is disabled by the pilot and must be authorized separately.
-Keep the existing cron worker running for queued dispatch, callback replay, and lost-result monitoring.
+Apply both migrations before deploying the pilot. A chairperson or secretary requests the payout, a different treasurer approves it, and an active platform super-admin signs off. The pilot accepts positive whole shillings up to KES 1,000 per payout. The legacy phone-only route is blocked for pilot groups. Approved loan disbursements retain their existing route.
 
-1. Fund the synthetic group's Cash/M-Pesa account and register a Daraja sandbox test number for the member.
-   Submit a small payout as chairperson or secretary. Approve it as treasurer, then as Kitabu Yetu backoffice.
-2. Check that the group cash and the estimated fee are reserved before send. Record the attempt ID
-   and Safaricom receipt, and verify a single journal, a passbook entry with the same payout reference,
-   and release of the hold. Replaying a result should leave the ledger totals unchanged.
-3. If the reply or callback is lost, the hold stays in place. Use
-   `GET /api/admin/member-payouts/{id}/reconcile` as a current super-admin to inspect the attempt,
-   provider IDs, conflict flag, and pending evidence. Correct missing posting accounts and let the
-   worker retry stored evidence. To resolve an unknown outcome manually, match the provider's record
-   to that attempt using the reference or provider IDs and confirm its shortcode, recipient, and amount.
-   POST those values to the same route as `shortcode`, `phone`, `amount`, `providerReference` and
-   `outcome`. Use `outcome: "paid"` with `receipt` for a posted provider payment. Use
-   `outcome: "failed"` only with a Safaricom record of final failure. A missing receipt or an absent
-   statement line is insufficient evidence of failure. The endpoint records the operator and evidence,
-   and sends no M-Pesa payment. Recheck the returned status and pending evidence count.
-4. To pause new sends, clear the group allowlist. Keep the HTTPS callback, callback token and recovery
-   worker available for in-flight attempts. Preserve the token until outstanding results are resolved.
-   For the sandbox sign-off, capture the provider receipt and compare it with the payout request and journal.
+| Event             | Effect                                                                                                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Platform approval | Lock the request and group cash, validate the registered recipient and cash posting template, reserve the estimated fee, and queue one attempt with an immutable environment and sender.                                                                                  |
+| Balance check     | Request Account Balance for `MPESA_B2C_SHORTCODE`. Require a matching response under two minutes old. Use KES utility funds for principal and the charges account for fees when reported. Otherwise require utility funds for both. Exclude working and collection funds. |
+| Dispatch          | Recheck the group list, environment, sender, active membership and phone. Serialize claims by sender and subtract pending payouts and recent settlements. Submit B2C once.                                                                                                |
+| Acknowledgement   | Save both provider IDs. An early callback waits for these IDs. The payment remains reserved.                                                                                                                                                                              |
+| Successful result | Check the identifiers, receipt, amount and supplied recipient. Record the transaction, post the principal and fee, complete the payout and release the hold in one database transaction.                                                                                  |
+| Unclear outcome   | Keep principal and fee reserved. Never automatically resend a payment. A missing result after ten minutes, lost acknowledgement, timeout, or incomplete response requires a late result or provider status check.                                                         |
+
+All pilot results and timeouts use `POST /api/v1/mpesa/b2c` with a per-request, per-callback HMAC. Keep callback URLs and tokens private. The route stores evidence before acknowledging it. The five-minute `mpesa_replay_callbacks` worker resumes queued dispatch, replays unprocessed evidence, and flags stale requests. An Account Balance query can be repeated after its freshness window. A monetary request cannot.
+
+### Recovery
+
+1. Open **M-Pesa follow-up** under `/admin/disbursements` as a current super-admin. Use **Check M-Pesa status** for eligible unknown outcomes. Inspect `GET /api/admin/member-payouts/{id}/reconcile` for details. Check the environment, shortcode, provider IDs, candidate receipt, conflict flag, latest query time and pending evidence.
+2. If journal posting fails, repair the group's accounts or posting template. The worker retries the stored confirmation and keeps the hold until the journal commits.
+3. For an unknown outcome with a provider transaction ID, POST `{"action":"query_status"}` to that same route. The server selects the stored provider receipt and records the operator. Daraja must confirm the receipt, issuer, recipient, amount and final status before settlement or release. A query acknowledgement alone changes no money. Duplicate status requests are suppressed for two minutes.
+4. If there is no provider transaction ID, trace the original request with Safaricom using the saved identifiers and request a result redelivery. Keep unresolved or contradictory evidence under review. Do not enter receipts by hand, release a hold by editing the database, or create a second payout.
+
+### Sandbox acceptance
+
+Use an isolated test deployment, database, and Redis namespace with synthetic groups. Configure `MPESA_ENV=sandbox`, sandbox consumer credentials, `MPESA_B2C_SHORTCODE`, initiator credentials, a reachable HTTPS `MPESA_CALLBACK_BASE_URL`, a random `MPESA_CALLBACK_TOKEN` and `MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS`. Leave the live switch off.
+
+1. Fund a synthetic group's Cash/M-Pesa account and register the Daraja test number on the member.
+2. Complete all three approval steps. Check the balance response, fee reservation, one payment request, and the two provider IDs.
+3. Match the returned receipt, amount and member phone to the payout. Verify one test journal, one corresponding passbook entry and release of the reservation. Redeliver the result and confirm unchanged balances.
+4. Verify an ambiguous result keeps the hold and test Transaction Status with a provider-issued transaction ID. Confirm the actual balance and status response formats match the parser before authorizing production.
+
+### Production endpoints and activation
+
+Safaricom's production host is `https://api.safaricom.co.ke`. The client selects it with `MPESA_ENV=production` and scopes cached OAuth tokens by host and credentials.
+
+| Operation      | Method and path                                        |
+| -------------- | ------------------------------------------------------ |
+| OAuth          | `GET /oauth/v1/generate?grant_type=client_credentials` |
+| Sender balance | `POST /mpesa/accountbalance/v1/query`                  |
+| Member payment | `POST /mpesa/b2c/v1/paymentrequest`                    |
+| Receipt status | `POST /mpesa/transactionstatus/v1/query`               |
+
+Use the registered `MPESA_B2C_SHORTCODE`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_B2C_INITIATOR_NAME` and `MPESA_B2C_SECURITY_CREDENTIAL` or a password encrypted with the production certificate. Configure the production callback origin and independent callback secret in the deployment's secret manager. No changes to C2B, STK Push, B2B, QR, Bill Manager or reversal configurations are needed for this flow.
+
+Only after sandbox acceptance and treasury verification, set `MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS` to the initial group UUIDs and `MPESA_MEMBER_PAYOUT_LIVE_ENABLED=true`. Start with one small approved payout and reconcile the statement, fee, journal and member passbook before expanding. Set the switch back to `false` to pause new sends. Keep the callback secret, original sender configuration and recovery worker available for in-flight results and read-only checks. Review queued attempts before resuming because they remain eligible for dispatch when re-enabled.
