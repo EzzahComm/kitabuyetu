@@ -93,6 +93,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const messages = messageChange.safeParse(change.value);
       if (!messages.success || messages.data.metadata.phone_number_id !== phoneId) continue;
 
+      if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
+        const { stopLifecycle } = await import('@/lib/services/enterprise-whatsapp');
+        try {
+          for (const message of messages.data.messages) await stopLifecycle(message);
+        } catch {
+          return new NextResponse('Try again later', { status: 503 });
+        }
+      }
       if (process.env.WHATSAPP_INBOUND_ENABLED === 'true') {
         const { inbound } = await import('@/lib/communications/settlement');
         for (const message of messages.data.messages) await inbound(message, phoneId);
@@ -101,6 +109,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         const parsed = statusEvent.safeParse(event);
         if (!parsed.success) continue;
         try {
+          if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
+            const { lifecycleStatus } = await import('@/lib/services/enterprise-whatsapp');
+            if (await lifecycleStatus(parsed.data)) {
+              statuses++;
+              continue;
+            }
+          }
           if (process.env.COMMUNICATION_WALLET_ENABLED === 'true') {
             const { recordStatus } = await import('@/lib/communications/settlement');
             await recordStatus(parsed.data, businessId, phoneId);

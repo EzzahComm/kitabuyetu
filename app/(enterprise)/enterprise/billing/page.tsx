@@ -22,6 +22,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { WhatsAppPreferences } from '@/components/enterprise/whatsapp-preferences';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { SectionHeader } from '@/components/shared/dashboard-sections';
@@ -71,6 +72,7 @@ export default function OrganizationBillingPage() {
         }
       />
 
+      <WhatsAppPreferences organizationId={organizationId} />
       <Card>
         <CardContent className="space-y-3 py-4" aria-live="polite">
           {billing.isLoading && 'Loading subscription status…'}

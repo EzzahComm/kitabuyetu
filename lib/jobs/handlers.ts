@@ -61,6 +61,11 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       const { refreshCustomerHealth } = await import('@/lib/services/customer-health');
       return refreshCustomerHealth();
     }
+    case 'enterprise_wa_scan':
+    case 'enterprise_wa_send': {
+      const { scanLifecycle, sendLifecycle } = await import('@/lib/services/enterprise-whatsapp');
+      return job.type === 'enterprise_wa_scan' ? scanLifecycle() : sendLifecycle(job.payload);
+    }
     case 'platform_delivery': {
       const { deliverPlatformEvent } = await import('@/lib/services/platform-delivery');
       return deliverPlatformEvent(job.payload);

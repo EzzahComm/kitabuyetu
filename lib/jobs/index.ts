@@ -90,6 +90,14 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
       { priority: 3, dedup_key: 'customer_health_refresh' },
     );
   }
+  if (
+    process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true' &&
+    process.env.WHATSAPP_LIFECYCLE_SENDS === 'true' &&
+    hour >= 8 &&
+    hour < 20
+  ) {
+    queued.enterprise_wa_scan = await safe('enterprise_wa_scan', {}, { priority: 3, dedup_key: 'enterprise_wa_scan' });
+  }
   queued.enterprise_invoice = await safe('enterprise_invoice', {}, { priority: 5, dedup_key: 'enterprise_invoice' });
   queued.email_campaign_process = (await hasDueEmailSchedule())
     ? await safe('email_campaign_process', {}, { priority: 5, dedup_key: 'email_campaign_process' })
