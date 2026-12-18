@@ -53,6 +53,9 @@ const NAV: PortalNavSection[] = [
     title: 'Risk & Compliance',
     items: [
       { href: '/admin/risk', label: 'Risk & Fraud', icon: ShieldAlert },
+      ...(process.env.NEXT_PUBLIC_FINANCE_REVIEW_PILOT === 'enabled'
+        ? [{ href: '/admin/approvals', label: 'Approval Centre', icon: ClipboardList }]
+        : []),
       { href: '/admin/monitoring', label: 'Monitoring', icon: Activity },
     ],
   },
@@ -124,7 +127,7 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
           : NAV.map((section) => ({
               ...section,
               items: section.items.filter((item) => {
-                if (item.href === '/admin/communications') return false;
+                if (item.href === '/admin/communications' || item.href === '/admin/approvals') return false;
                 return (
                   user?.platformRole === 'ceo' ||
                   !['/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(item.href)

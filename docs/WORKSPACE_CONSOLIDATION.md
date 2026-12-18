@@ -72,7 +72,7 @@ Updated the development email preview dependencies engine.io, socket.io-adapter 
 
 Combined CI, tenant isolation and CodeQL passed at `f83d44b5`. The [canonical preview](https://kitabuyetu-ow3avj5wg-ezzahcomm-kitabu-yetu.vercel.app) returned 200 for login and health and 401 for anonymous entitlement access. Authenticated preview acceptance still needs an isolated fixture database. Supabase listed release staging as active during the check. Confirm its intended state with operations before use.
 
-The read-only production migration ledger ended at 237. Recheck 238–243 immediately before any rollout. The expiry review found nine Kitabu Yetu groups and one Chama Reminder group past grace with no other current plan for that product. All active plans had a boundary. Storage metadata covered four buckets and 25 objects totalling 1,815,681 bytes. Recovery still requires a verified restore of the database and object bytes.
+The read-only production migration ledger ended at 237. Recheck 238–244 immediately before any rollout. The expiry review found nine Kitabu Yetu groups and one Chama Reminder group past grace with no other current plan for that product. All active plans had a boundary. Storage metadata covered four buckets and 25 objects totalling 1,815,681 bytes. Recovery still requires a verified restore of the database and object bytes.
 
 Billing Admin now copies standard group and Enterprise subscription rates and website service units into editable quotation lines. Enter the agreed rate for negotiated plans and the registrar cost for domains. For hosting and subscriptions, quantity represents months. The mixed-quotation form check exercised six lines, three months of hosting, a decimal registrar fee and the outgoing request with a simulated email queue.
 
@@ -89,6 +89,22 @@ The Hub has an [offline batch check](platform/knowledge-opportunities-hub.md#off
 The offline migration preflight passed all 11 tests. The migration runner now keeps wrapped SQL and its ledger row in the same transaction. On disposable PostgreSQL 17, forcing the ledger insert to fail rolled back the wrapped DDL.
 
 The Quality Gate at `b2cb21d3` stopped on formatting in the migration transaction test. After formatting, the repository-wide Prettier, brand and type checks passed locally, along with all 1,356 unit tests. The isolated PostgreSQL run applied 264 migration files and passed 36 focused financial tests in UTC and again in Nairobi with `app_tenant`. This covers the signed-in treasurer flow, payment gating, subscription locks, financial reports, dues and rollback-only correction rehearsal. Hosted authenticated acceptance remains open.
+
+### Approval Centre · phase 1
+
+Migration 244 adds a restricted review history and delivery records. The disabled-by-default backoffice API binds separate FIN-20261216-01 batches to their proposals, evidence fingerprints and assigned preparer and reviewer. Both finance decisions and production permissions remain pending. No settlement or execution endpoint exists. Include 244 in the offline preflight and recheck hosted history before any rollout.
+
+### Approval Centre · phase 2
+
+The admin page at `/admin/approvals` shows assigned batches, balance impact, fingerprints, confirmation and review history. Isolated PostgreSQL route tests covered access, conflicting decisions, retries, changes of assignment and immutable history. These tests used synthetic officers. Verify real officer authority separately. Keep both pilot flags off on hosted environments.
+
+### Approval Centre · phase 3
+
+The opt-in [Node-RED relay](finance/approval-centre.md) sends signed, minimal notices with delivery receipts. One reminder is due after 24 hours and escalation after 48 hours. The local Node-RED 4.1.20 flow rejected a modified envelope and forwarded a repeated valid notice once to a mock destination.
+
+### Approval Centre · phase 4
+
+The Zapier Catch Hook adapter and Code step format pilot notices only. No live Zap, hosted worker, recipient, secret or database change was configured. Verify the restricted destination, separate signed evidence, officer assignments and deployment approval before activation. Neither batch has a live decision.
 
 ## Next P0 work
 
