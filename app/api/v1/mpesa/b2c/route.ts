@@ -25,6 +25,37 @@ export async function POST(req: NextRequest): Promise<Response> {
   const type = req.nextUrl.searchParams.get('type');
   const callerIp = getCallerIp(req);
 
+  if (type === 'pilot_result' || type === 'pilot_timeout') {
+    const { isMemberPayoutCallback, recordPilotCallback, processPilotEvidence } =
+      await import('@/lib/services/member-payout-b2c-pilot.service');
+    const id = req.nextUrl.searchParams.get('attempt') ?? '';
+    const kind = type === 'pilot_result' ? 'result' : 'timeout';
+    if (
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
+      !isMemberPayoutCallback(id, kind, req.nextUrl.searchParams.get('token'))
+    ) {
+      return ack();
+    }
+    let body: unknown;
+    try {
+      const raw = await req.text();
+      if (raw.length > 32_768) return new NextResponse(null, { status: 413 });
+      body = JSON.parse(raw);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid result');
+    } catch {
+      return new NextResponse(null, { status: 400 });
+    }
+    let evidenceId: string | null;
+    try {
+      evidenceId = await recordPilotCallback(id, kind, body);
+    } catch {
+      logger.error('[member-payout-b2c] could not store callback', { payoutId: id });
+      return new NextResponse(null, { status: 503 });
+    }
+    if (evidenceId) after(() => processPilotEvidence(evidenceId));
+    return ack();
+  }
+
   if (type === 'result' || type === 'timeout') {
     // Callback authenticity (B2C audit H1): a forged callback that doesn't
     // carry the shared secret is dropped before it can touch any money

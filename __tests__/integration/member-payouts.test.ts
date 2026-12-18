@@ -12,6 +12,8 @@
  * Daraja's HTTP call and the SMS trigger engine are mocked. Fee computation
  * is set to zero so these tests isolate payout and reservation accounting.
  */
+jest.mock('next/server', () => ({ ...jest.requireActual('next/server'), after: jest.fn() }));
+
 jest.mock('@/lib/services/daraja.service', () => ({
   ...jest.requireActual('@/lib/services/daraja.service'),
   initiateB2C: jest.fn(),
@@ -34,9 +36,16 @@ import { GET as detailRoute, POST as actionRoute } from '@/app/api/v1/member-pay
 import { POST as platformApproveRoute } from '@/app/api/admin/member-payouts/[id]/approve/route';
 import { POST as platformRejectRoute } from '@/app/api/admin/member-payouts/[id]/reject/route';
 import { POST as spineActionRoute } from '@/app/api/v1/mpesa/disbursements/[id]/route';
-import { resolveWatchdogTimeout } from '@/lib/services/disbursement-watchdog.service';
-import { handleB2CResult } from '@/lib/services/mpesa-b2c.service';
-import { getReconciliation, repostMissingJournals } from '@/lib/services/member-payouts.service';
+import { POST as b2cCallbackRoute } from '@/app/api/v1/mpesa/b2c/route';
+import { after } from 'next/server';
+import {
+  dispatchMemberPayoutPilot,
+  processPilotEvidence,
+  reconcilePilotPayout,
+  recordPilotCallback,
+  sweepMemberPayoutPilot,
+} from '@/lib/services/member-payout-b2c-pilot.service';
+import { getReconciliation } from '@/lib/services/member-payouts.service';
 import { computeMemberFinancialSnapshot } from '@/lib/services/member-balances.service';
 import { listMyPassbook } from '@/lib/services/member-passbook.service';
 import { initiateB2C as darajaB2C } from '@/lib/services/daraja.service';
@@ -110,7 +119,18 @@ async function platform(id: string, decision: 'approve' | 'reject', reason?: str
     }),
     { params: Promise.resolve({ id }) },
   );
+  if (res.ok && decision === 'approve') {
+    // Simulate the route's post-response dispatch in the isolated test process.
+    await dispatchMemberPayoutPilot(id);
+  }
   return { status: res.status, json: (await res.json()) as ApiBody };
+}
+
+async function deliverResult(id: string, body: unknown) {
+  const evidence = await recordPilotCallback(id, 'result', body);
+  if (!evidence) throw new Error('Missing sandbox attempt');
+  await processPilotEvidence(evidence);
+  return evidence;
 }
 
 const cash = async (groupId: string) => {
@@ -131,6 +151,7 @@ function mockProviderDispatch(reference: string) {
   (darajaB2C as jest.Mock).mockResolvedValueOnce({
     conversationId: `conv-${reference}`,
     originatorConversationId: `oc-${reference}`,
+    responseCode: '0',
     responseDescription: 'Accepted',
   });
 }
@@ -167,8 +188,16 @@ describe('member disbursements', () => {
 
   beforeAll(async () => {
     await resetDatabase();
+    await rawQuery(
+      "INSERT INTO members (id, phone, password_hash, first_name, last_name, platform_role) VALUES ($1,'254701000001','test-hash','Pilot','Admin','super_admin')",
+      [PLATFORM_ADMIN],
+    );
     g = await makeGroup();
     other = await makeGroup();
+    process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = g.groupId;
+    process.env.MPESA_B2C_SHORTCODE = '600000';
+    process.env.MPESA_CALLBACK_BASE_URL = 'https://sandbox-callback.example';
+    process.env.MPESA_CALLBACK_TOKEN = 'test-pilot-callback-secret';
     chair = { id: g.chairId, role: 'chairperson' };
     treasurer = { id: g.treasurerId, role: 'treasurer' };
     secretary = { id: g.secretaryId, role: 'secretary' };
@@ -187,6 +216,7 @@ describe('member disbursements', () => {
   });
 
   afterAll(async () => {
+    delete process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS;
     await resetDatabase();
   });
 
@@ -306,10 +336,10 @@ describe('member disbursements', () => {
   });
 
   describe('workflow and ledger reconciliation', () => {
-    it('100,000 − 10,000 provider-confirmed disbursement reconciles the group and member ledgers', async () => {
-      const { json } = await initiate(g, chair, { amount: 10_000 });
+    it('100,000 − 1,000 provider-confirmed disbursement reconciles the group and member ledgers', async () => {
+      const { json } = await initiate(g, chair, { amount: 1_000 });
       const id = json.data!.id;
-      expect(await cash(g.groupId)).toEqual({ balance: 100_000, reserved: 10_000 });
+      expect(await cash(g.groupId)).toEqual({ balance: 100_000, reserved: 1_000 });
 
       expect((await act(g, treasurer, id, { action: 'approve' })).json.data?.status).toBe('awaiting_platform');
       mockProviderDispatch('FIRSTPAYOUT');
@@ -317,7 +347,20 @@ describe('member disbursements', () => {
       expect(done.status).toBe(200);
       expect((await row(id)).status).toBe('dispatched');
       expect((await row(id)).journal_entry_id).toBeNull();
-      await handleB2CResult(providerSuccess('FIRSTPAYOUT', 10_000), '127.0.0.1');
+      const [, request] = (darajaB2C as jest.Mock).mock.calls.at(-1)!;
+      const callback = new URL(request.resultUrl);
+      const requestPath = callback.pathname + callback.search;
+      const body = providerSuccess('FIRSTPAYOUT', 1_000);
+      const badCallback = new URL(callback);
+      badCallback.searchParams.set('token', 'invalid');
+      await b2cCallbackRoute(buildRequest(badCallback.toString(), { method: 'POST', body }));
+      expect(await rawQuery('SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1', [id])).toHaveLength(0);
+      const afterCallback = await b2cCallbackRoute(buildRequest(requestPath, { method: 'POST', body }));
+      expect(afterCallback.status).toBe(200);
+      expect((await row(id)).status).toBe('dispatched');
+      const durable = await rawQuery('SELECT 1 FROM member_payout_b2c_evidence WHERE payout_id = $1', [id]);
+      expect(durable).toHaveLength(1);
+      await (after as jest.Mock).mock.calls.at(-1)![0]();
       expect((await row(id)).status).toBe('completed');
 
       // Group ledger: one member-attributed journal, DR 4001 / CR 1001, same reference.
@@ -334,10 +377,10 @@ describe('member disbursements', () => {
         [r.journal_entry_id],
       );
       expect(lines.map((l) => [l.code, parseFloat(l.debit), parseFloat(l.credit)])).toEqual([
-        ['1001', 0, 10_000],
-        ['4001', 10_000, 0],
+        ['1001', 0, 1_000],
+        ['4001', 1_000, 0],
       ]);
-      expect(await cash(g.groupId)).toEqual({ balance: 90_000, reserved: 0 });
+      expect(await cash(g.groupId)).toEqual({ balance: 99_000, reserved: 0 });
 
       // Member ledger: on the passbook under the same reference.
       const passbook = await listMyPassbook({ userId: g.memberId, groupId: g.groupId, role: 'member' }, {
@@ -348,7 +391,7 @@ describe('member disbursements', () => {
         expect.arrayContaining([
           expect.objectContaining({
             type: 'member_payout',
-            amount: 10_000,
+            amount: 1_000,
             status: 'success',
             ref: r.reference,
             label: 'Member emergency support',
@@ -370,24 +413,24 @@ describe('member disbursements', () => {
     });
 
     it('a second (savings) disbursement keeps both ledgers reconciled', async () => {
-      const { json } = await initiate(g, secretary, { amount: 20_000, purpose: 'savings_withdrawal' });
+      const { json } = await initiate(g, secretary, { amount: 900, purpose: 'savings_withdrawal' });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       mockProviderDispatch('SAVINGSPAYOUT');
       expect((await platform(id, 'approve')).status).toBe(200);
-      await handleB2CResult(providerSuccess('SAVINGSPAYOUT', 20_000), '127.0.0.1');
+      await deliverResult(id, providerSuccess('SAVINGSPAYOUT', 900));
 
-      expect(await cash(g.groupId)).toEqual({ balance: 70_000, reserved: 0 });
+      expect(await cash(g.groupId)).toEqual({ balance: 98_100, reserved: 0 });
       const [snap] = await withAdminDb((db) => computeMemberFinancialSnapshot(db, g.groupId, g.memberId));
-      expect(snap.savings).toBe(30_000);
+      expect(snap.savings).toBe(49_100);
       const recon = await reconFor();
       expect(recon.reconciled).toBe(true);
-      expect(recon.completed).toEqual({ count: 2, total: 30_000 });
-      expect(recon.postedToLedger).toEqual({ count: 2, total: 30_000 });
+      expect(recon.completed).toEqual({ count: 2, total: 1_900 });
+      expect(recon.postedToLedger).toEqual({ count: 2, total: 1_900 });
     });
 
     it('a ledger failure after provider confirmation is visible and repairable', async () => {
-      const { json } = await initiate(g, chair, { amount: 5_000 });
+      const { json } = await initiate(g, chair, { amount: 500 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
 
@@ -397,20 +440,20 @@ describe('member disbursements', () => {
       try {
         mockProviderDispatch('RECOVERPAYOUT');
         expect((await platform(id, 'approve')).status).toBe(200);
-        await handleB2CResult(providerSuccess('RECOVERPAYOUT', 5_000), '127.0.0.1');
-        expect(await row(id)).toEqual(expect.objectContaining({ status: 'completed', journal_entry_id: null }));
-        expect((await reconFor()).reconciled).toBe(false);
+        await deliverResult(id, providerSuccess('RECOVERPAYOUT', 500));
+        expect(await row(id)).toEqual(expect.objectContaining({ status: 'dispatched', journal_entry_id: null }));
+        expect((await cash(g.groupId)).reserved).toBe(500);
         expect(emitted('member_payout.completed')).toEqual([]);
       } finally {
         await rawQuery(`UPDATE accounts SET is_active = true WHERE group_id = $1 AND account_code = '4001'`, [
           g.groupId,
         ]);
       }
-      const ctx = { userId: g.chairId, groupId: g.groupId, role: 'chairperson' };
-      expect((await repostMissingJournals(ctx)).posted).toBe(1);
-      expect((await repostMissingJournals(ctx)).posted).toBe(0);
+      await rawQuery('UPDATE member_payout_b2c_evidence SET retry_at = now() WHERE payout_id = $1', [id]);
+      await sweepMemberPayoutPilot();
+      expect((await row(id)).status).toBe('completed');
       expect((await reconFor()).reconciled).toBe(true);
-      expect(await cash(g.groupId)).toEqual({ balance: 65_000, reserved: 0 });
+      expect(await cash(g.groupId)).toEqual({ balance: 97_600, reserved: 0 });
     });
   });
 
@@ -428,7 +471,7 @@ describe('member disbursements', () => {
     });
 
     it('double and concurrent approvals dispatch exactly once; settlement waits for the provider callback', async () => {
-      const { json } = await initiate(g, chair, { amount: 3_000 });
+      const { json } = await initiate(g, chair, { amount: 300 });
       const id = json.data!.id;
       expect((await act(g, treasurer, id, { action: 'approve' })).status).toBe(200);
       expect((await act(g, treasurer, id, { action: 'approve' })).status).toBe(422);
@@ -438,7 +481,7 @@ describe('member disbursements', () => {
       expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
       expect((await row(id)).status).toBe('dispatched');
       expect((await row(id)).journal_entry_id).toBeNull();
-      await handleB2CResult(providerSuccess('CONCURRENTPAYOUT', 3_000), '127.0.0.1');
+      await deliverResult(id, providerSuccess('CONCURRENTPAYOUT', 300));
       const journals = await rawQuery(`SELECT 1 FROM journal_entries WHERE reference = $1`, [
         (await row(id)).reference,
       ]);
@@ -447,13 +490,13 @@ describe('member disbursements', () => {
     });
 
     it('concurrent requests cannot together exceed the available balance', async () => {
-      // 62,000 available: two 40,000 requests race — exactly one wins.
+      // Two reservations of KES 60,000 exceed the group cash balance.
       const results = await Promise.all([
-        initiate(g, chair, { amount: 40_000 }),
-        initiate(g, secretary, { amount: 40_000 }),
+        initiate(g, chair, { amount: 60_000 }),
+        initiate(g, secretary, { amount: 60_000 }),
       ]);
       expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
-      expect((await cash(g.groupId)).reserved).toBe(40_000);
+      expect((await cash(g.groupId)).reserved).toBe(60_000);
       const winnerIdx = results.findIndex((r) => r.status === 200);
       await act(g, winnerIdx === 0 ? chair : secretary, results[winnerIdx].json.data!.id, { action: 'cancel' });
     });
@@ -495,24 +538,106 @@ describe('member disbursements', () => {
   // ─── M-Pesa ─────────────────────────────────────────────────────────────
 
   describe('M-Pesa disbursement', () => {
+    it('blocks sign-off in production even for a group on the sandbox allowlist', async () => {
+      const { json } = await initiate(g, chair, { amount: 100 });
+      const id = json.data!.id;
+      await act(g, treasurer, id, { action: 'approve' });
+      const priorEnv = process.env.MPESA_ENV;
+      const calls = (darajaB2C as jest.Mock).mock.calls.length;
+      try {
+        process.env.MPESA_ENV = 'production';
+        expect((await platform(id, 'approve')).status).toBe(422);
+        expect((await row(id)).status).toBe('awaiting_platform');
+        expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(calls);
+      } finally {
+        process.env.MPESA_ENV = priorEnv ?? 'sandbox';
+        await platform(id, 'reject', 'Sandbox approval guard test');
+      }
+    });
+
+    it('releases an ambiguous payout only after an operator records matching final failure evidence', async () => {
+      const { json } = await initiate(g, chair, { amount: 120 });
+      const id = json.data!.id;
+      await act(g, treasurer, id, { action: 'approve' });
+      mockProviderDispatch('NOCONFIRMATION');
+      expect((await platform(id, 'approve')).status).toBe(200);
+      const evidenceId = await recordPilotCallback(id, 'timeout', { Result: {} });
+      await processPilotEvidence(evidenceId!);
+      expect((await cash(g.groupId)).reserved).toBe(120);
+      const [member] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [id]);
+      await reconcilePilotPayout(id, PLATFORM_ADMIN, {
+        outcome: 'failed',
+        providerReference: 'sandbox-final-failure',
+        shortcode: '600000',
+        amount: 120,
+        phone: member.phone,
+      });
+      expect(await row(id)).toEqual(expect.objectContaining({ status: 'failed', journal_entry_id: null }));
+      expect((await cash(g.groupId)).reserved).toBe(0);
+    });
+
+    it('settles a fast callback before the acknowledgement and reserves the fee exactly once', async () => {
+      const { computeB2CCharge } = await import('@/lib/services/mpesa-charges.service');
+      (computeB2CCharge as jest.Mock).mockResolvedValueOnce(10);
+      const { json } = await initiate(g, chair, { amount: 250 });
+      const id = json.data!.id;
+      const before = (await cash(g.groupId)).balance;
+      await act(g, treasurer, id, { action: 'approve' });
+      (darajaB2C as jest.Mock).mockImplementationOnce(async () => {
+        expect((await cash(g.groupId)).reserved).toBe(260);
+        await deliverResult(id, providerSuccess('FASTPAYOUT', 250));
+        return { responseCode: '0', conversationId: 'conv-FASTPAYOUT', originatorConversationId: 'oc-FASTPAYOUT' };
+      });
+      expect((await platform(id, 'approve')).status).toBe(200);
+      expect((await row(id)).status).toBe('completed');
+      expect(await cash(g.groupId)).toEqual({ balance: before - 260, reserved: 0 });
+    });
+
+    it('parks a lost acknowledgement, never resends, and settles from matching statement evidence', async () => {
+      const { json } = await initiate(g, chair, { amount: 250 });
+      const id = json.data!.id;
+      await act(g, treasurer, id, { action: 'approve' });
+      (darajaB2C as jest.Mock).mockRejectedValueOnce(new Error('Socket closed after request'));
+      const before = (darajaB2C as jest.Mock).mock.calls.length;
+      expect((await platform(id, 'approve')).status).toBe(200);
+      await dispatchMemberPayoutPilot(id);
+      expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(before + 1);
+      expect((await row(id)).status).toBe('timed_out');
+      expect((await cash(g.groupId)).reserved).toBe(250);
+      const [recipient] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [
+        id,
+      ]);
+      const evidence = {
+        outcome: 'paid' as const,
+        providerReference: 'sandbox-statement-1',
+        shortcode: '600000',
+        amount: 250,
+        phone: recipient.phone,
+        receipt: 'SBSTATEMENT01',
+      };
+      await expect(reconcilePilotPayout(id, PLATFORM_ADMIN, { ...evidence, amount: 251 })).rejects.toThrow(
+        'does not match',
+      );
+      await reconcilePilotPayout(id, PLATFORM_ADMIN, evidence);
+      expect((await row(id)).status).toBe('completed');
+      expect((await cash(g.groupId)).reserved).toBe(0);
+    });
+
     it('dispatches on sign-off and posts both ledgers when Safaricom confirms — once', async () => {
       mockProviderDispatch('RCPTMEMBER1');
-      const { json } = await initiate(g, chair, { amount: 5_000, paymentMethod: 'mpesa' });
+      const { json } = await initiate(g, chair, { amount: 500, paymentMethod: 'mpesa' });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       expect((await platform(id, 'approve')).status).toBe(200);
       expect((await row(id)).status).toBe('dispatched');
       expect(emitted('member_payout.completed')).toEqual([]);
 
-      const success = providerSuccess('RCPTMEMBER1', 5_000);
-      await handleB2CResult(providerSuccess('RCPTMEMBER1', 1_000), '127.0.0.1');
-      expect(await row(id)).toEqual(expect.objectContaining({ status: 'dispatched', journal_entry_id: null }));
-      await resolveWatchdogTimeout('disbursement', id);
-      expect((await row(id)).status).toBe('timed_out');
-      expect((await cash(g.groupId)).reserved).toBe(5_000);
-      await handleB2CResult(success, '127.0.0.1');
-      await handleB2CResult(success, '127.0.0.1');
-      await handleB2CResult({ Result: { ...success.Result, ResultCode: 1 } }, '127.0.0.1');
+      const success = providerSuccess('RCPTMEMBER1', 500);
+      await deliverResult(id, providerSuccess('RCPTMEMBER1', 100));
+      expect(await row(id)).toEqual(expect.objectContaining({ status: 'timed_out', journal_entry_id: null }));
+      expect((await cash(g.groupId)).reserved).toBe(500);
+      await Promise.all([deliverResult(id, success), deliverResult(id, success)]);
+      await deliverResult(id, { Result: { ...success.Result, ResultCode: 1 } });
 
       const r = await row(id);
       expect(r.status).toBe('completed');

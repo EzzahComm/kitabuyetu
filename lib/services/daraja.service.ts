@@ -528,31 +528,41 @@ export interface B2CResponse {
   responseDescription: string;
 }
 
-export async function initiateB2C(input: B2CInput): Promise<B2CResponse & { originatorId: string }> {
+export async function initiateB2C(
+  input: B2CInput,
+  pilot?: { requestId: string; shortcode: string; resultUrl: string; timeoutUrl: string },
+): Promise<B2CResponse & { originatorId: string }> {
+  if (pilot && !IS_SANDBOX) throw new Error('The member payout pilot requires Daraja sandbox');
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
-  const origId = originatorId();
+  const origId = pilot?.requestId ?? originatorId();
   const c = await makeClient();
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/b2c/v1/paymentrequest', {
-      OriginatorConversationID: origId,
-      InitiatorName: INITIATOR_NAME,
-      SecurityCredential: getSecurityCredential(),
-      CommandID: input.commandId,
-      Amount: amount,
-      PartyA: B2C_SHORTCODE,
-      PartyB: phone,
-      Remarks: input.remarks.slice(0, 100),
-      QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
-      ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
-      Occasion: (input.occasion ?? input.remarks).slice(0, 100),
-    }),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>(
+        '/mpesa/b2c/v1/paymentrequest',
+        {
+          OriginatorConversationID: origId,
+          InitiatorName: INITIATOR_NAME,
+          SecurityCredential: getSecurityCredential(),
+          CommandID: input.commandId,
+          Amount: amount,
+          PartyA: pilot?.shortcode ?? B2C_SHORTCODE,
+          PartyB: phone,
+          Remarks: input.remarks.slice(0, 100),
+          QueueTimeOutURL: pilot?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
+          ResultURL: pilot?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
+          Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+        },
+        pilot ? { timeout: 5_000 } : undefined,
+      ),
+    pilot ? 1 : 3,
   );
 
   return {

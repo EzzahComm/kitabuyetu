@@ -491,7 +491,7 @@ export async function findStuckDisbursements(): Promise<{
               EXTRACT(EPOCH FROM (NOW() - dispatched_at)) / 60 AS age_minutes
        FROM   disbursement_requests
        WHERE  (status = 'dispatched'
-                AND dispatched_at BETWEEN NOW() - INTERVAL '7 days' AND NOW() - INTERVAL '10 minutes')
+                AND dispatched_at <= NOW() - INTERVAL '10 minutes')
           OR  (status = 'timed_out' AND reconciled_at IS NULL)
        ORDER  BY dispatched_at ASC
        LIMIT  20`,
@@ -533,7 +533,7 @@ export async function dispatchDisbursement(id: string): Promise<void> {
     }>(
       `UPDATE disbursement_requests
        SET    status = 'dispatched', dispatched_at = NOW()
-       WHERE  id = $1 AND status = 'approved'
+       WHERE  id = $1 AND status = 'approved' AND member_id IS NULL
        RETURNING id, group_id, loan_id, phone, amount, command_id, occasion,
                  initiated_by`,
       [id],

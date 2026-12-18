@@ -3,7 +3,7 @@
 Group → member payouts with separation of duties, Kitabu Yetu sign-off and automatic reconciliation of the
 group ledger and the member ledger.
 
-## Investigation summary — what existed, what was reused
+## Original workflow (migration 218)
 
 | Concern           | Existing implementation (authoritative)                                                                                                                          | Used how                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -58,7 +58,7 @@ posting-template override. Bank transfers credit 1002.
 - **Idempotency.** `Idempotency-Key` header on submit; callback replays and reposts are no-ops
   (`journal_entry_id` check); notifications are deduplicated by the trigger engine.
 
-## Reconciliation
+## Reconciliation for existing payouts
 
 `GET /api/v1/member-payouts/reconciliation` checks every completed disbursement has a posted journal for the same
 member whose amount lines equal what was paid. Issues: `missing_journal`, `journal_voided`, `amount_mismatch`,
@@ -91,7 +91,7 @@ in their passbook.
 - Supporting documents: the codebase has no document-attachment store for group transactions; minutes or
   references go in **notes** / **payment reference**.
 - "Request correction" is reject-with-reason followed by a new submission.
-- A failed M-Pesa dispatch (Daraja refused the POST) releases the funds and shows as failed; no SMS is sent for it.
+- Legacy dispatch and reconciliation behavior applies to payouts sent before the sandbox pilot.
 
 ## Cashless inflows and outflows (PR #245)
 
@@ -120,3 +120,34 @@ Additional pathways closed by the cashless audit:
 - Fine collection requests and mark-paid actions are disabled until a verified M-Pesa callback can collect and settle fines.
 - Generic manual journals cannot post to cash, bank, or M-Pesa/mobile-money accounts. Provider/system-generated postings remain available.
 - Support and marketing copy now describe the M-Pesa-only contribution workflow; legacy cash/bank history remains available for read-only reporting.
+
+## Daraja sandbox pilot
+
+Migration 238 adds a durable outbound queue and an evidence inbox for new group-to-member payouts.
+Use a separate test deployment, database and Redis namespace with synthetic groups and test recipients.
+Configure `MPESA_ENV=sandbox`, the sandbox consumer key and secret, explicit `MPESA_B2C_SHORTCODE`,
+the Daraja initiator name and credential for the sandbox app, an externally reachable HTTPS
+`MPESA_CALLBACK_BASE_URL`, and an independent random `MPESA_CALLBACK_TOKEN`.
+Set `MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS` to the comma-separated test group UUIDs.
+The pilot accepts whole shillings up to KES 1,000 per payout. Production B2C dispatch
+through the member-payout sign-off is disabled by the pilot and must be authorized separately.
+Keep the existing cron worker running for queued dispatch, callback replay, and lost-result monitoring.
+
+1. Fund the synthetic group's Cash/M-Pesa account and register a Daraja sandbox test number for the member.
+   Submit a small payout as chairperson or secretary. Approve it as treasurer, then as Kitabu Yetu backoffice.
+2. Check that the group cash and the estimated fee are reserved before send. Record the attempt ID
+   and Safaricom receipt, and verify a single journal, a passbook entry with the same payout reference,
+   and release of the hold. Replaying a result should leave the ledger totals unchanged.
+3. If the reply or callback is lost, the hold stays in place. Use
+   `GET /api/admin/member-payouts/{id}/reconcile` as a current super-admin to inspect the attempt,
+   provider IDs, conflict flag, and pending evidence. Correct missing posting accounts and let the
+   worker retry stored evidence. To resolve an unknown outcome manually, match the provider's record
+   to that attempt using the reference or provider IDs and confirm its shortcode, recipient, and amount.
+   POST those values to the same route as `shortcode`, `phone`, `amount`, `providerReference` and
+   `outcome`. Use `outcome: "paid"` with `receipt` for a posted provider payment. Use
+   `outcome: "failed"` only with a Safaricom record of final failure. A missing receipt or an absent
+   statement line is insufficient evidence of failure. The endpoint records the operator and evidence,
+   and sends no M-Pesa payment. Recheck the returned status and pending evidence count.
+4. To pause new sends, clear the group allowlist. Keep the HTTPS callback, callback token and recovery
+   worker available for in-flight attempts. Preserve the token until outstanding results are resolved.
+   For the sandbox sign-off, capture the provider receipt and compare it with the payout request and journal.
