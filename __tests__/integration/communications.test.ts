@@ -3,8 +3,16 @@ import { withAdminDb } from '@/lib/db';
 import { createTestGroup, addGroupOfficer, createTestOrganization } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
-import { preferences, wallet, budget, overview, sponsor } from '@/lib/communications/wallet';
-import { quote, reserve } from '@/lib/communications/quotes';
+import {
+  preferences,
+  wallet,
+  budget,
+  overview,
+  sponsor,
+  statementPage,
+  recipientPage,
+} from '@/lib/communications/wallet';
+import { quote, reserve, saveDraft } from '@/lib/communications/quotes';
 import { recordEnterpriseReceipt } from '@/lib/services/enterprise-billing.service';
 import { startTopup, fulfillTopup } from '@/lib/communications/topups';
 import { recordStatus, inbound, type Status } from '@/lib/communications/settlement';
@@ -60,7 +68,7 @@ beforeEach(async () => {
     .mocked(sendApprovedTemplate)
     .mockImplementation(async (input) => ({ status: 'accepted', id: 'wamid.' + input.intent }));
 });
-async function setup(count = 1) {
+async function setup(count = 1, variables: string[] = []) {
   const { groupId, officerId: userId } = await createTestGroup('chairperson');
   process.env.COMMUNICATION_PILOT_IDS = groupId;
   const ctx = { groupId, userId, role: 'chairperson' };
@@ -72,9 +80,9 @@ async function setup(count = 1) {
     [groupId, memberIds],
   );
   const [t] = await rawQuery<{ id: string }>(
-    `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,body,approved_by,verified_at)
- values($1,'fixture','test-business','test-phone','receipt','en',1,'utility','receipts','Received',$2,now()) returning id`,
-    [groupId, userId],
+    `insert into communications.templates(group_id,provider_id,business_id,sender_id,name,language,version,category,purpose,body,approved_by,verified_at,variables)
+ values($1,'fixture','test-business','test-phone','receipt','en',1,'utility','receipts',$3,$2,now(),$4) returning id`,
+    [groupId, userId, ['Received', ...variables.map((_, i) => '{{' + (i + 1) + '}}')].join(' '), variables],
   );
   await rawQuery(
     `insert into communications.rates(version,category,rules,verified,approved_by,effective_at,expires_at) values($1,'utility',$2,true,$3,now()-interval '1 day',now()+interval '1 day')`,
@@ -130,6 +138,33 @@ async function fund(ctx: Awaited<ReturnType<typeof setup>>['ctx']) {
 const balance = async (id: string) =>
   (await rawQuery('select available,reserved from communications.wallets where id=$1', [id]))[0];
 const status = (event: Status) => recordStatus(event, 'test-business', 'test-phone');
+it('filters statement dates as inclusive Nairobi days and rejects invalid ranges', async () => {
+  const { ctx } = await setup();
+  await fund(ctx);
+  const [credit] = await rawQuery<{ day: string; previous: string; following: string }>(
+    `select d::text as day,(d-1)::text as previous,(d+1)::text as following
+      from (select (created_at at time zone 'Africa/Nairobi')::date d from communications.ledger where kind='credit') dates`,
+  );
+  const page = (filters: string) =>
+    run(async (db) => {
+      await db.query("SET LOCAL TIME ZONE 'America/Los_Angeles'");
+      return statementPage(db, ctx, new URLSearchParams(filters));
+    });
+  const range = 'from=' + credit.day + '&to=' + credit.day;
+  const result = await page(range + '&kind=credit');
+  expect(result.items).toHaveLength(1);
+  const [owner] = await rawQuery(
+    'select g.name,w.id from groups g join communications.wallets w on w.group_id=g.id where g.id=$1',
+    [ctx.groupId],
+  );
+  expect(result).toMatchObject({ walletId: owner.id, ownerName: owner.name });
+  expect((await page(range + '&kind=refund')).items).toEqual([]);
+  expect((await page('to=' + credit.previous)).items).toEqual([]);
+  expect((await page('from=' + credit.following)).items).toEqual([]);
+  await expect(page('from=2026-02-29')).rejects.toThrow();
+  await expect(page('from=' + credit.following + '&to=' + credit.day)).rejects.toThrow('Start date');
+});
+
 it('credits twice, authorizes 140, settles 135, releases 5 and survives replay', async () => {
   const { ctx, w, p } = await setup(140);
   await fund(ctx);
@@ -169,6 +204,19 @@ it('credits twice, authorizes 140, settles 135, releases 5 and survives replay',
     ).toHaveLength(0);
   }
   expect((await run((db) => overview(db, ctx))).stats.spent).toBe('13500');
+  const filters = new URLSearchParams('kind=charge&from=2000-01-01&to=2099-12-31');
+  const ids = new Set<string>();
+  for (const count of [50, 50, 35]) {
+    const page = await run((db) => statementPage(db, ctx, filters));
+    expect(page.items).toHaveLength(count);
+    for (const item of page.items) {
+      expect(item.kind).toBe('charge');
+      ids.add(item.id);
+    }
+    if (page.next) filters.set('before', page.next);
+    else expect(count).toBe(35);
+  }
+  expect(ids.size).toBe(135);
   await expect(rawQuery('delete from communications.ledger')).rejects.toThrow('Immutable');
 }, 120000);
 it('isolates members, rejects price tampering, revalidates consent and serializes competing budget claims', async () => {
@@ -370,6 +418,15 @@ it('requires active organization access and never falls back to group funds', as
   await fund(org);
   const sponsored = await run((db) => quote(db, ctx, { ...p, sponsorId: s.id }));
   await run((db) => reserve(db, ctx, { quoteId: sponsored.id }));
+  const reserves = new URLSearchParams('kind=reserve&from=2000-01-01');
+  const orgPage = await run((db) => statementPage(db, org, reserves));
+  const [owner] = await rawQuery(
+    'select o.name,w.id from organizations o join communications.wallets w on w.organization_id=o.id where o.id=$1',
+    [organizationId],
+  );
+  expect(orgPage).toMatchObject({ walletId: owner.id, ownerName: owner.name });
+  expect(orgPage.items).toHaveLength(1);
+  expect((await run((db) => statementPage(db, ctx, reserves))).items).toHaveLength(0);
   const orgReport = await run((db) => overview(db, org));
   expect(orgReport.wallet).toMatchObject({ available: '9900', reserved: '100' });
   expect(orgReport.sponsors[0].remaining).toBe('400');
@@ -380,10 +437,60 @@ it('requires active organization access and never falls back to group funds', as
   expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
 import { analytics, manage } from '@/lib/communications/admin';
-import { GET as groupGet } from '@/app/api/v1/communications/[action]/route';
+import { GET as groupGet, POST as groupPost } from '@/app/api/v1/communications/[action]/route';
 import { GET as adminGet } from '@/app/api/admin/communications/[action]/route';
 import { authHeaders, backofficeHeaders, buildRequest } from './helpers/request';
 
+it('paginates identical names, searches beyond 1,000 and scopes directory access', async () => {
+  const { ctx } = await setup();
+  const other = await createTestGroup('chairperson');
+  await rawQuery(`UPDATE members SET first_name='Zebra',last_name='Outside' WHERE id=$1`, [other.officerId]);
+  await rawQuery(
+    `WITH inserted AS (
+   INSERT INTO members(first_name,last_name,phone,password_hash)
+   SELECT CASE WHEN n=1001 THEN 'Zebra' ELSE 'Directory' END,'Member',
+          '2541'||lpad(n::text,8,'0'),'fixture' FROM generate_series(1,1001) n
+   RETURNING id,first_name,last_name,phone)
+   SELECT link_member_to_group(id,$1,'member',first_name,last_name,phone) FROM inserted`,
+    [ctx.groupId],
+  );
+  const page = (search: string, after?: { id: string; name: string } | null) =>
+    run((db) => recipientPage(db, ctx, { search, after }));
+  const first = await page('Directory');
+  expect(first.items).toHaveLength(50);
+  expect(first.next).toEqual(first.items.at(-1));
+  const seen = new Set<string>();
+  let current = first;
+  for (let index = 0; index < 20; index++) {
+    expect(current.items).toHaveLength(50);
+    for (const member of current.items) seen.add(member.id);
+    if (index < 19) {
+      expect(current.next).not.toBeNull();
+      current = await page('Directory', current.next);
+    }
+  }
+  expect(current.next).toBeNull();
+  expect(seen.size).toBe(1000);
+  const result = await page('  zEBra ');
+  expect(result.items).toEqual([{ id: expect.any(String), name: 'Zebra Member' }]);
+  expect(result.next).toBeNull();
+  expect((await page('%')).items).toEqual([]);
+  const request = (userId: string, role: string) =>
+    groupPost(
+      buildRequest('/api/v1/communications/recipients', {
+        method: 'POST',
+        headers: authHeaders({ ...ctx, userId, role }),
+        body: { search: 'Zebra' },
+      }),
+      { params: Promise.resolve({ action: 'recipients' }) },
+    );
+  expect((await request(ctx.userId, ctx.role)).status).toBe(200);
+  expect((await request(result.items[0].id, 'member')).status).toBe(403);
+  expect((await request(other.officerId, 'chairperson')).status).toBe(403);
+  await rawQuery('update members set is_active=false where id=$1', [result.items[0].id]);
+  expect((await page('zebra')).items).toEqual([]);
+  expect(await run((db) => overview(db, ctx))).not.toHaveProperty('members');
+});
 it('enforces route scopes and independent approval with balanced compensation', async () => {
   const { ctx, w } = await setup();
   const other = await addGroupOfficer(ctx.groupId, ctx.userId, 'member');
@@ -510,6 +617,49 @@ it('records cancellation without credit or automatic re-prompting', async () => 
   expect((await run((db) => overview(db, ctx))).payments[0].state).toBe('cancelled');
   expect(await balance(w.id)).toEqual({ available: '0', reserved: '0' });
   expect(initiateStkPush).toHaveBeenCalledTimes(1);
+});
+it('merges only approved member name fields and preserves fixed text across drafts and dispatch', async () => {
+  const { ctx, p } = await setup(2, ['Greeting', 'Recipient', 'Event']);
+  const input = { ...p, parameters: [{ field: 'first_name' }, { field: 'full_name' }, 'Meeting {{first_name}}'] };
+  await expect(
+    run((db) => quote(db, ctx, { ...input, parameters: [{ field: 'phone' }, 'abc', 'test'] })),
+  ).rejects.toThrow();
+  await run((db) => saveDraft(db, ctx, input));
+  expect((await run((db) => overview(db, ctx))).draft.parameters).toEqual(input.parameters);
+  await fund(ctx);
+  const q = await run((db) => quote(db, ctx, input));
+  expect(q.total).toBe('200');
+  await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  await rawQuery("update members set first_name='Amina' where id=$1", [ctx.userId]);
+  const profiles = await rawQuery<{ phone: string; first_name: string; last_name: string }>(
+    'select phone,first_name,last_name from members where id=any($1::uuid[])',
+    [p.memberIds],
+  );
+  await dispatchOne();
+  await dispatchOne();
+  expect(sendApprovedTemplate).toHaveBeenCalledTimes(2);
+  for (const m of profiles) {
+    expect(sendApprovedTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: m.phone.replace(/^\+/, ''),
+        parameters: [m.first_name, m.first_name + ' ' + m.last_name, 'Meeting {{first_name}}'],
+      }),
+    );
+  }
+});
+it('rejects invalid names at confirmation and releases a hold if the field becomes unusable before dispatch', async () => {
+  const { ctx, w, p } = await setup(1, ['Name']);
+  await fund(ctx);
+  const q = await run((db) => quote(db, ctx, { ...p, parameters: [{ field: 'last_name' }] }));
+  const rename = (value: string) => rawQuery('update members set last_name=$2 where id=$1', [ctx.userId, value]);
+  await rename('Bad\nName');
+  await expect(run((db) => reserve(db, ctx, { quoteId: q.id }))).rejects.toThrow('invalid name');
+  await rename('Example');
+  await run((db) => reserve(db, ctx, { quoteId: q.id }));
+  await rename('Bad\nName');
+  await dispatchOne();
+  expect(sendApprovedTemplate).not.toHaveBeenCalled();
+  expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
 it('runs a draft through authenticated routes, signed delivery, replay and a scoped statement', async () => {
   const { ctx, w, p } = await setup();

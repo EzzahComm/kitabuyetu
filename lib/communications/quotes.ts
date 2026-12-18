@@ -7,22 +7,22 @@ import { safeNormalizePhone } from '@/lib/utils/phone';
 import { controls, requireEnabled, monthStart, singleUsePilot } from './controls';
 import { authorize, wallet } from './wallet';
 import { calculatePrice } from './pricing';
+import { recipientLimit } from './recipients';
+
+import {
+  campaignParameter,
+  encodeParameter,
+  decodeParameter,
+  resolveParameters,
+  type CampaignParameter,
+} from './merge-fields';
 
 const uuid = z.string().uuid();
 const quoteSchema = z
   .object({
     templateId: uuid,
-    memberIds: z.array(uuid).min(1).max(1000),
-    parameters: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(200)
-          .regex(/^[^\r\n\t]+$/),
-      )
-      .max(12),
+    memberIds: z.array(uuid).min(1).max(recipientLimit),
+    parameters: z.array(campaignParameter).max(12),
     sponsorId: uuid.optional(),
     scheduledAt: z.string().datetime().optional(),
   })
@@ -32,14 +32,21 @@ export interface Recipient {
   phone: string;
 }
 
-export async function eligible(db: PoolClient, group: string, ids: string[], category: string) {
+export async function eligible(
+  db: PoolClient,
+  group: string,
+  ids: string[],
+  category: string,
+  parameters: CampaignParameter[],
+) {
   const { rows } = await db.query(
-    `select m.id,m.phone,m.notify_whatsapp,c.phone consent_phone,c.allowed
+    `select m.id,m.first_name,m.last_name,m.phone,m.notify_whatsapp,c.phone consent_phone,c.allowed
  from group_members gm join members m on m.id=gm.member_id
  left join lateral(select allowed,phone from communications.consents where group_id=gm.group_id and member_id=m.id and category=$3 order by id desc limit 1)c on true
  where gm.group_id=$1 and m.id=any($2::uuid[]) and m.is_active and gm.is_active and gm.status='active' order by m.id for share of gm,m`,
     [group, ids, category],
   );
+  const resolved = new Map<string, string[]>();
   const seen = new Set<string>(),
     recipients: Recipient[] = [];
   const reasons = {
@@ -54,11 +61,17 @@ export async function eligible(db: PoolClient, group: string, ids: string[], cat
     else if (!m.notify_whatsapp || !m.allowed || m.consent_phone !== phone) reasons.noConsent++;
     else if (seen.has(phone)) reasons.duplicate++;
     else {
+      const values = resolveParameters(parameters, m);
+      if (!values)
+        throw new ConflictError(
+          'A selected member has a missing or invalid name. Check member details or use fixed text.',
+        );
+      resolved.set(m.id, values);
       seen.add(phone);
       recipients.push({ id: m.id, phone });
     }
   }
-  return { recipients, reasons };
+  return { recipients, reasons, resolved };
 }
 
 export async function template(db: PoolClient, group: string, id: string) {
@@ -138,7 +151,7 @@ export async function quote(db: PoolClient, ctx: TenantContext, input: unknown) 
     requireEnabled(
       flags.schedule && Date.parse(p.scheduledAt) > Date.now() && Date.parse(p.scheduledAt) <= Date.now() + 86400000,
     );
-  const { recipients, reasons } = await eligible(db, ctx.groupId, p.memberIds, t.category);
+  const { recipients, reasons } = await eligible(db, ctx.groupId, p.memberIds, t.category, p.parameters);
   const quantity = recipients.length;
   if (!quantity)
     throw new ValidationError('No eligible recipients. Check active membership, mobile numbers and category opt-in.');
@@ -168,7 +181,7 @@ export async function quote(db: PoolClient, ctx: TenantContext, input: unknown) 
       t.id,
       rate.id,
       JSON.stringify(recipients),
-      p.parameters,
+      p.parameters.map(encodeParameter),
       unit,
       tax,
       cost,
@@ -219,6 +232,7 @@ export async function reserve(db: PoolClient, ctx: TenantContext, input: unknown
     ctx.groupId,
     list.map((m) => m.id),
     t.category,
+    q.parameters.map(decodeParameter),
   );
   if (
     list.length !== recipients.length ||
@@ -287,7 +301,7 @@ export async function saveDraft(db: PoolClient, ctx: TenantContext, input: unkno
     `insert into communications.drafts(group_id,actor,template_id,member_ids,parameters,expires_at)
  values($1,$2,$3,$4,$5,now()+interval '24 hours') on conflict(group_id,actor) do update set
  template_id=excluded.template_id,member_ids=excluded.member_ids,parameters=excluded.parameters,expires_at=excluded.expires_at`,
-    [ctx.groupId, ctx.userId, t.id, p.memberIds, p.parameters],
+    [ctx.groupId, ctx.userId, t.id, p.memberIds, p.parameters.map(encodeParameter)],
   );
   return { saved: true };
 }

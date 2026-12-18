@@ -469,3 +469,43 @@ describe('platform sign-off (Kitabu Yetu releases the funds)', () => {
     expect(mockQuery).not.toHaveBeenCalled();
   });
 });
+
+describe('campaignWithdrawalsService.estimate', () => {
+  it.each([
+    ['phone', 'b2c'],
+    ['paybill', 'b2b'],
+    ['till', 'b2b'],
+  ])('prices a %s payout using group policy without reserving funds', async (method, tariff) => {
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            ...activePhone,
+            payout_method: method,
+            payout_shortcode: '247247',
+            payout_account: 'INV-1',
+            payout_payee_name: 'Hospital',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ value: 500 }] })
+      .mockResolvedValueOnce({ rows: [{ value: 2.5 }] })
+      .mockResolvedValueOnce({ rows: [{ charge: '33.00' }] });
+    expect(await campaignWithdrawalsService.estimate(ctx, 'camp-1', 1000)).toEqual({
+      grossAmount: 1000,
+      platformFeePct: 2.5,
+      platformFeeAmount: 25,
+      mpesaChargeAmount: 33,
+      netAmount: 942,
+    });
+    expect(mockQuery.mock.calls[3][0]).toContain("'" + tariff + "'");
+    expect(mockQuery).toHaveBeenCalledTimes(4);
+    expect(mockQuery.mock.calls.every(([sql]) => sql.trim().startsWith('SELECT'))).toBe(true);
+  });
+
+  it('rejects a preview below the group minimum before querying tariffs', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [activePhone] }).mockResolvedValueOnce({ rows: [{ value: 1500 }] });
+    await expect(campaignWithdrawalsService.estimate(ctx, 'camp-1', 1000)).rejects.toThrow('1500.00');
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+});

@@ -15,6 +15,11 @@ export async function GET(req: NextRequest, { params }: Ctx): Promise<Response> 
   return withPermission(req, 'campaigns.withdraw', async (auth) => {
     try {
       const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role };
+      const estimate = req.nextUrl.searchParams.get('estimate');
+      if (estimate !== null) {
+        const { grossAmount } = RequestWithdrawalSchema.parse({ grossAmount: Number(estimate) });
+        return ok(await campaignWithdrawalsService.estimate(ctx, id, grossAmount));
+      }
       return ok(await campaignWithdrawalsService.listForCampaign(ctx, id));
     } catch (err) {
       return handleError(err);

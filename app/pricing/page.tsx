@@ -1,3 +1,4 @@
+import { PlanFinder } from './plan-finder';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check, Gift, MessageSquareText, Network } from 'lucide-react';
@@ -152,7 +153,7 @@ const FAQS: [string, string][] = [
   ],
   [
     'How does Enterprise billing work?',
-    'New organisations get a seven-day trial. Your assigned monthly fee appears in Enterprise billing. Group subscriptions and website services are separate.',
+    'New organisations get a seven-day Starter trial. Enterprise billing shows your monthly fee. Premium+ fees depend on your contract. Group subscriptions are separate. Website development is a one-time charge, managed hosting is monthly and domain fees depend on the registrar.',
   ],
 ];
 
@@ -164,6 +165,9 @@ export default function PricingPage() {
       layout="sections"
     >
       <FinanzaSection labelledBy="kitabu-yetu-heading" className="pt-4 lg:pt-8">
+        <div className="mb-10">
+          <PlanFinder />
+        </div>
         <FinanzaHeading
           id="kitabu-yetu-heading"
           pill="Bookkeeper"
@@ -210,15 +214,15 @@ export default function PricingPage() {
               <span className="ml-2 text-base font-normal text-finanza-text">a month</span>
             </p>
             <p className="mt-2 text-finanza-text">
-              Growth KES {PLAN_MONTHLY_FEES.changisha.growth}, Premium KES {PLAN_MONTHLY_FEES.changisha.premium}. Plus{' '}
-              {CHANGISHA_PRICING.platformFeePct}% of each withdrawal.
+              Growth KES {PLAN_MONTHLY_FEES.changisha.growth}, Premium KES {PLAN_MONTHLY_FEES.changisha.premium}. The
+              standard withdrawal fee is {CHANGISHA_PRICING.platformFeePct}% plus the M-Pesa transfer charge.
             </p>
             <ul className="mt-6 flex-1 space-y-2.5 text-[0.9375rem] text-finanza-text">
               {[
                 'A registered group with a chairperson, treasurer and secretary runs the campaign',
                 'Donors give by M-Pesa and pay nothing extra',
-                "Safaricom's M-Pesa transfer charge is passed on at cost",
-                `Minimum withdrawal KES ${CHANGISHA_PRICING.minWithdrawal.toLocaleString()}, to an M-Pesa number, paybill or till`,
+                'Officers can check the fees and estimated payout before requesting a withdrawal',
+                `Standard minimum withdrawal KES ${CHANGISHA_PRICING.minWithdrawal.toLocaleString()}, to an M-Pesa number, paybill or till`,
                 'Every campaign checked by us before it goes live',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
@@ -228,8 +232,9 @@ export default function PricingPage() {
               ))}
             </ul>
             <p className="mt-6 rounded-lg bg-brand-50 px-4 py-3 text-sm text-finanza-text">
-              Example: withdraw KES {EXAMPLE_WITHDRAWAL.toLocaleString()} and the platform fee is KES{' '}
-              {exampleFee.toLocaleString()}, plus the M-Pesa charge.
+              For a KES {EXAMPLE_WITHDRAWAL.toLocaleString('en-KE')} withdrawal, the standard platform fee is KES{' '}
+              {exampleFee.toLocaleString('en-KE')}. The recipient gets KES{' '}
+              {(EXAMPLE_WITHDRAWAL - exampleFee).toLocaleString('en-KE')} minus the M-Pesa charge.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href={ROUTES.fundraise} className={btnPrimary}>

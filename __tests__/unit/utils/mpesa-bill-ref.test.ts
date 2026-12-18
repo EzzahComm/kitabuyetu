@@ -83,6 +83,14 @@ describe('parseBillRefNumber — other prefixes', () => {
     expect(r.invoiceNumber).toBe('INV-2026-000045');
   });
 
+  it.each([
+    ['ky-202612-0003', 'KY-202612-0003'],
+    ['INV-20261217-AB13C0', 'INV-20261217-ab13c0'],
+    ['inv-20261217-a1b2cf', 'INV-20261217-a1b2cf'],
+  ])('recognises the issued invoice reference %s', (input, invoiceNumber) => {
+    expect(parseBillRefNumber(input)).toMatchObject({ kind: 'invoice', invoiceNumber });
+  });
+
   it('still recognises the prefix when KYT- is omitted', () => {
     const r = parseBillRefNumber('CONTR-KY1234567');
     expect(r.kind).toBe('contribution');

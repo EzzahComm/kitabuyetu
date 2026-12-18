@@ -113,7 +113,63 @@ const DEFAULT_MIN_WITHDRAWAL = CHANGISHA_PRICING.minWithdrawal;
 /** Non-terminal — still counts against the campaign's undrawn balance. */
 const OPEN_STATUSES = ['pending_approval', 'awaiting_platform', 'approved', 'processing'];
 
+async function withdrawalFees(
+  db: import('pg').PoolClient,
+  groupId: string,
+  grossAmount: number,
+  method: PayoutFields['payout_method'],
+) {
+  const minWithdrawal = await resolvePolicy<number>(
+    db,
+    'changisha',
+    'min_withdrawal_amount',
+    { groupId: groupId },
+    DEFAULT_MIN_WITHDRAWAL,
+  );
+  if (grossAmount < minWithdrawal) {
+    throw new ValidationError(`The minimum Changi$ha withdrawal is KES ${minWithdrawal.toFixed(2)}`);
+  }
+
+  const platformFeePct = await resolvePolicy<number>(
+    db,
+    'changisha',
+    'platform_fee_pct',
+    { groupId: groupId },
+    DEFAULT_PLATFORM_FEE_PCT,
+  );
+  const platformFeeAmount = Math.round(grossAmount * (platformFeePct / 100) * 100) / 100;
+  const mpesaChargeAmount =
+    method === 'phone' ? await computeB2CCharge(db, grossAmount) : await computeB2BCharge(db, grossAmount);
+  const netAmount = Math.round((grossAmount - platformFeeAmount - mpesaChargeAmount) * 100) / 100;
+  if (netAmount <= 0) {
+    throw new ValidationError(
+      'This amount is too small to cover the platform fee and M-Pesa transaction cost — try a larger withdrawal',
+    );
+  }
+
+  return { grossAmount, platformFeePct, platformFeeAmount, mpesaChargeAmount, netAmount };
+}
+export type WithdrawalEstimate = Awaited<ReturnType<typeof withdrawalFees>>;
+
 export const campaignWithdrawalsService = {
+  async estimate(ctx: TenantContext, campaignId: string, grossAmount: number): Promise<WithdrawalEstimate> {
+    if (!Number.isFinite(grossAmount) || grossAmount <= 0) throw new ValidationError('Amount must be positive');
+    return withDb(ctx, async (db) => {
+      const {
+        rows: [campaign],
+      } = await db.query<PayoutFields & { status: string }>(
+        `SELECT status, payout_method, payout_phone, payout_shortcode, payout_account, payout_payee_name
+           FROM campaigns WHERE id=$1 AND group_id=$2`,
+        [campaignId, ctx.groupId],
+      );
+      if (!campaign) throw new NotFoundError('Campaign', campaignId);
+      if (campaign.status !== 'active') throw new ValidationError('Only an active campaign can be withdrawn from');
+      const destination = toPayoutDestination(campaign);
+      if (!destination) throw new ValidationError('This campaign has no payout destination set');
+      return withdrawalFees(db, ctx.groupId, grossAmount, destination.method);
+    });
+  },
+
   async request(ctx: TenantContext, input: RequestWithdrawalInput): Promise<CampaignWithdrawalRow> {
     if (!(input.grossAmount > 0)) throw new ValidationError('Amount must be positive');
     if (!input.idempotencyKey || input.idempotencyKey.length > 128) {
@@ -184,35 +240,12 @@ export const campaignWithdrawalsService = {
         throw new ValidationError(`Insufficient available group balance (KES ${groupAvailable.toFixed(2)} available)`);
       }
 
-      const minWithdrawal = await resolvePolicy<number>(
+      const { platformFeePct, platformFeeAmount, mpesaChargeAmount, netAmount } = await withdrawalFees(
         db,
-        'changisha',
-        'min_withdrawal_amount',
-        { groupId: ctx.groupId },
-        DEFAULT_MIN_WITHDRAWAL,
+        ctx.groupId,
+        input.grossAmount,
+        destination.method,
       );
-      if (input.grossAmount < minWithdrawal) {
-        throw new ValidationError(`The minimum Changi$ha withdrawal is KES ${minWithdrawal.toFixed(2)}`);
-      }
-
-      const platformFeePct = await resolvePolicy<number>(
-        db,
-        'changisha',
-        'platform_fee_pct',
-        { groupId: ctx.groupId },
-        DEFAULT_PLATFORM_FEE_PCT,
-      );
-      const platformFeeAmount = Math.round(input.grossAmount * (platformFeePct / 100) * 100) / 100;
-      const mpesaChargeAmount =
-        destination.method === 'phone'
-          ? await computeB2CCharge(db, input.grossAmount)
-          : await computeB2BCharge(db, input.grossAmount);
-      const netAmount = Math.round((input.grossAmount - platformFeeAmount - mpesaChargeAmount) * 100) / 100;
-      if (netAmount <= 0) {
-        throw new ValidationError(
-          'This amount is too small to cover the platform fee and M-Pesa transaction cost — try a larger withdrawal',
-        );
-      }
 
       await db.query(`SELECT adjust_account_reserved_amount($1, $2)`, [acctRows[0].id, input.grossAmount.toFixed(2)]);
 

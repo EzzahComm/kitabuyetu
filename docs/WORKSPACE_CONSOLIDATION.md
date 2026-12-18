@@ -1,6 +1,6 @@
 # Kitabu Yetu consolidation prompt · 16 December 2026
 
-Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabuyetu, the canonical application. Use the current head of [draft PR #328](https://github.com/EzzahComm/kitabuyetu/pull/328). Verify its checks and canonical Vercel preview for each new commit. The starting production baseline was `71aa8d7d`, the Bookkeeper baseline was `4cd644c5`, and kitabuyetu-studio was at `43d83d89`. Keep hosted staging paused. Test migrations only against isolated PostgreSQL. Preserve all production approval requirements and cashless settlement restrictions.
+Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabuyetu, the canonical application. Use the current head of [PR #328](https://github.com/EzzahComm/kitabuyetu/pull/328). Verify its checks and canonical Vercel preview for each new commit. The starting production baseline was `71aa8d7d`, the Bookkeeper baseline was `4cd644c5`, and kitabuyetu-studio was at `43d83d89`. Keep hosted staging paused. Test migrations only against isolated PostgreSQL. Preserve all production approval requirements and cashless settlement restrictions.
 
 ## Completed implementation
 
@@ -105,6 +105,12 @@ The opt-in [Node-RED relay](finance/approval-centre.md) sends signed, minimal no
 ### Approval Centre · phase 4
 
 The Zapier Catch Hook adapter and Code step format pilot notices only. No live Zap, hosted worker, recipient, secret or database change was configured. Verify the restricted destination, separate signed evidence, officer assignments and deployment approval before activation. Neither batch has a live decision.
+
+### Release branch reconciliation and local pilot acceptance
+
+Integrated GitHub main at `3b74d582` on the release branch. Keep the invoice-aware M-Pesa reversal checks, subscription expiry checks, messaging personalization and service-level calendar tests together. No production deployment was performed. PR #328 was open for review with auto-merge off.
+
+All 1,395 unit tests, 11 offline migration tests and 74 focused Nairobi integration tests with tenant routing passed locally. In Chromium, two synthetic signed backoffice sessions submitted batch A at desktop width and reviewed it at mobile width. Batch B remained independent. This exercised the local UI, proxy and database. It does not supply live approval or verify hosted sign-in.
 
 ## Next P0 work
 

@@ -4,6 +4,8 @@
  * (OPTIMIZATION_CLEANUP_AUDIT.md High #9).
  */
 
+import { reverseInvoiceReceipt } from '@/lib/billing/reverse-invoice-receipt';
+import { logPaymentEvent } from './mpesa-spine.service';
 import { withAdminDb } from '@/lib/db';
 import { assertSafaricomIp } from './daraja.service';
 import { handleSTKCallback, runStkPostCommitEffects, type StkCallbackBody } from './mpesa-stk.service';
@@ -105,6 +107,7 @@ export async function handleReversalResult(body: Record<string, unknown>, caller
 
   type RawResult = {
     Result?: {
+      TransactionID?: string;
       ResultCode?: number;
       ResultDesc?: string;
       OriginatorConversationID?: string;
@@ -118,82 +121,102 @@ export async function handleReversalResult(body: Record<string, unknown>, caller
   const origId = r.OriginatorConversationID ?? '';
   const success = r.ResultCode === 0;
   const get = (k: string) => r.ResultParameters?.ResultParameter?.find((p) => p.Key === k)?.Value;
-  const receiptValue = get('TransactionReceipt');
-  const reversalReceipt = typeof receiptValue === 'string' ? receiptValue : null;
+  const receipt = get('TransactionReceipt') ?? r.TransactionID;
+  if (!origId || typeof r.ResultCode !== 'number' || (success && (typeof receipt !== 'string' || !receipt.trim())))
+    return;
 
   await withAdminDb(async (db) => {
-    const { rows: revRows } = await db.query<{
+    // TransactionReceipt can identify the reversal itself. Only our matching
+    // request identifies the original receipt and group to reverse.
+    const {
+      rows: [rev],
+    } = await db.query<{
       id: string;
       group_id: string;
       original_receipt_number: string;
+      amount: string;
       status: string;
     }>(
-      `SELECT id, group_id, original_receipt_number, status
-       FROM mpesa_reversals WHERE originator_conversation_id=$1 FOR UPDATE`,
+      `SELECT id,group_id,original_receipt_number,amount,status FROM mpesa_reversals
+        WHERE originator_conversation_id=$1 FOR UPDATE`,
       [origId],
     );
-    const rev = revRows[0];
-    if (!success && rev?.status === 'completed') return;
+    if (!rev || rev.status === 'completed' || rev.status === 'cancelled' || (rev.status === 'failed' && !success))
+      return;
 
     const newStatus = success ? 'completed' : 'failed';
-    if (rev && rev.status !== newStatus) {
-      await db.query(
-        `UPDATE mpesa_reversals
-         SET status=$1, reversal_receipt=$2, raw_result=$3, result_received_at=NOW()
-         WHERE id=$4`,
-        [newStatus, reversalReceipt, JSON.stringify(body), rev.id],
+    await db.query(
+      `UPDATE mpesa_reversals
+       SET status=$1, reversal_receipt=$2, raw_result=$3, result_received_at=NOW()
+       WHERE originator_conversation_id=$4`,
+      [newStatus, receipt ?? null, JSON.stringify(body), origId],
+    );
+
+    // Audit reversal status change
+    await db.query(
+      `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
+         VALUES ($1, NULL, $2, 'mpesa_reversal', $3, $4, $5)`,
+      [
+        rev.group_id,
+        'reversal.result',
+        rev.id,
+        JSON.stringify({ status: rev.status }),
+        JSON.stringify({
+          status: newStatus,
+          reversal_receipt: receipt ?? null,
+        }),
+      ],
+    );
+
+    if (success && receipt) {
+      const {
+        rows: [pay],
+      } = await db.query<{ id: string; group_id: string; invoice_id: string | null }>(
+        // Earlier PayBill callbacks created receipts without linking payments.
+        `UPDATE payments p SET status='reversed', allocation_status='reversed',
+            invoice_id=COALESCE(p.invoice_id, (
+              SELECT r.invoice_id FROM payment_receipts r
+              WHERE p.channel='paybill' AND r.group_id=p.group_id AND r.receipt_number=p.mpesa_receipt_number
+                AND r.mpesa_receipt=p.mpesa_receipt_number AND r.amount_paid=p.amount
+            ))
+          WHERE group_id=$1 AND mpesa_receipt_number=$2 AND amount=$3 AND status='completed'
+          RETURNING id, group_id, invoice_id`,
+        [rev.group_id, rev.original_receipt_number, rev.amount],
       );
+      if (!pay) {
+        // Partial or unmatched provider results require reconciliation. Never
+        // undo the entire payment based on a different amount or group.
+        await db.query(`UPDATE mpesa_reversals SET audit_notes=concat_ws(E'\\n',audit_notes,$2::text) WHERE id=$1`, [
+          rev.id,
+          'Reconciliation required. No completed payment matched the group, original receipt and full amount.',
+        ]);
+        return;
+      }
+      if (pay.invoice_id)
+        await reverseInvoiceReceipt(db, pay.group_id, pay.invoice_id, rev.original_receipt_number, rev.amount, rev.id);
+      await logPaymentEvent(db, pay.id, 'reversed', { reversalId: rev.id, receipt });
       await db.query(
         `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
-         VALUES ($1, NULL, $2, 'mpesa_reversal', $3, $4, $5)`,
+           VALUES ($1, NULL, $2, 'payment', $3, $4, $5)`,
         [
-          rev.group_id,
-          'reversal.result',
-          rev.id,
-          JSON.stringify({ status: rev.status }),
-          JSON.stringify({
-            status: newStatus,
-            reversal_receipt: reversalReceipt,
-          }),
+          pay.group_id,
+          'payment.reversed',
+          pay.id,
+          JSON.stringify({ status: 'completed' }),
+          JSON.stringify({ status: 'reversed' }),
         ],
       );
     }
 
-    if (success && rev) {
-      // The callback receipt identifies the reversal. The saved request
-      // identifies which original payment in this group to reverse.
-      const { rows: payRows } = await db.query<{ id: string }>(
-        `UPDATE payments SET status='reversed'
-         WHERE group_id=$1 AND mpesa_receipt_number=$2 AND status='completed'
-         RETURNING id`,
-        [rev.group_id, rev.original_receipt_number],
-      );
-      const pay = payRows[0];
-
-      if (pay) {
-        await db.query(
-          `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
-           VALUES ($1, NULL, $2, 'payment', $3, $4, $5)`,
-          [
-            rev.group_id,
-            'payment.reversed',
-            pay.id,
-            JSON.stringify({ status: 'completed' }),
-            JSON.stringify({ status: 'reversed' }),
-          ],
-        );
-      }
-    }
-
-    if (!success && rev?.status !== 'failed') {
+    if (!success) {
       const { rows: logRows } = await db.query<{ id: string }>(
         `INSERT INTO failed_payment_logs
            (group_id, transaction_type, reference_id, failure_reason, failure_code, raw_data)
          VALUES ($1, 'reversal',$2,$3,$4,$5)
          RETURNING id`,
-        [rev?.group_id ?? null, origId, r.ResultDesc ?? '', String(r.ResultCode ?? ''), JSON.stringify(body)],
+        [rev.group_id, origId, r.ResultDesc ?? '', String(r.ResultCode ?? ''), JSON.stringify(body)],
       );
-      if (logRows[0] && rev) {
+      if (logRows[0]) {
         await db.query(
           `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
            VALUES ($1, NULL, $2, 'failed_payment_log', $3, NULL, $4)`,

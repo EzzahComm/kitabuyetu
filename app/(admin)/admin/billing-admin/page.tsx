@@ -1,5 +1,6 @@
 'use client';
 
+import { Forecast } from './_forecast';
 import { BillingDocuments } from './_documents';
 import { DocumentHistory } from '@/components/billing/document-history';
 import { useAuth } from '@/lib/auth/context';
@@ -108,6 +109,7 @@ function BillingOperations() {
         description="Subscription management, revenue tracking, and invoice oversight"
       />
 
+      <Forecast />
       {/* KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

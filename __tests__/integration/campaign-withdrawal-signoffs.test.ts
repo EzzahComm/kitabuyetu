@@ -6,6 +6,8 @@
  * The service enforces the same rules; these tests prove the database does too,
  * so a code path that forgets them still cannot move money.
  */
+import { campaignWithdrawalsService } from '@/lib/services/campaign-withdrawals.service';
+import { NotFoundError } from '@/lib/utils/errors';
 import { withAdminDb } from '@/lib/db';
 import {
   assertCampaignOfficersComplete,
@@ -62,6 +64,30 @@ describe('campaign officers and withdrawal sign-offs', () => {
 
   afterAll(async () => {
     await resetDatabase();
+  });
+
+  it('estimates a withdrawal only for its own group and creates no withdrawal', async () => {
+    const [campaign] = await rawQuery<{ id: string }>(
+      `INSERT INTO campaigns (group_id,title,slug,account_code,story,target_amount,status,created_by,reviewed_by,reviewed_at,payout_method,payout_phone)
+      VALUES ($1,'Water','water-preview','CH123456','Story',50000,'active',$2,$2,now(),'phone','254712345678') RETURNING id`,
+      [groupId, treasurerId],
+    );
+    const estimate = await campaignWithdrawalsService.estimate(
+      { groupId, userId: treasurerId, role: 'treasurer' },
+      campaign.id,
+      1000,
+    );
+    expect(estimate.platformFeeAmount).toBe(40);
+    expect(estimate.netAmount).toBe(960 - estimate.mpesaChargeAmount);
+    const other = await createTestGroup('treasurer');
+    await expect(
+      campaignWithdrawalsService.estimate(
+        { groupId: other.groupId, userId: other.officerId, role: 'treasurer' },
+        campaign.id,
+        1000,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(await rawQuery('SELECT id FROM campaign_withdrawals WHERE campaign_id=$1', [campaign.id])).toEqual([]);
   });
 
   describe('officer status', () => {
