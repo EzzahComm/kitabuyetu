@@ -140,7 +140,7 @@ async function resolve(db: PoolClient, id: string) {
  extract(epoch from greatest(c.trial_ends_at,c.paid_until))::text AS cycle,
  ceil(extract(epoch from(greatest(c.trial_ends_at,c.paid_until)-now()))/86400)::int AS remaining,
  coalesce(c.paid_until>=c.trial_ends_at,false) AS paid,coalesce(c.grace_days,5) AS grace,
- EXISTS(SELECT FROM enterprise_invoices i WHERE i.organization_id=o.id AND i.settled_at IS NULL AND i.due_at=greatest(c.trial_ends_at,c.paid_until)) AS invoice,
+ EXISTS(SELECT FROM enterprise_invoices i WHERE i.organization_id=o.id AND i.settled_at IS NULL AND NOT i.review_required AND (i.subscription_id IS NULL OR i.subscription_id=s.id) AND i.due_at=greatest(c.trial_ends_at,c.paid_until)) AS invoice,
  (SELECT i.reference FROM enterprise_invoices i WHERE i.organization_id=o.id AND i.settled_at>=greatest(p.changed_at,now()-interval '24 hours')
  AND NOT EXISTS(SELECT FROM enterprise_wa_messages w WHERE w.membership_id=p.membership_id AND w.milestone='receipt' AND w.cycle=i.reference AND w.status<>'queued')
  ORDER BY i.settled_at LIMIT 1) AS receipt

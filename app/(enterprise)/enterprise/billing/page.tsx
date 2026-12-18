@@ -42,7 +42,10 @@ export default function OrganizationBillingPage() {
     queryFn: organizationApi.subscriptionBilling,
     refetchInterval: 15000,
   });
-  const prompt = useMutation({ mutationFn: () => organizationApi.payInvoice(phone) });
+  const prompt = useMutation({
+    mutationFn: () => organizationApi.payInvoice(phone),
+    onSuccess: () => billing.refetch(),
+  });
   const account = billing.data;
 
   const { data, isLoading } = useQuery({
@@ -78,14 +81,12 @@ export default function OrganizationBillingPage() {
           {billing.isLoading && 'Loading subscription status…'}
           {billing.isError && 'Subscription status could not be loaded.'}
           {account?.state === 'trial' && (
-            <>
-              Free trial through {formatDate(account.trial_ends_at!)}. We will email your PDF invoice when the trial
-              ends.
-            </>
+            <>Trial ends {formatDate(account.trial_ends_at!)}. Early payment preserves your remaining trial time.</>
           )}
           {account?.state === 'paid' && <>Paid through {formatDate(account.paid_until!)}.</>}
           {account?.state === 'complimentary' && 'Your plan has no monthly charge.'}
           {account?.state === 'unassigned' && 'Contact Kitabu Yetu to assign a plan.'}
+          {account?.needs_review && <p>Contact support to reconcile this invoice before making another payment.</p>}
           {account?.reference && (
             <>
               <h2 className="font-semibold">
@@ -99,17 +100,27 @@ export default function OrganizationBillingPage() {
                   Invoice {account.reference}
                 </a>
               </h2>
-              <p>
-                Pay {formatKES(account.balance!)} to M-Pesa PayBill {account.paybill} using account {account.reference}{' '}
-                to unlock access.
-              </p>
-              <Label htmlFor="invoice-phone">M-Pesa phone number</Label>
-              <Input id="invoice-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-              <Button disabled={!phone || prompt.isPending} onClick={() => prompt.mutate()}>
-                Request STK push
-              </Button>
-              {prompt.isSuccess && <p>Check your phone for the M-Pesa prompt.</p>}
-              {prompt.isError && <p>{prompt.error.message}</p>}
+              {account.prompt_pending ? (
+                <p role="status">An M-Pesa request is being checked. Wait for confirmation before paying again.</p>
+              ) : (
+                <>
+                  <p>
+                    Due {formatDate(account.due_at!)}. Pay {formatKES(account.balance!)} to M-Pesa PayBill{' '}
+                    {account.paybill} using account {account.reference} for one month of Enterprise access.
+                  </p>
+                  {account.can_prompt && (
+                    <>
+                      <Label htmlFor="invoice-phone">M-Pesa phone number</Label>
+                      <Input id="invoice-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                      <Button disabled={!phone || prompt.isPending} onClick={() => prompt.mutate()}>
+                        Request STK push
+                      </Button>
+                      {prompt.isSuccess && <p>Check your phone for the M-Pesa prompt.</p>}
+                      {prompt.isError && <p>{prompt.error.message}</p>}
+                    </>
+                  )}
+                </>
+              )}
             </>
           )}
         </CardContent>

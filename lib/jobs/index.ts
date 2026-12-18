@@ -204,6 +204,12 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     },
   );
 
+  if (process.env.ENTERPRISE_BILLING_LIFECYCLE_ENABLED === 'true')
+    queued.enterprise_reconcile = await safe(
+      'enterprise_reconcile',
+      {},
+      { priority: 5, dedup_key: 'enterprise_reconcile' },
+    );
   queued.mpesa_reconcile = await safe(
     'mpesa_reconcile',
     {},
@@ -407,6 +413,12 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     // billing_accounts, and checking the books mid-adjustment would report
     // drift that is really just ordering. Read-only and report-only, so a low
     // priority is right — it must never displace a send or a reminder.
+    if (process.env.ENTERPRISE_BILLING_LIFECYCLE_ENABLED === 'true')
+      queued.enterprise_invoice_audit = await safe(
+        'enterprise_invoice_audit',
+        {},
+        { priority: 2, dedup_key: `enterprise_invoice_audit:${dateStr}` },
+      );
     queued.sms_credit_reconciliation = await safe(
       'sms_credit_reconciliation',
       {},

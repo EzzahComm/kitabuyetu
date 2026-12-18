@@ -1,3 +1,4 @@
+import { graceEndSql } from './enterprise-period';
 import { Resolver } from 'node:dns/promises';
 import { z } from 'zod';
 import { withAdminDb, withDb, type TenantContext } from '@/lib/db';
@@ -124,7 +125,7 @@ export async function publicBrand(input: string): Promise<PortalBrand | null> {
  JOIN organization_subscriptions s ON s.organization_id=o.id AND s.status='active' AND s.plan_type='premium_plus' AND s.white_label_branding
  JOIN enterprise_coverage c ON c.organization_id=o.id
  WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
- AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())
+ AND (s.monthly_fee=0 OR ${graceEndSql()}>now())
  AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)`,
         [host, managedOwner],
       )

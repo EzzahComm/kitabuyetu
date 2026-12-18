@@ -6,6 +6,8 @@ export type JobType =
   | 'enterprise_wa_scan'
   | 'enterprise_wa_send'
   | 'platform_delivery'
+  | 'enterprise_invoice_audit'
+  | 'enterprise_reconcile'
   | 'enterprise_invoice'
   | 'enterprise_webhook_delivery'
   | 'email_campaign_process' // Process due email schedules (every 5 min)

@@ -25,6 +25,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { DomainSettings } from '@/components/enterprise/domain-settings';
 import { CustomerSetup } from '@/components/enterprise/customer-setup';
+import { BillingExceptions } from '@/components/enterprise/billing-exceptions';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusPill } from '@/components/shared/status-pill';
@@ -423,6 +424,7 @@ export default function OrganizationDetailPage({ params }: { params: Promise<{ i
       </PageHeader>
 
       <CustomerSetup organizationId={id} />
+      {org.canEditStaff && <BillingExceptions id={id} />}
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

@@ -70,6 +70,14 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       const { deliverPlatformEvent } = await import('@/lib/services/platform-delivery');
       return deliverPlatformEvent(job.payload);
     }
+    case 'enterprise_invoice_audit': {
+      const { auditEnterpriseInvoices } = await import('@/lib/services/enterprise-reconciliation');
+      return auditEnterpriseInvoices();
+    }
+    case 'enterprise_reconcile': {
+      const { checkEnterprisePrompt } = await import('@/lib/services/enterprise-reconciliation');
+      return checkEnterprisePrompt();
+    }
     case 'enterprise_invoice': {
       const { sendEnterpriseInvoice } = await import('@/lib/services/enterprise-billing.service');
       return sendEnterpriseInvoice();
