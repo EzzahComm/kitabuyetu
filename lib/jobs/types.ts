@@ -2,6 +2,7 @@ export type JobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export type JobType =
   | 'billing_document'
+  | 'customer_health_refresh'
   | 'platform_delivery'
   | 'enterprise_invoice'
   | 'enterprise_webhook_delivery'

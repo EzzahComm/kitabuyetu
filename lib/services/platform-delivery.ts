@@ -5,7 +5,8 @@ import { insertJob } from '@/lib/jobs/db';
 
 const destinations = ['clickup', 'slack', 'sheets'] as const;
 type Destination = (typeof destinations)[number];
-type EventType = 'trial.started' | 'invoice.settled';
+type EventType =
+  'trial.started' | 'invoice.settled' | 'customer.health_changed' | 'customer.followup' | 'onboarding.completed';
 interface Delivery {
   id: string;
   organization_id: string;
