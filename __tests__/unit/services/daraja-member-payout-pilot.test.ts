@@ -1,3 +1,5 @@
+export {};
+
 const mockPost = jest.fn();
 const mockCreate = jest.fn(() => ({ post: mockPost }));
 const mockOAuth = jest.fn();
