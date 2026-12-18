@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, DM_Mono } from 'next/font/google';
-import Script from 'next/script';
 import './globals.css';
 import { Providers } from '@/providers';
 import { SpeedInsights } from '@vercel/speed-insights/next';
@@ -123,19 +122,12 @@ gtag('js', new Date());
 gtag('config', '${GOOGLE_TAG_ID}');`,
           }}
         />
+        {process.env.VERCEL_ENV === 'production' && (
+          <script dangerouslySetInnerHTML={{ __html: `function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"39e4f260ce2544ed43051aa3ff0c78d3"})});` }} />
+        )}
       </head>
       <body className={`${inter.variable} ${dmMono.variable} font-sans antialiased`}>
         <Providers>{children}</Providers>
-        <Script id="metricool-tracker" strategy="afterInteractive">
-          {`(() => {
-            if (window.location.hostname !== 'kitabuyetu.co.ke' &&
-                window.location.hostname !== 'www.kitabuyetu.co.ke') return;
-            const script = document.createElement('script');
-            script.src = 'https://tracker.metricool.com/resources/be.js';
-            script.onload = () => window.beTracker.t({ hash: '39e4f260ce2544ed43051aa3ff0c78d3' });
-            document.head.appendChild(script);
-          })();`}
-        </Script>
         <SpeedInsights />
       </body>
     </html>
