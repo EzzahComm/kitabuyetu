@@ -83,6 +83,11 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   // the handler it guards and does the right thing the moment either
   // feature is actually used, with zero risk of silently orphaning future
   // work the way removing the enqueue outright would.
+  if (
+    process.env.PLATFORM_CLICKUP_ENABLED === 'true' &&
+    (process.env.CLICKUP_BOOTSTRAP === 'true' || process.env.CLICKUP_SALES === 'true')
+  )
+    queued.clickup_scan = await safe('clickup_scan', {}, { dedup_key: 'clickup_scan' });
   if (hour >= 8 && process.env.CUSTOMER_HEALTH_ENABLED === 'true') {
     queued.customer_health_refresh = await safe(
       'customer_health_refresh',

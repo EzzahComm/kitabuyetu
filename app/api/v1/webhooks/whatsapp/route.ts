@@ -101,6 +101,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           return new NextResponse('Try again later', { status: 503 });
         }
       }
+      if (process.env.PLATFORM_CLICKUP_ENABLED === 'true' && process.env.CLICKUP_SUPPORT === 'true') {
+        const { queueSupport } = await import('@/lib/services/platform-clickup');
+        try {
+          for (const message of messages.data.messages) await queueSupport(message);
+        } catch {
+          return new NextResponse('Try again later', { status: 503 });
+        }
+      }
       if (process.env.WHATSAPP_INBOUND_ENABLED === 'true') {
         const { inbound } = await import('@/lib/communications/settlement');
         for (const message of messages.data.messages) await inbound(message, phoneId);

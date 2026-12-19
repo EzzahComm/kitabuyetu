@@ -57,6 +57,8 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       if (!result.success) throw new Error(result.error || 'Billing email failed');
       return { message: result.dryRun ? 'Billing email dry run' : 'Billing email accepted', provider: result.provider };
     }
+    case 'clickup_scan':
+      return (await import('@/lib/services/platform-clickup')).scanClickUp();
     case 'customer_health_refresh': {
       const { refreshCustomerHealth } = await import('@/lib/services/customer-health');
       return refreshCustomerHealth();

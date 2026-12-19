@@ -6,8 +6,14 @@ import { insertJob } from '@/lib/jobs/db';
 const destinations = ['clickup', 'slack', 'sheets'] as const;
 type Destination = (typeof destinations)[number];
 type EventType =
-  'trial.started' | 'invoice.settled' | 'customer.health_changed' | 'customer.followup' | 'onboarding.completed';
-interface Delivery {
+  | 'clickup.bootstrap'
+  | 'clickup.support'
+  | 'trial.started'
+  | 'invoice.settled'
+  | 'customer.health_changed'
+  | 'customer.followup'
+  | 'onboarding.completed';
+export interface Delivery {
   id: string;
   organization_id: string;
   event_type: EventType;
@@ -18,13 +24,14 @@ interface Delivery {
 type Adapters = Partial<Record<Destination, (delivery: Readonly<Delivery>) => Promise<void>>>;
 // Only register provisioned adapters. They must use delivery.id as their stable
 // idempotency key and scope all source lookups by organization_id.
-const adapters: Adapters = {};
+const adapters: Adapters = { clickup: async (d) => (await import('./platform-clickup')).syncClickUp(d) };
 function enabled(destination: Destination) {
   return process.env['PLATFORM_' + destination.toUpperCase() + '_ENABLED'] === 'true';
 }
 
 export async function enqueuePlatformEvent(db: PoolClient, org: string, type: EventType, key: string) {
   for (const destination of destinations.filter(enabled)) {
+    if (type.startsWith('clickup.') && destination !== 'clickup') continue;
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO platform_integration_deliveries (organization_id,event_type,entity_key,destination)
        VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id`,
