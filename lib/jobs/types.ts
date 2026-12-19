@@ -2,6 +2,7 @@ export type JobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export type JobType =
   | 'billing_document'
+  | 'slack_digest'
   | 'clickup_scan'
   | 'customer_health_refresh'
   | 'enterprise_wa_scan'

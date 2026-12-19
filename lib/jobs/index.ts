@@ -59,6 +59,18 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   const fiveMinBucket = Math.floor(nairobiNow.getUTCMinutes() / 5);
 
   const queued: Record<string, string | null> = {};
+  if (hour === 8 && process.env.PLATFORM_SLACK_ENABLED === 'true' && process.env.KY_SLACK_DIGESTS === 'true') {
+    for (const period of day === 1 ? ['daily', 'weekly'] : ['daily']) {
+      const recorded = await withAdminDb(
+        async (db) =>
+          (await db.query('SELECT 1 FROM platform_slack_receipts WHERE message_key=$1', [period + ':' + dateStr]))
+            .rowCount,
+      ).catch(() => null);
+      if (recorded) continue;
+      const key = 'slack_digest:' + period + ':' + dateStr;
+      queued[key] = await safe('slack_digest', { period, date: dateStr }, { dedup_key: key, max_attempts: 5 });
+    }
+  }
 
   // ── Every 5 minutes — payload-free self-idempotent sweeps ────────
   //

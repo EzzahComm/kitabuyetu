@@ -24,7 +24,10 @@ export interface Delivery {
 type Adapters = Partial<Record<Destination, (delivery: Readonly<Delivery>) => Promise<void>>>;
 // Only register provisioned adapters. They must use delivery.id as their stable
 // idempotency key and scope all source lookups by organization_id.
-const adapters: Adapters = { clickup: async (d) => (await import('./platform-clickup')).syncClickUp(d) };
+const adapters: Adapters = {
+  slack: async (d) => (await import('./platform-slack')).sendSlackAlert(d),
+  clickup: async (d) => (await import('./platform-clickup')).syncClickUp(d),
+};
 function enabled(destination: Destination) {
   return process.env['PLATFORM_' + destination.toUpperCase() + '_ENABLED'] === 'true';
 }
