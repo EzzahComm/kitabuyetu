@@ -4,7 +4,7 @@ import type { Delivery } from './platform-delivery';
 
 const enabled = () => process.env.PLATFORM_SLACK_ENABLED === 'true';
 const failure = () => new Error('Slack delivery unavailable');
-async function send(key: string, route: 'SUCCESS' | 'FINANCE' | 'MANAGEMENT', text: string) {
+async function send(key: string, route: 'SUCCESS' | 'FINANCE' | 'MANAGEMENT' | 'MARKETING', text: string) {
   const token = process.env.KY_SLACK_BOT_TOKEN;
   const channel = process.env['KY_SLACK_' + route + '_CHANNEL'];
   if (!enabled() || !token || !channel || !/^C[A-Z0-9]{8,}$/.test(channel)) throw failure();
@@ -157,4 +157,8 @@ export async function sendSlackDigest(payload: unknown) {
     ].join('\n'),
   );
   return { message: 'Slack digest delivered' };
+}
+
+export function editorialNotice(id: string, label: string) {
+  return send('social:' + id, 'MARKETING', label + ' · Review in Kitabu Yetu at /admin/marketing/social · ' + id);
 }

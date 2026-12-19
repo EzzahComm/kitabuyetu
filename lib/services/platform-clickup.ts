@@ -209,3 +209,9 @@ export async function scanClickUp() {
   }
   return { message: 'ClickUp scan completed' };
 }
+
+export async function editorialTask(id: string, label: string, description: string) {
+  const list = process.env.CLICKUP_MARKETING_LIST;
+  await verifyList(list, 'Marketing');
+  return task(list, 'social:' + id, label, description);
+}

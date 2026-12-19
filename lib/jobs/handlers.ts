@@ -57,6 +57,8 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       if (!result.success) throw new Error(result.error || 'Billing email failed');
       return { message: result.dryRun ? 'Billing email dry run' : 'Billing email accepted', provider: result.provider };
     }
+    case 'social_editorial':
+      return (await import('@/lib/services/social-editorial')).runEditorial(job.payload);
     case 'sheets_sync':
       return (await import('@/lib/services/platform-sheets')).syncWorkbook(job.payload);
     case 'slack_digest':

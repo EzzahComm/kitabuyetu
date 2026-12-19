@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 
 const pages = [
   { id: 'outreach', label: 'Enterprise Outreach', href: '/admin/marketing/enterprise-outreach' },
+  { id: 'social', label: 'Social review', href: '/admin/marketing/social' },
   { id: 'newsletter', label: 'Newsletter', href: '/admin/newsletter' },
 ] as const;
 
@@ -16,7 +17,7 @@ export function MarketingNav({ active }: { active: (typeof pages)[number]['id'] 
   return (
     <nav aria-label="Marketing" className="flex flex-wrap gap-2 border-b pb-2">
       {pages
-        .filter((page) => page.id !== 'outreach' || canReview)
+        .filter((page) => page.id === 'newsletter' || canReview)
         .map((page) => (
           <Link
             key={page.id}
