@@ -1,3 +1,4 @@
+import { isWhatsAppConfigured } from '@/lib/integrations/whatsapp-client';
 import { withAdminDb } from '@/lib/db';
 
 type Snapshot = {
@@ -81,6 +82,7 @@ export async function operations(userId: string, role: string, days: number) {
       whatsapp:
         enabled('WHATSAPP_LIFECYCLE_ENABLED') &&
         enabled('WHATSAPP_LIFECYCLE_SENDS') &&
+        isWhatsAppConfigured() &&
         enabled('WHATSAPP_TEMPLATE_SENDS_ENABLED'),
       social: enabled('KY_SOCIAL_ENABLED'),
       handoff: enabled('KY_SOCIAL_ENABLED') && enabled('KY_SOCIAL_HANDOFF_ENABLED'),

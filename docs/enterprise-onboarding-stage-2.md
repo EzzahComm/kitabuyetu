@@ -18,7 +18,7 @@ Accounts younger than three days are New. Afterwards the bands start at 80 Healt
 
 ## Operations
 
-The existing scheduler queues a deduplicated customer_health_refresh job on ticks from 08:00 through 23:59 Africa/Nairobi. Each job checks at most 20 due records using row locks. Late or missed records remain eligible on the next run. The platform-only table stores the latest assessment and first completion time. A band or inactivity change, including the first assessment, raises customer.health_changed. First completion raises onboarding.completed. Continuing risk raises customer.followup at most once every seven days. Follow-up time records eligibility, not proof of delivery. Disabled destinations get no backlog.
+The existing scheduler queues a deduplicated customer_health_refresh job on ticks from 08:00 through 23:59 Africa/Nairobi. Each job checks up to two pages of 20 due records, releasing row locks between pages and skipping the second page when ten seconds or less remain in the tick. Late or missed records remain eligible on the next run. The platform-only table stores the latest assessment and first completion time. A band or inactivity change, including the first assessment, raises customer.health_changed. First completion raises onboarding.completed. Continuing risk raises customer.followup at most once every seven days. Follow-up time records eligibility, not proof of delivery. Disabled destinations get no backlog.
 
 For pilot verification, obtain separate approval for read-only production access. Match each pilot by verified organisation UUID and check the following against signed agreements. Never infer a start date for legacy coverage or apply a trial reset.
 

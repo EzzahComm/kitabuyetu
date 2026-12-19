@@ -1,3 +1,4 @@
+import { scanDuePages } from './lifecycle-scan';
 import { shouldPauseScheduledSmsJob, shouldPauseScheduledBulkSms } from '@/lib/services/sms-dispatch-policy';
 /**
  * Job handlers — one function per JobType.
@@ -67,12 +68,12 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       return (await import('@/lib/services/platform-clickup')).scanClickUp();
     case 'customer_health_refresh': {
       const { refreshCustomerHealth } = await import('@/lib/services/customer-health');
-      return refreshCustomerHealth();
+      return scanDuePages(refreshCustomerHealth, 20);
     }
     case 'enterprise_wa_scan':
     case 'enterprise_wa_send': {
       const { scanLifecycle, sendLifecycle } = await import('@/lib/services/enterprise-whatsapp');
-      return job.type === 'enterprise_wa_scan' ? scanLifecycle() : sendLifecycle(job.payload);
+      return job.type === 'enterprise_wa_scan' ? scanDuePages(scanLifecycle, 25) : sendLifecycle(job.payload);
     }
     case 'platform_delivery': {
       const { deliverPlatformEvent } = await import('@/lib/services/platform-delivery');

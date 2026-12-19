@@ -38,7 +38,7 @@ Include an opt-out footer on onboarding and promotional templates. Confirm conte
 
 ## Scheduling and recovery
 
-The existing Nairobi scheduler initiates scans from 08:00 to 19:59. Queued work may finish later. Each scan claims at most 25 preferences and schedules the next check after 15 minutes. Monitor backlog for larger deployments. The scan requires the existing configured WhatsApp client, WHATSAPP_LIVE_SENDS, WHATSAPP_TEMPLATE_SENDS_ENABLED and both lifecycle flags. No wallet intent, hold, credit or debit is created.
+The existing Nairobi scheduler initiates scans from 08:00 to 19:59. Queued work may finish later. Each job scans up to two pages of 25 preferences, skipping the second page if ten seconds or less remain in the tick. Each preference becomes eligible again after 15 minutes. Monitor backlog for larger deployments. The scan requires the existing configured WhatsApp client, WHATSAPP_LIVE_SENDS, WHATSAPP_TEMPLATE_SENDS_ENABLED and both lifecycle flags. No wallet intent, hold, credit or debit is created.
 
 Trial days 0, 3, 7, 14, 30 and 45 use the stored start. Missing start dates suppress age-based messages. Setup and progress reminders require Stage 2 health snapshots. Completion suppresses incomplete setup tips. Invoice notices require an actual unpaid invoice. Stage 4 will provide advance invoices. Payment confirmations use settled invoices from the last 24 hours since the latest preference change and take priority. Renewals use the paid-through date. No automatic activation or grace-period change occurs here.
 
