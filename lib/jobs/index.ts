@@ -59,6 +59,12 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   const fiveMinBucket = Math.floor(nairobiNow.getUTCMinutes() / 5);
 
   const queued: Record<string, string | null> = {};
+  if (process.env.PLATFORM_SHEETS_ENABLED === 'true' && fiveMinBucket % 3 === 0) {
+    for (const book of ['success', 'finance', 'marketing']) {
+      const key = 'sheets_sync:' + book;
+      queued[key] = await safe('sheets_sync', { book }, { dedup_key: key, max_attempts: 5 });
+    }
+  }
   if (hour === 8 && process.env.PLATFORM_SLACK_ENABLED === 'true' && process.env.KY_SLACK_DIGESTS === 'true') {
     for (const period of day === 1 ? ['daily', 'weekly'] : ['daily']) {
       const recorded = await withAdminDb(

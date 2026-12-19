@@ -34,6 +34,8 @@ function enabled(destination: Destination) {
 
 export async function enqueuePlatformEvent(db: PoolClient, org: string, type: EventType, key: string) {
   for (const destination of destinations.filter(enabled)) {
+    // Sheets reconciles complete snapshots on a separate schedule, including deletions.
+    if (destination === 'sheets') continue;
     if (type.startsWith('clickup.') && destination !== 'clickup') continue;
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO platform_integration_deliveries (organization_id,event_type,entity_key,destination)
