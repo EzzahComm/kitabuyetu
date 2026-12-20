@@ -11,7 +11,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   return withMemberPayoutAccess(req, async (ctx) => {
     try {
       const params = MemberPayoutListSchema.parse(Object.fromEntries(req.nextUrl.searchParams));
-      return ok(await disbursementsService.list(ctx, { ...params, kind: 'member_payout' }));
+      const { memberPayoutAvailability } = await import('@/lib/services/member-payout-b2c-pilot.service');
+      const list = await disbursementsService.list(ctx, { ...params, kind: 'member_payout' });
+      return ok({ ...list, availability: memberPayoutAvailability(ctx.groupId) });
     } catch (err) {
       return handleError(err);
     }

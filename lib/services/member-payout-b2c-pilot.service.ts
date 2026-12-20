@@ -24,6 +24,7 @@ function pilotConfig(): PilotConfig | null {
   const environment = process.env.MPESA_ENV;
   if (environment !== 'sandbox' && environment !== 'production') return null;
   const live = environment === 'production';
+  if (live !== (process.env.VERCEL_ENV === 'production')) return null;
   const groupList = live
     ? process.env.MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS
     : process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS;
@@ -75,14 +76,23 @@ export function isMemberPayoutCallback(id: string, kind: CallbackKind, token: st
   );
 }
 
-export async function queueMemberPayoutPilot(db: PoolClient, payout: DisbursementRow, phone: string | null) {
+export function memberPayoutAvailability(groupId: string) {
+  return { enabled: pilotConfig()?.groups.includes(groupId) ?? false, maxAmount: MAX_PILOT_PAYOUT };
+}
+
+export function assertMemberPayoutAvailable(groupId: string, amount: number) {
   const config = pilotConfig();
-  if (!config?.groups.includes(payout.group_id))
+  if (!config?.groups.includes(groupId))
     throw new ValidationError('The Daraja payout pilot is unavailable for this group');
-  const amount = Number(payout.amount);
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_PILOT_PAYOUT) {
     throw new ValidationError(`The payout pilot accepts whole-shilling payouts up to KES ${MAX_PILOT_PAYOUT}`);
   }
+  return config;
+}
+
+export async function queueMemberPayoutPilot(db: PoolClient, payout: DisbursementRow, phone: string | null) {
+  const amount = Number(payout.amount);
+  const config = assertMemberPayoutAvailable(payout.group_id, amount);
   if (!phone || normalizePhone(phone) !== normalizePhone(payout.phone)) {
     throw new ValidationError('The member’s registered number changed. Decline this request and submit it again.');
   }

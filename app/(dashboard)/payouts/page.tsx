@@ -226,11 +226,13 @@ export default function DisbursementsPage() {
   if (filterTo) listParams.set('to', filterTo);
   const listQuery = listParams.toString();
 
-  const payoutsQ = useQuery<PaginatedResult<PayoutRow>>({
-    queryKey: ['payouts', 'list', listQuery],
-    queryFn: () => api.get<PaginatedResult<PayoutRow>>(`/member-payouts?${listQuery}`),
+  type PayoutList = PaginatedResult<PayoutRow> & { availability: { enabled: boolean; maxAmount: number } };
+  const payoutsQ = useQuery<PayoutList>({
+    queryKey: ['payouts', 'list', tenantUser?.groupId, listQuery],
+    queryFn: () => api.get<PayoutList>(`/member-payouts?${listQuery}`),
     enabled: canAccess,
   });
+  const availability = payoutsQ.data?.availability;
   const reconQ = useQuery<Reconciliation>({
     queryKey: ['payouts', 'reconciliation'],
     queryFn: () => api.get<Reconciliation>('/member-payouts/reconciliation'),
@@ -277,7 +279,8 @@ export default function DisbursementsPage() {
   const amountError = (() => {
     if (!amount) return null;
     if (!/^\d+$/.test(amount) || amt <= 0) return 'Enter a whole-shilling amount greater than zero';
-    if (amt > 250_000) return 'At most KES 250,000 per disbursement';
+    if (availability && amt > availability.maxAmount)
+      return `At most ${formatKES(availability.maxAmount)} per disbursement`;
     if (groupAvailable !== null && amt > groupAvailable) {
       return `Exceeds available group funds (${formatKES(groupAvailable)})`;
     }
@@ -287,7 +290,8 @@ export default function DisbursementsPage() {
     if (elig && method === 'mpesa' && !elig.phone) return 'This member has no registered phone for M-Pesa';
     return null;
   })();
-  const formIncomplete = !memberId || !elig || amt <= 0 || !!amountError || description.trim().length < 3;
+  const formIncomplete =
+    !availability?.enabled || !memberId || !elig || amt <= 0 || !!amountError || description.trim().length < 3;
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['payouts'] });
 
@@ -394,7 +398,7 @@ export default function DisbursementsPage() {
         title="Disbursements"
         description="Pay a member from group funds. The chairperson or secretary initiates, the treasurer approves and Kitabu Yetu signs off — then the group and member ledgers post together."
         actions={
-          canInitiate ? (
+          canInitiate && availability?.enabled ? (
             <Button onClick={openCreate}>
               <Send size={15} className="mr-2" /> New disbursement
             </Button>
@@ -402,6 +406,11 @@ export default function DisbursementsPage() {
         }
       />
 
+      {availability && !availability.enabled && (
+        <p role="status" className="text-sm text-muted-foreground">
+          New M-Pesa member payouts are paused for this group. You can still review existing requests.
+        </p>
+      )}
       <WhatsAppPaymentApprovals />
 
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">

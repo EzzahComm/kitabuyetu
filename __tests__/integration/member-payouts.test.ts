@@ -227,7 +227,7 @@ describe('member disbursements', () => {
     );
     g = await makeGroup();
     other = await makeGroup();
-    process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = g.groupId;
+    process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = [g.groupId, other.groupId].join(',');
     process.env.MPESA_B2C_SHORTCODE = '600000';
     process.env.MPESA_CALLBACK_BASE_URL = 'https://sandbox-callback.example';
     process.env.MPESA_CALLBACK_TOKEN = 'test-pilot-callback-secret';
@@ -516,12 +516,25 @@ describe('member disbursements', () => {
   // ─── Duplicates and concurrency ─────────────────────────────────────────
 
   describe('duplicates and concurrency', () => {
+    it('rejects unlisted groups and oversized amounts before reserving funds', async () => {
+      const prior = await cash(g.groupId);
+      expect((await initiate(g, chair, { amount: 1001 })).status).toBe(422);
+      const groups = process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS!;
+      try {
+        process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = other.groupId;
+        expect((await initiate(g, chair, { amount: 100 })).status).toBe(422);
+      } finally {
+        process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = groups;
+      }
+      expect(await cash(g.groupId)).toEqual(prior);
+    });
+
     it('a retried submission (same Idempotency-Key) returns the same disbursement, reserved once', async () => {
       const key = crypto.randomUUID();
-      const first = await initiate(g, chair, { amount: 2_000 }, key);
-      const retry = await initiate(g, chair, { amount: 2_000 }, key);
+      const first = await initiate(g, chair, { amount: 200 }, key);
+      const retry = await initiate(g, chair, { amount: 200 }, key);
       expect(retry.json.data?.id).toBe(first.json.data?.id);
-      expect((await cash(g.groupId)).reserved).toBe(2_000);
+      expect((await cash(g.groupId)).reserved).toBe(200);
       expect(emitted('member_payout.requested')).toEqual([first.json.data?.id, first.json.data?.id]);
       await act(g, chair, first.json.data!.id, { action: 'cancel' });
     });
@@ -546,15 +559,20 @@ describe('member disbursements', () => {
     });
 
     it('concurrent requests cannot together exceed the available balance', async () => {
-      // Two reservations of KES 60,000 exceed the group cash balance.
-      const results = await Promise.all([
-        initiate(g, chair, { amount: 60_000 }),
-        initiate(g, secretary, { amount: 60_000 }),
-      ]);
-      expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
-      expect((await cash(g.groupId)).reserved).toBe(60_000);
-      const winnerIdx = results.findIndex((r) => r.status === 200);
-      await act(g, winnerIdx === 0 ? chair : secretary, results[winnerIdx].json.data!.id, { action: 'cancel' });
+      const prior = await cash(g.groupId);
+      await fundGroupCashAccount(g.groupId, 1000);
+      try {
+        const results = await Promise.all([
+          initiate(g, chair, { amount: 600 }),
+          initiate(g, secretary, { amount: 600 }),
+        ]);
+        expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
+        expect((await cash(g.groupId)).reserved).toBe(600);
+        const winnerIdx = results.findIndex((r) => r.status === 200);
+        await act(g, winnerIdx === 0 ? chair : secretary, results[winnerIdx].json.data!.id, { action: 'cancel' });
+      } finally {
+        await fundGroupCashAccount(g.groupId, prior.balance);
+      }
     });
   });
 
@@ -562,7 +580,7 @@ describe('member disbursements', () => {
 
   describe('rejection and cancellation', () => {
     it('treasurer rejection needs a reason, releases the funds, keeps the record and tells the initiator', async () => {
-      const { json } = await initiate(g, chair, { amount: 4_000 });
+      const { json } = await initiate(g, chair, { amount: 400 });
       const id = json.data!.id;
       expect((await act(g, treasurer, id, { action: 'reject' })).status).toBe(422);
       expect((await act(g, treasurer, id, { action: 'reject', reason: 'Not minuted' })).json.data?.status).toBe(
@@ -574,7 +592,7 @@ describe('member disbursements', () => {
     });
 
     it('only the initiator can cancel', async () => {
-      const { json } = await initiate(g, chair, { amount: 4_000 });
+      const { json } = await initiate(g, chair, { amount: 400 });
       const id = json.data!.id;
       expect((await act(g, secretary, id, { action: 'cancel' })).status).toBe(403);
       expect((await act(g, chair, id, { action: 'cancel' })).json.data?.status).toBe('cancelled');
@@ -582,7 +600,7 @@ describe('member disbursements', () => {
     });
 
     it('Kitabu Yetu can decline after the treasurer approved', async () => {
-      const { json } = await initiate(g, chair, { amount: 4_000 });
+      const { json } = await initiate(g, chair, { amount: 400 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       expect((await platform(id, 'reject', 'Supporting minutes missing')).json.data?.status).toBe('rejected');
@@ -667,6 +685,7 @@ describe('member disbursements', () => {
       const liveTreasurer = { id: liveGroup.treasurerId, role: 'treasurer' };
       await fundGroupCashAccount(liveGroup.groupId, 1_000);
       const settings = {
+        VERCEL_ENV: 'production',
         MPESA_ENV: 'production',
         MPESA_MEMBER_PAYOUT_LIVE_ENABLED: 'true',
         MPESA_B2C_SHORTCODE: '700001',
@@ -677,6 +696,13 @@ describe('member disbursements', () => {
       const original = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
       Object.assign(process.env, settings);
       try {
+        process.env.VERCEL_ENV = 'preview';
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
+        process.env.VERCEL_ENV = 'production';
+        process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'false';
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
+        expect((await cash(liveGroup.groupId)).reserved).toBe(0);
+        process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'true';
         const first = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
         const second = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
         await act(liveGroup, liveTreasurer, first, { action: 'approve' });
@@ -712,6 +738,7 @@ describe('member disbursements', () => {
 
         // The production attempt must also remain queued after switching to the sandbox.
         process.env.MPESA_ENV = 'sandbox';
+        process.env.VERCEL_ENV = 'preview';
         process.env.MPESA_B2C_SHORTCODE = '700001';
         process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = liveGroup.groupId;
         await dispatchMemberPayoutPilot(blocked);
@@ -719,7 +746,7 @@ describe('member disbursements', () => {
         expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(calls + 1);
       } finally {
         process.env.MPESA_B2C_SHORTCODE = '600000';
-        process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = g.groupId;
+        process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = [g.groupId, other.groupId].join(',');
         for (const [key, value] of Object.entries(original)) {
           if (value === undefined) delete process.env[key];
           else process.env[key] = value;

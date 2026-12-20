@@ -239,14 +239,20 @@ it('rejects an unmapped top-up and uses the approved asset and B2B command for a
   expect(initiateB2B).toHaveBeenCalledWith(expect.objectContaining({ commandId: 'B2CAccountTopUp' }));
 });
 it('keeps member payouts behind platform sign-off and refuses a different release environment', async () => {
-  const payment = await memberPayoutsService.initiate(chair, {
-    amount: 200,
-    memberId,
-    purpose: 'other',
-    description: 'Emergency support',
-    paymentMethod: 'mpesa',
-    idempotencyKey: randomUUID(),
-  });
+  process.env.MPESA_B2C_SHORTCODE = '600000';
+  process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = chair.groupId;
+  const payment = await memberPayoutsService
+    .initiate(chair, {
+      amount: 200,
+      memberId,
+      purpose: 'other',
+      description: 'Emergency support',
+      paymentMethod: 'mpesa',
+      idempotencyKey: randomUUID(),
+    })
+    .finally(() => {
+      delete process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS;
+    });
   await both((await request(payment.id)).id);
   await sweepWhatsAppPayments();
   expect(initiateB2C).not.toHaveBeenCalled();

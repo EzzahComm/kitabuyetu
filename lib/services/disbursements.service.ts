@@ -191,6 +191,8 @@ export const disbursementsService = {
             `Amount exceeds ${recipient.fullName}'s withdrawable savings (KES ${recipient.withdrawableSavings.toFixed(2)})`,
           );
         }
+        const { assertMemberPayoutAvailable } = await import('./member-payout-b2c-pilot.service');
+        assertMemberPayoutAvailable(ctx.groupId, input.amount);
       }
       const phone = input.member ? (recipient?.phone ?? '') : (input.phone as string);
 
