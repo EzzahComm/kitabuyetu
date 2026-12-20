@@ -8,7 +8,6 @@ import { isValidCallbackToken } from '@/lib/services/daraja.service';
 import { assertAuthFresh } from '@/lib/services/membership-guard';
 import { requirePermission } from '@/lib/auth/permissions';
 import { ok, handleError, errorResponse } from '@/lib/utils/response';
-import { withAdminDb } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { B2CSchema } from '@/lib/validators/mpesa.schema';
 
@@ -80,15 +79,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       return ack();
     }
     // Log callback
-    after(() => {
-      withAdminDb((db) =>
-        db.query(
-          `INSERT INTO mpesa_callbacks (callback_type, caller_ip, body)
-           VALUES ($1,$2,$3)`,
-          [`b2c_${type}`, callerIp, JSON.stringify(body)],
-        ),
-      ).catch(() => {});
-    });
+    try {
+      const { persistGroupPaymentResult } = await import('@/lib/services/group-payment-results.service');
+      await persistGroupPaymentResult('b2c', type, body, callerIp);
+    } catch {
+      logger.error('[daraja] could not persist group payment callback');
+      return new NextResponse('Try again later', { status: 503 });
+    }
 
     // A queue timeout reports an unknown outcome. Keep the reservation for
     // a final result or reconciliation.
@@ -107,13 +104,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
 
       try {
-        await handleVendorPaymentResult(body as unknown as Record<string, unknown>, callerIp);
+        await handleVendorPaymentResult(body as unknown as Record<string, unknown>, callerIp, 'b2c');
       } catch (err) {
         logger.error('[b2c result → vendor payment]', err);
       }
 
       try {
-        await handleCampaignWithdrawalResult(body as unknown as Record<string, unknown>, callerIp);
+        await handleCampaignWithdrawalResult(body as unknown as Record<string, unknown>, callerIp, 'b2c');
       } catch (err) {
         logger.error('[b2c result → campaign withdrawal]', err);
       }

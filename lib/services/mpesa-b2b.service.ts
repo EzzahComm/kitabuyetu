@@ -12,26 +12,45 @@ export async function handleB2BResult(body: Record<string, unknown>, callerIp: s
   type RawResult = {
     Result?: {
       ResultCode?: number;
+      TransactionID?: string;
       OriginatorConversationID?: string;
       ConversationID?: string;
       ResultParameters?: { ResultParameter?: { Key: string; Value: unknown }[] };
     };
   };
   const r = (body as RawResult).Result;
-  if (!r) return;
+  if (
+    !r?.OriginatorConversationID ||
+    !r.ConversationID ||
+    typeof r.ResultCode !== 'number' ||
+    !Number.isSafeInteger(r.ResultCode) ||
+    r.ResultCode < 0
+  )
+    return;
 
   const origId = r.OriginatorConversationID ?? '';
   const success = r.ResultCode === 0;
   const get = (k: string) => r.ResultParameters?.ResultParameter?.find((p) => p.Key === k)?.Value;
-  const receipt = get('TransactionReceipt') as string | undefined;
+  const receipt = get('TransactionReceipt') ?? r.TransactionID;
+  const amount = get('TransactionAmount') ?? get('Amount');
+  if (
+    success &&
+    (typeof receipt !== 'string' ||
+      !receipt.trim() ||
+      (typeof amount !== 'number' && typeof amount !== 'string') ||
+      !Number.isFinite(Number(amount)) ||
+      Number(amount) <= 0)
+  )
+    return;
 
   await withAdminDb(async (db) => {
     // Fetch existing B2B transaction to capture old values
-    const { rows: existingB2b } = await db.query<{ id: string; status: string }>(
-      `SELECT id, status FROM mpesa_b2b_transactions WHERE originator_conversation_id = $1`,
-      [origId],
+    const { rows: existingB2b } = await db.query<{ id: string; status: string; amount: string }>(
+      `SELECT id, status,amount FROM mpesa_b2b_transactions WHERE originator_conversation_id = $1 AND conversation_id=$2 AND status IN ('initiated','pending','timeout') FOR UPDATE`,
+      [origId, r.ConversationID],
     );
 
+    if (existingB2b.length !== 1 || (success && Number(existingB2b[0].amount) !== Number(amount))) return;
     const newStatus = success ? 'completed' : 'failed';
     await db.query(
       `UPDATE mpesa_b2b_transactions
@@ -58,15 +77,15 @@ export async function handleB2BResult(body: Record<string, unknown>, callerIp: s
 
     // Fetch existing transaction to capture old values
     const { rows: existingTx } = await db.query<{ id: string; status: string }>(
-      `SELECT id, status FROM mpesa_transactions WHERE originator_conversation_id = $1`,
-      [origId],
+      `SELECT id, status FROM mpesa_transactions WHERE transaction_type='b2b' AND originator_conversation_id = $1 AND conversation_id=$2 FOR UPDATE`,
+      [origId, r.ConversationID],
     );
 
     await db.query(
       `UPDATE mpesa_transactions
        SET status=$1, mpesa_receipt_number=$2, raw_response=$3, completed_at=NOW()
-       WHERE originator_conversation_id=$4`,
-      [newStatus, receipt ?? null, JSON.stringify(body), origId],
+       WHERE transaction_type='b2b' AND originator_conversation_id=$4 AND conversation_id=$5`,
+      [newStatus, receipt ?? null, JSON.stringify(body), origId, r.ConversationID],
     );
 
     // Record audit log for main transaction (system-triggered)

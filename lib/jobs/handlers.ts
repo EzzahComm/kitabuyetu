@@ -364,9 +364,13 @@ async function handleMpesaReconcile(): Promise<HandlerResult> {
 
 async function handleMpesaReplayCallbacks(): Promise<HandlerResult> {
   const { replayUnprocessedCallbacks } = await import('@/lib/services/mpesa.service');
+  const { replayGroupPaymentResults } = await import('@/lib/services/group-payment-results.service');
+  const { sweepWhatsAppPayments } = await import('@/lib/services/whatsapp-payment-worker.service');
   const { sweepMemberPayoutPilot } = await import('@/lib/services/member-payout-b2c-pilot.service');
   const [result] = await Promise.all([
     replayUnprocessedCallbacks(),
+    replayGroupPaymentResults().catch(() => logger.error('[group-payments] result recovery interrupted')),
+    sweepWhatsAppPayments(),
     sweepMemberPayoutPilot().catch(() => logger.error('[member-payout-b2c] recovery sweep interrupted')),
   ]);
   return { message: 'M-Pesa callback DLQ replay complete', ...flattenResult(result) };

@@ -581,7 +581,8 @@ export async function initiateB2C(
         },
         pilot ? { timeout: 5_000 } : undefined,
       ),
-    pilot ? 1 : 3,
+    // A lost acknowledgement is not safe to retry for any B2C payment.
+    1,
   );
 
   return {
@@ -726,13 +727,15 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
   };
   if (input.requester) payload.Requester = input.requester;
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/b2b/v1/paymentrequest', payload),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>('/mpesa/b2b/v1/paymentrequest', payload),
+    1,
   );
 
   return {

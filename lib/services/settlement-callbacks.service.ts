@@ -11,13 +11,12 @@
  * belong to their table — the existing B2B/B2C routes call every handler for
  * each callback rather than dispatching on type, so "not my row" must mean
  * "do nothing", not "error". That's also what makes a replayed callback
- * harmless: the `WHERE status = 'processing'` guard matches nothing the
+ * harmless: the locked pending-state check matches nothing the
  * second time.
  */
 import { emitWithdrawalEvent, ActivityEventType } from '@/lib/notifications';
 import { withAdminDb } from '@/lib/db';
 import type { PoolClient } from 'pg';
-import { logger } from '@/lib/logger';
 import { assertSafaricomIp } from './daraja.service';
 import { computeB2BCharge, computeB2CCharge } from './mpesa-charges.service';
 import {
@@ -41,6 +40,7 @@ interface WatchdogNotifyInfo {
 
 interface DarajaResult {
   Result?: {
+    TransactionID?: string;
     ResultCode?: number;
     ResultDesc?: string;
     OriginatorConversationID?: string;
@@ -51,14 +51,36 @@ interface DarajaResult {
 
 function parseResult(body: Record<string, unknown>) {
   const r = (body as DarajaResult).Result;
-  if (!r?.OriginatorConversationID) return null;
-  const get = (k: string) => r.ResultParameters?.ResultParameter?.find((p) => p.Key === k)?.Value;
+  if (
+    typeof r?.OriginatorConversationID !== 'string' ||
+    !r.OriginatorConversationID.trim() ||
+    typeof r.ResultCode !== 'number' ||
+    !Number.isSafeInteger(r.ResultCode) ||
+    r.ResultCode < 0
+  )
+    return null;
+  const params = r.ResultParameters?.ResultParameter ?? [];
+  if (!Array.isArray(params)) return null;
+  const get = (key: string) => params.find((p) => p?.Key === key)?.Value;
+  const receipt = get('TransactionReceipt') ?? r.TransactionID;
+  const amount = get('TransactionAmount') ?? get('Amount');
+  if (
+    r.ResultCode === 0 &&
+    (typeof receipt !== 'string' ||
+      !receipt.trim() ||
+      (typeof amount !== 'string' && typeof amount !== 'number') ||
+      !Number.isFinite(Number(amount)) ||
+      Number(amount) <= 0)
+  )
+    return null;
   return {
     origId: r.OriginatorConversationID,
     success: r.ResultCode === 0,
     desc: r.ResultDesc ?? '',
     code: r.ResultCode,
-    receipt: (get('TransactionReceipt') as string | undefined) ?? null,
+    receipt: typeof receipt === 'string' ? receipt.trim() : null,
+    amount: Number(amount),
+    conversation: typeof r.ConversationID === 'string' ? r.ConversationID : null,
   };
 }
 
@@ -88,13 +110,21 @@ export async function handleSettlementB2BResult(body: Record<string, unknown>, c
       amount: string;
     }>(
       `SELECT id, group_id, amount FROM settlement_requests
-       WHERE  originator_conversation_id = $1 AND status = 'processing'
+       WHERE  originator_conversation_id = $1 AND (daraja_conversation_id IS NULL OR daraja_conversation_id=$2)
+         AND (status='processing' OR (status='timed_out' AND reconciled_at IS NULL))
        FOR UPDATE`,
-      [parsed.origId],
+      [parsed.origId, parsed.conversation],
     );
     const row = rows[0];
-    if (!row) return undefined; // not a settlement, or already settled (replayed callback)
+    if (!row || rows.length !== 1) return undefined; // not a settlement, or already settled (replayed callback)
 
+    if (parsed.success) {
+      if (parsed.amount !== Number(row.amount)) return undefined;
+      await db.query('INSERT INTO private.group_payment_receipts(receipt,subject_id) VALUES ($1,$2)', [
+        parsed.receipt,
+        row.id,
+      ]);
+    }
     if (!parsed.success) {
       await db.query(
         `UPDATE settlement_requests
@@ -139,19 +169,14 @@ export async function handleSettlementB2BResult(body: Record<string, unknown>, c
       entryDate: new Date(),
       reference: parsed.receipt ?? parsed.origId,
       createdBy: null,
+      isTest: process.env.MPESA_ENV !== 'production',
     });
-    if (!jeId) {
-      // The money already moved — a missing chart account is a reconciliation
-      // gap to surface, never a reason to mark the settlement failed.
-      logger.error('[settlements] sweep completed but GL posting was skipped', {
-        settlementId: row.id,
-        groupId: row.group_id,
-      });
-    }
+    // Roll back the receipt claim and keep funds reserved until a journal can be posted.
+    if (!jeId) throw new Error('Provider confirmed a payment but its journal was not posted');
 
     await db.query(
       `UPDATE settlement_requests
-       SET    status = 'completed', completed_at = NOW(), platform_fee = $2
+       SET    status = 'completed', failure_reason=NULL, completed_at = NOW(), platform_fee = $2
        WHERE  id = $1`,
       [row.id, fee.toFixed(2)],
     );
@@ -185,7 +210,11 @@ export async function handleSettlementB2BResult(body: Record<string, unknown>, c
  * from both the B2B and B2C routes (a given payment's
  * originator_conversation_id only ever matches one of them).
  */
-export async function handleVendorPaymentResult(body: Record<string, unknown>, callerIp: string): Promise<void> {
+export async function handleVendorPaymentResult(
+  body: Record<string, unknown>,
+  callerIp: string,
+  rail: 'b2c' | 'b2b',
+): Promise<void> {
   assertSafaricomIp(callerIp);
   const parsed = parseResult(body);
   if (!parsed) return;
@@ -202,13 +231,21 @@ export async function handleVendorPaymentResult(body: Record<string, unknown>, c
     }>(
       `SELECT id, group_id, amount, channel, expense_account_code, payee_name
        FROM   vendor_payments
-       WHERE  originator_conversation_id = $1 AND status = 'processing'
+       WHERE  originator_conversation_id = $1 AND (daraja_conversation_id IS NULL OR daraja_conversation_id=$2)
+         AND (status='processing' OR (status='timed_out' AND reconciled_at IS NULL))
        FOR UPDATE`,
-      [parsed.origId],
+      [parsed.origId, parsed.conversation],
     );
     const row = rows[0];
-    if (!row) return undefined; // not a vendor payment, or already settled
+    if (!row || rows.length !== 1 || rail !== row.channel) return undefined; // not a vendor payment, or already settled
 
+    if (parsed.success) {
+      if (parsed.amount !== Number(row.amount)) return undefined;
+      await db.query('INSERT INTO private.group_payment_receipts(receipt,subject_id) VALUES ($1,$2)', [
+        parsed.receipt,
+        row.id,
+      ]);
+    }
     if (!parsed.success) {
       await db.query(
         `UPDATE vendor_payments
@@ -254,18 +291,14 @@ export async function handleVendorPaymentResult(body: Record<string, unknown>, c
       entryDate: new Date(),
       reference: parsed.receipt ?? parsed.origId,
       createdBy: null,
+      isTest: process.env.MPESA_ENV !== 'production',
     });
-    if (!jeId) {
-      logger.error('[vendor-payments] payment completed but GL posting was skipped', {
-        vendorPaymentId: row.id,
-        groupId: row.group_id,
-        expenseAccountCode: row.expense_account_code,
-      });
-    }
+    // Roll back the receipt claim and keep funds reserved until a journal can be posted.
+    if (!jeId) throw new Error('Provider confirmed a payment but its journal was not posted');
 
     await db.query(
       `UPDATE vendor_payments
-       SET    status = 'completed', completed_at = NOW(), platform_fee = $2
+       SET    status = 'completed', failure_reason=NULL, completed_at = NOW(), platform_fee = $2
        WHERE  id = $1`,
       [row.id, fee.toFixed(2)],
     );
@@ -308,7 +341,11 @@ export async function handleVendorPaymentResult(body: Record<string, unknown>, c
  * lookup at request time) would let this journal's numbers drift from what
  * the beneficiary was actually promised on the request screen.
  */
-export async function handleCampaignWithdrawalResult(body: Record<string, unknown>, callerIp: string): Promise<void> {
+export async function handleCampaignWithdrawalResult(
+  body: Record<string, unknown>,
+  callerIp: string,
+  rail: 'b2c' | 'b2b',
+): Promise<void> {
   assertSafaricomIp(callerIp);
   const parsed = parseResult(body);
   if (!parsed) return;
@@ -328,13 +365,21 @@ export async function handleCampaignWithdrawalResult(body: Record<string, unknow
       `SELECT id, group_id, campaign_id, payout_method, gross_amount, platform_fee_amount,
               mpesa_charge_amount, net_amount
        FROM   campaign_withdrawals
-       WHERE  originator_conversation_id = $1 AND status = 'processing'
+       WHERE  originator_conversation_id = $1 AND (daraja_conversation_id IS NULL OR daraja_conversation_id=$2)
+         AND (status='processing' OR (status='timed_out' AND reconciled_at IS NULL))
        FOR UPDATE`,
-      [parsed.origId],
+      [parsed.origId, parsed.conversation],
     );
     const row = rows[0];
-    if (!row) return undefined; // not a campaign withdrawal, or already settled
+    if (!row || rows.length !== 1 || rail !== payoutChannel(row.payout_method)) return undefined; // not a campaign withdrawal, or already settled
 
+    if (parsed.success) {
+      if (parsed.amount !== Number(row.net_amount)) return undefined;
+      await db.query('INSERT INTO private.group_payment_receipts(receipt,subject_id) VALUES ($1,$2)', [
+        parsed.receipt,
+        row.id,
+      ]);
+    }
     if (!parsed.success) {
       await db.query(
         `UPDATE campaign_withdrawals
@@ -376,20 +421,14 @@ export async function handleCampaignWithdrawalResult(body: Record<string, unknow
       entryDate: new Date(),
       reference: parsed.receipt ?? parsed.origId,
       createdBy: null,
+      isTest: process.env.MPESA_ENV !== 'production',
     });
-    if (!jeId) {
-      // The money already moved — a missing chart account is a
-      // reconciliation gap to surface, never a reason to mark the
-      // withdrawal failed.
-      logger.error('[campaign-withdrawals] withdrawal completed but GL posting was skipped', {
-        campaignWithdrawalId: row.id,
-        groupId: row.group_id,
-      });
-    }
+    // Roll back the receipt claim and keep funds reserved until a journal can be posted.
+    if (!jeId) throw new Error('Provider confirmed a payment but its journal was not posted');
 
     await db.query(
       `UPDATE campaign_withdrawals
-       SET    status = 'completed', completed_at = NOW()
+       SET    status = 'completed', failure_reason=NULL, completed_at = NOW()
        WHERE  id = $1`,
       [row.id],
     );

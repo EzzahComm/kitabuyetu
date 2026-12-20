@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { pool } from '@/lib/db';
 import { env } from '@/lib/env';
@@ -86,6 +86,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!envelope.success) return new NextResponse('Invalid webhook payload', { status: 400 });
 
   let statuses = 0;
+  let approvals = 0;
   for (const entry of envelope.data.entry) {
     if (entry.id !== businessId) continue;
     for (const change of entry.changes) {
@@ -95,7 +96,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
       if (process.env.WHATSAPP_INBOUND_ENABLED === 'true') {
         const { inbound } = await import('@/lib/communications/settlement');
-        for (const message of messages.data.messages) await inbound(message, phoneId);
+        try {
+          for (const message of messages.data.messages) {
+            await inbound(message, phoneId);
+            if (process.env.WHATSAPP_PAYMENTS_ENABLED === 'true') {
+              const { consumeWhatsAppPayment } = await import('@/lib/services/whatsapp-payment-approvals.service');
+              if (await consumeWhatsAppPayment(message)) approvals++;
+            }
+          }
+        } catch {
+          logger.error('[whatsapp.webhook] inbound persistence failed');
+          return new NextResponse('Try again later', { status: 503 });
+        }
       }
       for (const event of messages.data.statuses) {
         const parsed = statusEvent.safeParse(event);
@@ -114,7 +126,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
   }
 
-  return NextResponse.json({ received: true, statuses, messages: 0, errors: 0 });
+  if (approvals)
+    after(async () => {
+      const { sweepWhatsAppPayments } = await import('@/lib/services/whatsapp-payment-worker.service');
+      await sweepWhatsAppPayments();
+    });
+  return NextResponse.json({ received: true, statuses, messages: approvals, errors: 0 });
 }
 
 async function readWebhookBody(req: NextRequest): Promise<Buffer | null> {

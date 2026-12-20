@@ -170,8 +170,23 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
 
   const isMpesaCallback =
     pathname.startsWith('/api/v1/mpesa/callback') ||
-    pathname.startsWith('/api/v1/mpesa/b2c') ||
-    pathname.startsWith('/api/v1/mpesa/b2b') ||
+    (req.method === 'POST' &&
+      pathname === '/api/v1/mpesa/b2b' &&
+      ['result', 'timeout'].includes(req.nextUrl.searchParams.get('type') ?? '')) ||
+    (req.method === 'POST' &&
+      pathname === '/api/v1/mpesa/b2c' &&
+      [
+        'result',
+        'timeout',
+        'balance_result',
+        'balance_timeout',
+        'pilot_result',
+        'pilot_timeout',
+        'pilot_balance',
+        'pilot_balance_timeout',
+        'pilot_status',
+        'pilot_status_timeout',
+      ].includes(req.nextUrl.searchParams.get('type') ?? '')) ||
     pathname.startsWith('/api/v1/daraja/'); // registration-safe C2B callback paths (registerC2BUrls
   // only ever submits /api/v1/daraja/c2b-{confirm,validate}
   // to Safaricom — /api/v1/mpesa/c2b, deleted, was never

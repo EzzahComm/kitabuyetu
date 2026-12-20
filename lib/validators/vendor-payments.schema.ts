@@ -21,9 +21,10 @@ export const CreateVendorPaymentSchema = z.discriminatedUnion('channel', [
   }),
   z.object({
     channel: z.literal('b2b'),
+    b2bCommand: z.enum(['BusinessPayBill', 'BusinessBuyGoods', 'B2CAccountTopUp']).optional(),
     payeeName: z.string().min(1).max(200),
     payeeShortcode: z.string().min(3).max(20),
-    payeeAccount: z.string().min(1).max(50),
+    payeeAccount: z.string().trim().min(1).max(20),
     amount: z.number().positive(),
     expenseAccountCode: z
       .string()

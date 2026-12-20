@@ -308,6 +308,8 @@ export const memberPayoutsService = {
     const { queueMemberPayoutPilot } = await import('./member-payout-b2c-pilot.service');
     return withAdminDb(async (db) => {
       const prior = await lockMemberPayout(db, id, null, ['awaiting_platform']);
+      const { assertWhatsAppRelease } = await import('./whatsapp-payment-approvals.service');
+      await assertWhatsAppRelease(db, 'disbursement_requests', id);
       if (prior.payment_method !== 'mpesa') {
         throw new ForbiddenError('Only M-Pesa member disbursements can be approved');
       }

@@ -21,6 +21,7 @@ const pilot = {
 };
 const envKeys = [
   'MPESA_ENV',
+  'MPESA_SHORTCODE',
   'MPESA_MEMBER_PAYOUT_LIVE_ENABLED',
   'MPESA_B2C_SHORTCODE',
   'MPESA_CALLBACK_TOKEN',
@@ -111,3 +112,42 @@ it('uses the confirmed production endpoints and explicit sender shortcode when t
     ['/mpesa/transactionstatus/v1/query', '700001'],
   ]);
 });
+
+it.each(['sandbox', 'production'])(
+  'targets B2B v1 on %s with authenticated callbacks and never retries a lost response',
+  async (environment) => {
+    process.env.MPESA_ENV = environment;
+    process.env.MPESA_CALLBACK_TOKEN = 'fixture-token';
+    process.env.MPESA_CALLBACK_BASE_URL = 'https://kitabu.example';
+    process.env.MPESA_SHORTCODE = '123456';
+    const { initiateB2B } = await import('@/lib/services/daraja.service');
+    mockPost.mockRejectedValueOnce(new Error('ack lost'));
+    await expect(
+      initiateB2B({
+        amount: 100,
+        receiverShortcode: '654321',
+        receiverIdentifier: '2',
+        commandId: 'BusinessBuyGoods',
+        accountReference: 'REF-123',
+        remarks: 'Test shop',
+      }),
+    ).rejects.toThrow('ack lost');
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseURL: environment === 'sandbox' ? 'https://sandbox.safaricom.co.ke' : 'https://api.safaricom.co.ke',
+      }),
+    );
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledWith(
+      '/mpesa/b2b/v1/paymentrequest',
+      expect.objectContaining({
+        PartyA: '123456',
+        PartyB: '654321',
+        CommandID: 'BusinessBuyGoods',
+        AccountReference: 'REF-123',
+        QueueTimeOutURL: 'https://kitabu.example/api/v1/mpesa/b2b?type=timeout&token=fixture-token',
+        ResultURL: 'https://kitabu.example/api/v1/mpesa/b2b?type=result&token=fixture-token',
+      }),
+    );
+  },
+);

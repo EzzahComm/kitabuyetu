@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { WhatsAppPaymentApprovals } from '@/components/shared/whatsapp-payment-approvals';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { useHasPermission } from '@/lib/auth/use-permission';
@@ -400,6 +401,8 @@ export default function DisbursementsPage() {
           ) : undefined
         }
       />
+
+      <WhatsAppPaymentApprovals />
 
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <StatCard

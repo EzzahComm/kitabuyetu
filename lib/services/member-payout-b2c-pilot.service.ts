@@ -308,6 +308,8 @@ export async function dispatchMemberPayoutPilot(id: string) {
       await failPayout(db, row, 'Member was deactivated or their registered number changed before dispatch');
       return null;
     }
+    const { assertWhatsAppRelease } = await import('./whatsapp-payment-approvals.service');
+    await assertWhatsAppRelease(db, 'disbursement_requests', id);
     const funds = await checkFloat(db, row);
     if (funds === 'wait') return null;
     if (funds === 'query') return { ...(await prepareQuery(db, row, 'balance')), base: config.base };
