@@ -141,6 +141,7 @@ export const tenantPool = globalWithPool._kyTenantPool;
 // SET LOCAL persists across all queries in the same transaction block.
 // ------------------------------------------------------------------
 export interface TenantContext {
+  enterpriseReadOnly?: boolean;
   userId: string;
   /**
    * Required, and deliberately kept required: every group-scoped service

@@ -1,3 +1,4 @@
+import { scanDuePages } from './lifecycle-scan';
 import { shouldPauseScheduledSmsJob, shouldPauseScheduledBulkSms } from '@/lib/services/sms-dispatch-policy';
 /**
  * Job handlers — one function per JobType.
@@ -57,6 +58,35 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       }
       if (!result.success) throw new Error(result.error || 'Billing email failed');
       return { message: result.dryRun ? 'Billing email dry run' : 'Billing email accepted', provider: result.provider };
+    }
+    case 'social_editorial':
+      return (await import('@/lib/services/social-editorial')).runEditorial(job.payload);
+    case 'sheets_sync':
+      return (await import('@/lib/services/platform-sheets')).syncWorkbook(job.payload);
+    case 'slack_digest':
+      return (await import('@/lib/services/platform-slack')).sendSlackDigest(job.payload);
+    case 'clickup_scan':
+      return (await import('@/lib/services/platform-clickup')).scanClickUp();
+    case 'customer_health_refresh': {
+      const { refreshCustomerHealth } = await import('@/lib/services/customer-health');
+      return scanDuePages(refreshCustomerHealth, 20);
+    }
+    case 'enterprise_wa_scan':
+    case 'enterprise_wa_send': {
+      const { scanLifecycle, sendLifecycle } = await import('@/lib/services/enterprise-whatsapp');
+      return job.type === 'enterprise_wa_scan' ? scanDuePages(scanLifecycle, 25) : sendLifecycle(job.payload);
+    }
+    case 'platform_delivery': {
+      const { deliverPlatformEvent } = await import('@/lib/services/platform-delivery');
+      return deliverPlatformEvent(job.payload);
+    }
+    case 'enterprise_invoice_audit': {
+      const { auditEnterpriseInvoices } = await import('@/lib/services/enterprise-reconciliation');
+      return auditEnterpriseInvoices();
+    }
+    case 'enterprise_reconcile': {
+      const { checkEnterprisePrompt } = await import('@/lib/services/enterprise-reconciliation');
+      return checkEnterprisePrompt();
     }
     case 'enterprise_invoice': {
       const { sendEnterpriseInvoice } = await import('@/lib/services/enterprise-billing.service');

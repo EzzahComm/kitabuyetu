@@ -10,7 +10,8 @@
 import { withAdminDb } from '@/lib/db';
 import type { PoolClient } from 'pg';
 import { organizationAccountingService } from './organization-accounting.service';
-import { assertLinkedGroupCap } from './organization-plan.service';
+import { initializeEnterpriseTrial } from './enterprise-lifecycle';
+import { assignOrganizationPlanInTx, assertLinkedGroupCap } from './organization-plan.service';
 
 export const ORGANIZATION_TYPES = [
   'bank',
@@ -237,6 +238,11 @@ export async function createOrganization(
     address?: string;
   },
   userId?: string,
+  enrollment?: {
+    policy: 'standard' | 'pilot';
+    plan: Parameters<typeof assignOrganizationPlanInTx>[2];
+    terms: Parameters<typeof assignOrganizationPlanInTx>[4];
+  },
 ) {
   return withAdminDb(async (db: PoolClient) => {
     const { rows } = await db.query(
@@ -257,6 +263,8 @@ export async function createOrganization(
       ],
     );
     const org = rows[0];
+    if (enrollment && !userId) throw new Error('Missing enrolling administrator');
+    const trial = enrollment ? await initializeEnterpriseTrial(db, org.id, enrollment.policy) : undefined;
 
     // Record audit log for organization creation
     await db.query(
@@ -269,6 +277,7 @@ export async function createOrganization(
         org.id,
         null,
         JSON.stringify({
+          trial,
           name: org.name,
           type: org.type,
           registration_number: input.registrationNumber ?? null,
@@ -281,6 +290,7 @@ export async function createOrganization(
     );
 
     await organizationAccountingService.seedDefaultAccountsInTx(db, org.id);
+    if (enrollment && userId) await assignOrganizationPlanInTx(db, org.id, enrollment.plan, userId, enrollment.terms);
     return org;
   });
 }

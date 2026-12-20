@@ -11,7 +11,13 @@ import { ok } from '@/lib/utils/response';
  */
 export async function GET(req: NextRequest): Promise<Response> {
   return withOrganizationAccess(req, 'organization.dashboard.view', async (auth) => {
-    const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role, organizationId: auth.organizationId };
+    const ctx = {
+      enterpriseReadOnly: auth.enterpriseReadOnly,
+      userId: auth.userId,
+      groupId: auth.groupId,
+      role: auth.role,
+      organizationId: auth.organizationId,
+    };
     return ok(await organizationFinanceService.getDashboard(ctx));
   });
 }

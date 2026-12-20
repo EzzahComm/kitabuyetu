@@ -131,7 +131,7 @@ Additional pathways closed by the cashless audit:
 - Generic manual journals cannot post to cash, bank, or M-Pesa/mobile-money accounts. Provider/system-generated postings remain available.
 - Support and marketing copy now describe the M-Pesa-only contribution workflow; legacy cash/bank history remains available for read-only reporting.
 
-## Group-to-member pilot (migrations 238 and 239)
+## Group-to-member pilot (migrations 245 and 246)
 
 Apply both migrations before deploying the pilot. A chairperson or secretary requests the payout, a different treasurer approves it, and an active platform super-admin signs off. The pilot accepts positive whole shillings up to KES 1,000 per payout. The legacy phone-only route is blocked for pilot groups. Approved loan disbursements retain their existing route.
 

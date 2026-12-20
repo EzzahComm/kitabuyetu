@@ -100,3 +100,30 @@ it('accepts a signed callback at the byte limit and rejects larger bodies', asyn
   expect((await POST(signed(body + ' '))).status).toBe(413);
   expect(mockQuery).not.toHaveBeenCalled();
 });
+
+const mockStop = jest.fn();
+const mockStatus = jest.fn();
+jest.mock('@/lib/services/enterprise-whatsapp', () => ({
+  stopLifecycle: (message: unknown) => mockStop(message),
+  lifecycleStatus: (event: unknown) => mockStatus(event),
+}));
+it('routes signed platform statuses outside the wallet and accepts opt-outs while outbound sends are paused', async () => {
+  const previous = process.env;
+  process.env = { ...previous, WHATSAPP_LIFECYCLE_ENABLED: 'true', WHATSAPP_LIFECYCLE_SENDS: 'false' };
+  try {
+    const envelope = callback();
+    envelope.entry[0].changes[0].value.messages[0].text.body = 'STOP';
+    const body = JSON.stringify(envelope);
+    mockStatus.mockResolvedValue(true);
+    expect((await POST(signed(body, body + 'x'))).status).toBe(401);
+    expect(mockStop).not.toHaveBeenCalled();
+    expect((await POST(signed(body))).status).toBe(200);
+    expect(mockStop).toHaveBeenCalledTimes(1);
+    expect(mockStatus).toHaveBeenCalledTimes(1);
+    expect(mockQuery).not.toHaveBeenCalled();
+    mockStop.mockRejectedValueOnce(new Error('Unavailable'));
+    expect((await POST(signed(body))).status).toBe(503);
+  } finally {
+    process.env = previous;
+  }
+});

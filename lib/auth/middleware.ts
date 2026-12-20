@@ -287,15 +287,33 @@ export function withOrganizationAccess(
         throw new ForbiddenError('Active organization membership is required');
       }
     }
+    let enterpriseReadOnly = false;
     if (
       bo.organizationId &&
       permission !== 'organization.plan.view' &&
       !(permission === 'organization.sms.manage' && req.method === 'GET')
     ) {
       const { assertEnterpriseCoverage } = await import('@/lib/services/enterprise-billing.service');
-      await assertEnterpriseCoverage(bo.organizationId);
+      const readable =
+        req.method === 'GET' &&
+        [
+          'organization.dashboard.view',
+          'organization.profile.view',
+          'organization.members.view',
+          'organization.groups.view',
+          'organization.audit_logs.view',
+          'organization.reports.view',
+          'organization.group_programs.view',
+          'organization.accounting.view',
+          'organization.wallet.view',
+          'organization.programs.manage',
+          'organization.disbursements.manage',
+          'organization.branding.manage',
+        ].includes(permission);
+      enterpriseReadOnly = (await assertEnterpriseCoverage(bo.organizationId, readable)) === 'read_only';
     }
     return handler({
+      ...(enterpriseReadOnly ? { enterpriseReadOnly: true } : {}),
       userId: bo.userId,
       // No group, and that is the point. '' is the sentinel
       // app_current_group_id() already reads as "no group"

@@ -77,7 +77,7 @@ export interface TemplateRequest {
 }
 export async function sendApprovedTemplate(
   input: TemplateRequest,
-): Promise<{ status: 'accepted'; id: string } | { status: 'rejected' | 'unknown' }> {
+): Promise<{ status: 'accepted'; id: string } | { status: 'rejected' | 'unknown'; rateLimited?: boolean }> {
   if (!isWhatsAppConfigured() || process.env.WHATSAPP_TEMPLATE_SENDS_ENABLED !== 'true') return { status: 'rejected' };
   try {
     const res = await fetch(
@@ -103,6 +103,7 @@ export async function sendApprovedTemplate(
         }),
       },
     );
+    if (res.status === 429 && input.intent.startsWith('ky:')) return { status: 'rejected', rateLimited: true };
     const json = (await res.json()) as MetaSendResponse & MetaErrorResponse;
     const id = json.messages?.[0]?.id;
     if (res.ok && id && !json.error) return { status: 'accepted', id };
