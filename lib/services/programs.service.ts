@@ -136,8 +136,12 @@ export async function activateProgramMembership(
   // Only queue newly activated memberships. The worker rechecks the owner's
   // current organization access immediately before exporting anything.
   const ownerId = process.env.ONBOARDING_SHEET_OWNER_MEMBER_ID;
-  if (existing[0]?.status !== 'active' && process.env.ONBOARDING_SHEET_ENABLED === 'true' &&
-      ownerId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)) {
+  if (
+    existing[0]?.status !== 'active' &&
+    process.env.ONBOARDING_SHEET_ENABLED === 'true' &&
+    ownerId &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)
+  ) {
     const { rows: eligible } = await client.query(
       `SELECT 1 FROM programs p JOIN organizations o ON o.id = p.organization_id
        JOIN members owner ON owner.id = $2 AND owner.is_active
@@ -147,8 +151,13 @@ export async function activateProgramMembership(
        ))`,
       [programId, ownerId],
     );
-    if (eligible.length) await insertJob('enterprise_onboarding_sheet', { membershipId: id },
-      { dedup_key: `onboarding-sheet:${id}`, max_attempts: 6 }, client);
+    if (eligible.length)
+      await insertJob(
+        'enterprise_onboarding_sheet',
+        { membershipId: id },
+        { dedup_key: `onboarding-sheet:${id}`, max_attempts: 6 },
+        client,
+      );
   }
   return full[0];
 }

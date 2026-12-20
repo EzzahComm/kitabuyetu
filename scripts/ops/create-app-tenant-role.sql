@@ -63,6 +63,20 @@ GRANT USAGE ON SCHEMA public, private TO app_tenant;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_tenant;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_tenant;
 
+-- The website migrations may predate creation of this role. Preserve their
+-- narrower grants after the blanket DML grant, including on re-provision.
+DO $ BEGIN
+  IF to_regclass('public.enterprise_sites') IS NOT NULL THEN
+    REVOKE DELETE ON public.enterprise_sites FROM app_tenant;
+  END IF;
+  IF to_regclass('public.group_websites') IS NOT NULL THEN
+    REVOKE INSERT, UPDATE, DELETE ON public.group_websites FROM app_tenant;
+    GRANT UPDATE (revision,draft,published,updated_at) ON public.group_websites TO app_tenant;
+    REVOKE INSERT, UPDATE, DELETE ON public.group_website_views FROM app_tenant;
+    REVOKE DELETE ON public.group_website_orders FROM app_tenant;
+  END IF;
+END $;
+
 -- 4. Functions — includes the RLS helper functions policies call
 --    (app_current_group_id(), is_super_admin(), etc.) and SECURITY DEFINER
 --    RPCs genuinely reachable from a real tenant context (e.g.

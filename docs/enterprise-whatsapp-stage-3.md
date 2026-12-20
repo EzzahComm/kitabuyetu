@@ -13,26 +13,26 @@ Each decision is bound to the membership and a hash of the current number. Phone
 These are English drafts, not approved Meta templates. Obtain separate approval per language and confirm the actual category with Meta. Use approved static buttons pointing to the authenticated Enterprise dashboard or billing page. Never include session tokens, private balances or payment instructions in a URL. Use the organisation name as body parameter 1. Parameter 2 is shown below. Replace names only in the server-side registry. Example for two independently approved templates:
 
 ```json
-{"welcome.en":"ky_welcome_en","welcome.sw":"ky_welcome_sw"}
+{ "welcome.en": "ky_welcome_en", "welcome.sw": "ky_welcome_sw" }
 ```
 
 Set WHATSAPP_LIFECYCLE_TEMPLATES to the full JSON map. Keys use the milestone plus en or sw. Missing entries suppress the message. No fallback to free text. Ensure the approved template language code matches the selected language.
 
-| Key | English body draft |
-|---|---|
-| welcome | Welcome to Kitabu Yetu, {{1}}. Open your Enterprise dashboard to start setting up your organisation. |
-| activation | Your setup for {{1}} has started. Open your checklist to see the next step. |
-| setup | Need help setting up {{1}}? Review the remaining tasks on your dashboard. |
-| checkin | How is Kitabu Yetu working for {{1}}? Contact support if you need help. |
-| review | Your setup for {{1}} is {{2}}% complete. Review your checklist to plan the next steps. |
-| summary | The setup checklist for {{1}} is {{2}}% complete. Review your Enterprise plan before the trial ends. |
-| expiring | The Enterprise trial for {{1}} ends on {{2}}. Review your subscription in Billing. |
-| invoice | An invoice is available for {{1}}. Your current coverage ends on {{2}}. Sign in to review the invoice. |
-| renewal_14, renewal_7, renewal_3 | Enterprise coverage for {{1}} ends on {{2}}. Review renewal options in Billing. |
-| final | Coverage for {{1}} ends on {{2}}. Sign in to check your subscription. |
-| expired | The coverage period for {{1}} ended on {{2}}. Check your current status in Billing. |
-| overdue | Coverage for {{1}} ended on {{2}}. Open Billing to review any outstanding amount. |
-| receipt | Payment for {{1}} has been confirmed for invoice {{2}}. Your receipt is available in Billing. |
+| Key                              | English body draft                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| welcome                          | Welcome to Kitabu Yetu, {{1}}. Open your Enterprise dashboard to start setting up your organisation.   |
+| activation                       | Your setup for {{1}} has started. Open your checklist to see the next step.                            |
+| setup                            | Need help setting up {{1}}? Review the remaining tasks on your dashboard.                              |
+| checkin                          | How is Kitabu Yetu working for {{1}}? Contact support if you need help.                                |
+| review                           | Your setup for {{1}} is {{2}}% complete. Review your checklist to plan the next steps.                 |
+| summary                          | The setup checklist for {{1}} is {{2}}% complete. Review your Enterprise plan before the trial ends.   |
+| expiring                         | The Enterprise trial for {{1}} ends on {{2}}. Review your subscription in Billing.                     |
+| invoice                          | An invoice is available for {{1}}. Your current coverage ends on {{2}}. Sign in to review the invoice. |
+| renewal_14, renewal_7, renewal_3 | Enterprise coverage for {{1}} ends on {{2}}. Review renewal options in Billing.                        |
+| final                            | Coverage for {{1}} ends on {{2}}. Sign in to check your subscription.                                  |
+| expired                          | The coverage period for {{1}} ended on {{2}}. Check your current status in Billing.                    |
+| overdue                          | Coverage for {{1}} ended on {{2}}. Open Billing to review any outstanding amount.                      |
+| receipt                          | Payment for {{1}} has been confirmed for invoice {{2}}. Your receipt is available in Billing.          |
 
 Include an opt-out footer on onboarding and promotional templates. Confirm content, privacy, retention, recipients and costs before any live trial. Approval is operator-managed. The registry does not query Meta for approval status.
 

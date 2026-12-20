@@ -38,6 +38,8 @@ BEGIN
     EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC,anon,authenticated', t);
     EXECUTE format('CREATE POLICY group_scope ON public.%I USING (group_id=public.app_current_group_id()) WITH CHECK (group_id=public.app_current_group_id())', t);
     IF EXISTS (SELECT FROM pg_roles WHERE rolname='app_tenant') THEN
+      -- Existing installations can grant broad DML through ALTER DEFAULT PRIVILEGES.
+      EXECUTE format('REVOKE ALL ON public.%I FROM app_tenant',t);
       EXECUTE format('GRANT SELECT ON public.%I TO app_tenant',t);
     END IF;
   END LOOP;

@@ -16,6 +16,7 @@ CREATE POLICY enterprise_site_scope ON public.enterprise_sites
          AND current_setting('app.current_role',true) IN ('organization_coordinator','super_admin'));
 DO $$ BEGIN
   IF EXISTS (SELECT FROM pg_roles WHERE rolname='app_tenant') THEN
+    REVOKE ALL ON public.enterprise_sites FROM app_tenant;
     GRANT SELECT, INSERT, UPDATE ON public.enterprise_sites TO app_tenant;
   END IF;
 END $$;
