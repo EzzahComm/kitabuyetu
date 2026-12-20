@@ -4,7 +4,7 @@
 
 ## 1. Isolated rehearsal
 
-Apply migration 244 after 243 on disposable PostgreSQL. Use the existing integration test configuration and run `npm run test:integration -- 'finance-reviews|finance-correction-rehearsal'`. This resets test data. Never point it at a hosted database.
+Apply migration 254 after 253 on disposable PostgreSQL. Use the existing integration test configuration and run `npm run test:integration -- 'finance-reviews|finance-correction-rehearsal'`. This resets test data. Never point it at a hosted database.
 
 ## 2. Backoffice review
 

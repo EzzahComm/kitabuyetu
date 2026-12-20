@@ -2,7 +2,7 @@
 
 ## Enable in staging
 
-1. Apply migration 239 before deploying the app. Verify that the application uses the restricted tenant connection. Confirm both new tables enforce row-level security.
+1. Apply migration 249 before deploying the app. Verify that the application uses the restricted tenant connection. Confirm both new tables enforce row-level security.
 2. Review existing groups using `rotary-club@1`. This release shares the `workspace_templates` flag and exposes the tools to eligible meeting managers in **all** groups already using that template. Limit the flag to approved group IDs.
 3. Use a Bookkeeper workspace with Meetings enabled. Have the chairperson choose the Rotary club template in workspace settings. No additional subscription or new user role is created.
 4. Open **Meetings → Committees & volunteers** with `meetings.manage`. Check a regular member and a second group cannot read or change the roster.

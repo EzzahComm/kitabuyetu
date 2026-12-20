@@ -692,7 +692,12 @@ export const reportsApi = {
 export const organizationApi = {
   subscriptionBilling: () =>
     adminApi.get<{
-      state: 'trial' | 'paid' | 'complimentary' | 'awaiting_payment' | 'unassigned';
+      state: 'trial' | 'paid' | 'complimentary' | 'awaiting_payment' | 'unassigned' | 'grace_period' | 'read_only';
+      due_at?: string;
+      grace_ends_at?: string;
+      needs_review?: boolean;
+      can_prompt?: boolean;
+      prompt_pending?: boolean;
       trial_ends_at?: string;
       paid_until?: string;
       reference?: string;

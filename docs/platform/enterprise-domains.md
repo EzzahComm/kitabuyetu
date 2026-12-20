@@ -38,7 +38,7 @@ Remove the address in the organisation settings, then detach it in Vercel and re
 
 ## Optional public website
 
-Apply migration 240 **before deploying this release**, including on environments with no published sites. The shared domain resolver reads the new table. No existing address is published automatically. Check the Premium+ plan, billing coverage, domain verification and HTTPS as above.
+Apply migration 250 **before deploying this release**, including on environments with no published sites. The shared domain resolver reads the new table. No existing address is published automatically. Check the Premium+ plan, billing coverage, domain verification and HTTPS as above.
 
 In Enterprise → White-label, save the logo and colour first. Open **Enterprise → Website CMS** to add a headline, a short introduction, a list or card layout and up to 30 events or webinars. Save draft keeps the previous published version visible. Preview uses inactive buttons. Publish replaces the staff welcome page on the organisation’s verified address. Staff sign-in remains on the canonical origin. The page retains the portal’s search engine exclusion. A replacement verified domain serves the same organisation’s published content.
 
@@ -61,7 +61,7 @@ The dashboard reports verified address, saved revision, last save, pending chang
 
 ## Websites purchased by groups
 
-Apply migration 241 after the enterprise CMS migration. Under Admin → Groups, open the verified customer account and find **Website access**. Match the purchase or website ownership to that group before enabling it. Choose the unique hosted slug and optionally enter the client's existing HTTPS site address. Disable access from the same card when the website entitlement ends. The draft and order records remain available on reactivation.
+Apply migration 251 after the enterprise CMS migration. Under Admin → Groups, open the verified customer account and find **Website access**. Match the purchase or website ownership to that group before enabling it. Choose the unique hosted slug and optionally enter the client's existing HTTPS site address. Disable access from the same card when the website entitlement ends. The draft and order records remain available on reactivation.
 
 The chairperson uses **Website manager** with their group sign-in and assigns roles to active group members. Administrators publish and unpublish. Editors save content and events. Store managers save product and price changes and manage order enquiries. Analysts can see publication status and counts. Only the chairperson assigns roles.
 

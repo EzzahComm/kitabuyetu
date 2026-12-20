@@ -13,6 +13,7 @@ import {
   Clock,
   AlertCircle,
 } from 'lucide-react';
+import { CustomerSetup } from '@/components/enterprise/customer-setup';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/shared/stat-card';
 import { StatusPill } from '@/components/shared/status-pill';
@@ -172,6 +173,8 @@ export default function EnterpriseDashboardPage() {
           </>
         }
       />
+
+      <CustomerSetup />
 
       {dashError && (
         <Alert variant="destructive">

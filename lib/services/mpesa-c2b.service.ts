@@ -74,7 +74,11 @@ export async function validateC2BAccount(billRef: string | null | undefined): Pr
     const reference = billRef?.trim().toUpperCase();
     if (reference && /^EN[A-F0-9]{10}$/.test(reference)) {
       const invoice = await withAdminDb((db) =>
-        db.query('SELECT 1 FROM enterprise_invoices WHERE reference=$1 AND settled_at IS NULL', [reference]),
+        db.query(
+          `SELECT 1 FROM enterprise_invoices i WHERE reference=$1 AND settled_at IS NULL AND NOT review_required
+          AND (subscription_id IS NULL OR EXISTS(SELECT FROM organization_subscriptions s WHERE s.id=i.subscription_id AND s.organization_id=i.organization_id AND s.status='active'))`,
+          [reference],
+        ),
       );
       return invoice.rowCount ? { accept: true } : { accept: false, reason: 'unknown_account' };
     }

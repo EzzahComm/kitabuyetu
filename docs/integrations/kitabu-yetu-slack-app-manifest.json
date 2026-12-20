@@ -1,0 +1,22 @@
+{
+  "display_information": {
+    "name": "Kitabu Yetu Operations",
+    "description": "Private operational alerts for Kitabu Yetu"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Kitabu Yetu Operations",
+      "always_online": false
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["chat:write", "groups:read"]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

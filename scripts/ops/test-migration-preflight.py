@@ -9,11 +9,11 @@ spec = importlib.util.spec_from_file_location(
 preflight = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(preflight)
 
-FIRST = "20261215030000"
-SECOND = "20261216160000"
-THIRD = "20261216180000"
-FILES = [f"{FIRST}_238_member_dues.sql", f"{SECOND}_239_club_service.sql",
-         f"{THIRD}_240_enterprise_sites.sql"]
+FIRST = "20261217020705"
+SECOND = "20261220140000"
+THIRD = "20261220140100"
+FILES = [f"{FIRST}_238_member_dues.sql", f"{SECOND}_249_club_service.sql",
+         f"{THIRD}_250_enterprise_sites.sql"]
 
 
 def ledger(*versions):

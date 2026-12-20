@@ -237,7 +237,24 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
         </header>
 
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1400px] p-6">{children}</div>
+          <div className="mx-auto max-w-[1400px] p-6">
+            {(billing?.state === 'grace_period' || billing?.state === 'read_only') && (
+              <aside
+                role="status"
+                className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+              >
+                {billing.state === 'read_only'
+                  ? 'Enterprise is read-only. Pay the outstanding balance to restore editing.'
+                  : 'Your Enterprise grace period ends ' +
+                    new Date(billing.grace_ends_at!).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' }) +
+                    ' EAT.'}{' '}
+                <Link className="font-semibold underline" href="/enterprise/billing">
+                  Open billing
+                </Link>
+              </aside>
+            )}
+            {children}
+          </div>
         </main>
       </div>
     </div>

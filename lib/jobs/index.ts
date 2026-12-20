@@ -59,6 +59,24 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   const fiveMinBucket = Math.floor(nairobiNow.getUTCMinutes() / 5);
 
   const queued: Record<string, string | null> = {};
+  if (process.env.PLATFORM_SHEETS_ENABLED === 'true' && fiveMinBucket % 3 === 0) {
+    for (const book of ['success', 'finance', 'marketing']) {
+      const key = 'sheets_sync:' + book;
+      queued[key] = await safe('sheets_sync', { book }, { dedup_key: key, max_attempts: 5 });
+    }
+  }
+  if (hour === 8 && process.env.PLATFORM_SLACK_ENABLED === 'true' && process.env.KY_SLACK_DIGESTS === 'true') {
+    for (const period of day === 1 ? ['daily', 'weekly'] : ['daily']) {
+      const recorded = await withAdminDb(
+        async (db) =>
+          (await db.query('SELECT 1 FROM platform_slack_receipts WHERE message_key=$1', [period + ':' + dateStr]))
+            .rowCount,
+      ).catch(() => null);
+      if (recorded) continue;
+      const key = 'slack_digest:' + period + ':' + dateStr;
+      queued[key] = await safe('slack_digest', { period, date: dateStr }, { dedup_key: key, max_attempts: 5 });
+    }
+  }
 
   // ── Every 5 minutes — payload-free self-idempotent sweeps ────────
   //
@@ -83,6 +101,26 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   // the handler it guards and does the right thing the moment either
   // feature is actually used, with zero risk of silently orphaning future
   // work the way removing the enqueue outright would.
+  if (
+    process.env.PLATFORM_CLICKUP_ENABLED === 'true' &&
+    (process.env.CLICKUP_BOOTSTRAP === 'true' || process.env.CLICKUP_SALES === 'true')
+  )
+    queued.clickup_scan = await safe('clickup_scan', {}, { dedup_key: 'clickup_scan' });
+  if (hour >= 8 && process.env.CUSTOMER_HEALTH_ENABLED === 'true') {
+    queued.customer_health_refresh = await safe(
+      'customer_health_refresh',
+      {},
+      { priority: 3, dedup_key: 'customer_health_refresh' },
+    );
+  }
+  if (
+    process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true' &&
+    process.env.WHATSAPP_LIFECYCLE_SENDS === 'true' &&
+    hour >= 8 &&
+    hour < 20
+  ) {
+    queued.enterprise_wa_scan = await safe('enterprise_wa_scan', {}, { priority: 3, dedup_key: 'enterprise_wa_scan' });
+  }
   queued.enterprise_invoice = await safe('enterprise_invoice', {}, { priority: 5, dedup_key: 'enterprise_invoice' });
   queued.email_campaign_process = (await hasDueEmailSchedule())
     ? await safe('email_campaign_process', {}, { priority: 5, dedup_key: 'email_campaign_process' })
@@ -189,6 +227,12 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     },
   );
 
+  if (process.env.ENTERPRISE_BILLING_LIFECYCLE_ENABLED === 'true')
+    queued.enterprise_reconcile = await safe(
+      'enterprise_reconcile',
+      {},
+      { priority: 5, dedup_key: 'enterprise_reconcile' },
+    );
   queued.mpesa_reconcile = await safe(
     'mpesa_reconcile',
     {},
@@ -392,6 +436,12 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     // billing_accounts, and checking the books mid-adjustment would report
     // drift that is really just ordering. Read-only and report-only, so a low
     // priority is right — it must never displace a send or a reminder.
+    if (process.env.ENTERPRISE_BILLING_LIFECYCLE_ENABLED === 'true')
+      queued.enterprise_invoice_audit = await safe(
+        'enterprise_invoice_audit',
+        {},
+        { priority: 2, dedup_key: `enterprise_invoice_audit:${dateStr}` },
+      );
     queued.sms_credit_reconciliation = await safe(
       'sms_credit_reconciliation',
       {},

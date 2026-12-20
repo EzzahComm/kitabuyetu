@@ -25,7 +25,7 @@ grant, tenant feature flag or partner API is introduced here.
 
 ## Phase 1 foundation
 
-- Migration 242 creates the private `kitabu_hub` schema with source registry,
+- Migration 252 creates the private `kitabu_hub` schema with source registry,
   normalized items, run history, review history and independently disabled
   collection and public serving controls. No tenant, API or service-role grants.
 - Three documented API candidates are seeded **pending and disabled**.

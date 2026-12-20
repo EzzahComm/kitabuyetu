@@ -736,6 +736,7 @@ export const organizationFinanceService = {
         [orgId(ctx)],
       );
       if (rows[0]) return rows[0];
+      if (ctx.enterpriseReadOnly) throw new Error('Wallet unavailable in read-only mode.');
       // Bootstrap lazily for organizations created before migration 055.
       const { rows: created } = await db.query<OrgWallet>(
         `INSERT INTO organization_wallets (organization_id) VALUES ($1)

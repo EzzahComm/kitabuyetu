@@ -39,6 +39,7 @@ const NAV: PortalNavSection[] = [
     title: 'Core',
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+      { href: '/admin/operations', label: 'Enterprise operations', icon: Activity },
       { href: '/admin/organizations', label: 'Organizations', icon: Landmark },
       { href: '/admin/groups', label: 'Groups', icon: Building2 },
       { href: '/admin/users', label: 'Members', icon: Users },
@@ -130,7 +131,9 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                 if (item.href === '/admin/communications' || item.href === '/admin/approvals') return false;
                 return (
                   user?.platformRole === 'ceo' ||
-                  !['/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(item.href)
+                  !['/admin/operations', '/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(
+                    item.href,
+                  )
                 );
               }),
             }))

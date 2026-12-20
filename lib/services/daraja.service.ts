@@ -8,12 +8,12 @@
  * Production endpoint map (verified against the Daraja "Go Live" portal
  * URL list 2026-05-26). Sandbox swaps the host to `sandbox.safaricom.co.ke`
  * but keeps the same paths.
- *   OAuth                  POST  /oauth/v1/generate?grant_type=client_credentials
+ *   OAuth                  GET   /oauth/v1/generate?grant_type=client_credentials
  *   STK Push               POST  /mpesa/stkpush/v1/processrequest
  *   STK Push Query         POST  /mpesa/stkpushquery/v1/query
  *   C2B v1 Register URLs   POST  /mpesa/c2b/v1/registerurl
  *   C2B v2 Register URLs   POST  /mpesa/c2b/v2/registerurl
- *   B2C                    POST  /mpesa/b2c/v1/paymentrequest
+ *   B2C                    POST  /mpesa/b2c/{v1,v3}/paymentrequest
  *   B2B (all 3 commandIds) POST  /mpesa/b2b/v1/paymentrequest
  *   Reversal               POST  /mpesa/reversal/v1/request
  *   Transaction Status     POST  /mpesa/transactionstatus/v1/query
@@ -157,21 +157,27 @@ interface TokenEntry {
 // In-process memory cache — avoids Redis round-trip for same-instance hits
 let _memToken: TokenEntry | null = null;
 
-const REDIS_TOKEN_KEY = 'daraja:token'; // actual key: ky:daraja:token (prefix added by ioredis)
+const REDIS_TOKEN_KEY =
+  'daraja:token:' +
+  crypto
+    .createHash('sha256')
+    .update(JSON.stringify([process.env.VERCEL_ENV, BASE_URL, CONSUMER_KEY, SHORTCODE]))
+    .digest('hex');
 
+let pendingToken: Promise<string> | undefined;
 export async function getAccessToken(): Promise<string> {
-  // 1. In-memory (fastest — zero network)
-  if (_memToken && Date.now() < _memToken.expiresAt - 30_000) {
-    return _memToken.token;
-  }
+  if (_memToken && Date.now() < _memToken.expiresAt - 30_000) return _memToken.token;
+  pendingToken ??= loadToken().finally(() => {
+    pendingToken = undefined;
+  });
+  return pendingToken;
+}
 
-  // 2. Redis (shared across serverless instances)
-  const cached = await redis.get<TokenEntry>(REDIS_TOKEN_KEY);
-  if (cached) {
-    if (Date.now() < cached.expiresAt - 30_000) {
-      _memToken = cached;
-      return cached.token;
-    }
+async function loadToken(): Promise<string> {
+  const cached = await redis.get<TokenEntry>(REDIS_TOKEN_KEY).catch(() => null);
+  if (typeof cached?.token === 'string' && cached.token.trim() && Date.now() < cached.expiresAt - 30_000) {
+    _memToken = cached;
+    return cached.token;
   }
 
   // 3. Fetch fresh token from Safaricom
@@ -181,12 +187,27 @@ export async function getAccessToken(): Promise<string> {
     { headers: { Authorization: `Basic ${creds}` }, timeout: 15_000, maxRedirects: 0 },
   );
 
-  const ttlMs = parseInt(data.expires_in, 10) * 1_000;
+  const ttlMs = Number(data?.expires_in) * 1_000;
+  if (
+    typeof data?.access_token !== 'string' ||
+    !data.access_token.trim() ||
+    !/^\d+$/.test(String(data.expires_in)) ||
+    !Number.isSafeInteger(ttlMs) ||
+    ttlMs <= 0
+  ) {
+    throw new Error('Invalid Daraja OAuth response');
+  }
   const entry: TokenEntry = { token: data.access_token, expiresAt: Date.now() + ttlMs };
 
   _memToken = entry;
   // Store in Redis with a 60-second safety margin so it expires before we think it does
-  await redis.set(REDIS_TOKEN_KEY, JSON.stringify(entry), { px: ttlMs - 60_000 });
+  if (ttlMs > 60_000) {
+    try {
+      await redis.set(REDIS_TOKEN_KEY, JSON.stringify(entry), { px: ttlMs - 60_000 });
+    } catch {
+      // The in-process token remains usable during Redis outages.
+    }
+  }
 
   return entry.token;
 }
@@ -529,30 +550,35 @@ export interface B2CResponse {
 }
 
 export async function initiateB2C(input: B2CInput): Promise<B2CResponse & { originatorId: string }> {
+  const version = process.env.MPESA_B2C_API_VERSION ?? 'v1';
+  if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
-  const origId = originatorId();
+  const origId = version === 'v3' ? crypto.randomUUID() : originatorId();
   const c = await makeClient();
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/b2c/v1/paymentrequest', {
-      OriginatorConversationID: origId,
-      InitiatorName: INITIATOR_NAME,
-      SecurityCredential: getSecurityCredential(),
-      CommandID: input.commandId,
-      Amount: amount,
-      PartyA: B2C_SHORTCODE,
-      PartyB: phone,
-      Remarks: input.remarks.slice(0, 100),
-      QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
-      ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
-      Occasion: (input.occasion ?? input.remarks).slice(0, 100),
-    }),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>(`/mpesa/b2c/${version}/paymentrequest`, {
+        OriginatorConversationID: origId,
+        InitiatorName: INITIATOR_NAME,
+        SecurityCredential: getSecurityCredential(),
+        CommandID: input.commandId,
+        Amount: amount,
+        PartyA: B2C_SHORTCODE,
+        PartyB: phone,
+        Remarks: input.remarks.slice(0, 100),
+        QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
+        ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
+        Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+      }),
+    // A timed-out payout may already have been accepted. Never replay v3 automatically.
+    version === 'v3' ? 1 : 3,
   );
 
   return {

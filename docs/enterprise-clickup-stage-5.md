@@ -1,0 +1,19 @@
+# Stage 5 · ClickUp operations
+
+Migration 242 adds a platform-only task map and two ClickUp-only delivery events. Use the existing Postgres queue and Nairobi scheduler. Kitabu Yetu owns billing, trial dates, onboarding, consent and outreach approval. ClickUp owns operational status, comments and assignment. Automation replaces names and descriptions when the source changes. Keep manual notes in comments.
+
+## Preview setup
+
+1. Apply migrations through 242 in an isolated preview database with synthetic records. Keep all flags off until access review. Never reuse test cleanup commands against a shared database.
+2. In workspace 90152560576 create an access-reviewed private space named **Kitabu Yetu** for this environment. Use separate spaces and credentials across environments. Restrict membership to staff cleared for customer, sales and support information. Review list sharing separately. Keep the existing Team Space unchanged.
+3. Configure server-only CLICKUP_SPACE_ID and CLICKUP_API_TOKEN for a dedicated integration user. The chat connector grants no runtime credentials. Run `node scripts/ops/clickup-setup.mjs` to inspect proposed folderless lists. Without credentials this prints an offline plan. After approval use `--apply` once, then repeat the dry run. The script reuses exact names, stops on ambiguity and requires private visibility from the API. If privacy cannot be verified, investigate permissions before enabling.
+4. Map Customer Success, Customer Support and Sales & Growth IDs using .env.example. The other four lists are reserved for future automation. Register only taskStatusUpdated scoped to this space at /api/v1/webhooks/clickup and configure the returned webhook ID and signing secret. HMAC verification covers the raw body. Only newer status observations for known tasks on configured lists are stored. No outgoing events originate from the callback.
+5. Enable PLATFORM_CLICKUP_ENABLED for a synthetic enrollment. Enable CUSTOMER_HEALTH_ENABLED for scheduled assessments. Confirm one parent per active subscribed organisation and one subtask per applicable setup label. Repeat delivery and verify counts. Change progress and verify the existing task updates. Check that a verified invoice settlement refreshes coverage. No receipt details are exported.
+6. CLICKUP_BOOTSTRAP queues up to ten previously unqueued active organisations per tick. Review the population first and turn off after catch-up. CLICKUP_SALES mirrors one changed approved or previously linked outreach draft per tick, including latest reply classification. Tenant CRM contacts, email addresses and message bodies stay local. ClickUp cannot initiate outreach.
+7. CLICKUP_SUPPORT accepts exact HELP, SUPPORT or MSAADA through the signed Meta webhook for a verified active lead tied to exactly one active organisation. It sends only a generic request, organisation ID and delivery reference. No automatic reply. Existing STOP handling stays separate.
+
+## Recovery
+
+Disable PLATFORM_CLICKUP_ENABLED to stop sends and ClickUp webhook handling. Inspect queued and failed jobs before restarting. No rollback requires deleting customer data. The outbox keeps unique delivery receipts. Disabling a destination stops capture, so review any gap before reactivation. Bootstrap covers initial customer snapshots only.
+
+Inspect `SELECT source_key,list_id,reserved_at FROM platform_clickup_tasks WHERE task_id IS NULL` after workers settle. A failed or timed-out create deliberately blocks repeat creation. Search the intended private list for the exact KY ref. After independent verification, attach the matching task ID to that reservation, leaving digest null for refresh. Only clear a reservation after proving no task exists and stopping concurrent workers. Replay the original failed job with the original delivery ID. Sales mappings resume on the next scan. Investigate moved tasks or renamed lists before retrying. Never log tokens or raw messages.

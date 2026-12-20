@@ -15,7 +15,13 @@ import { parsePagination } from '@/lib/utils/pagination';
 
 export async function GET(req: NextRequest): Promise<Response> {
   return withOrganizationAccess(req, 'organization.wallet.view', async (auth) => {
-    const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role, organizationId: auth.organizationId };
+    const ctx = {
+      enterpriseReadOnly: auth.enterpriseReadOnly,
+      userId: auth.userId,
+      groupId: auth.groupId,
+      role: auth.role,
+      organizationId: auth.organizationId,
+    };
     const { page, limit } = parsePagination(req.nextUrl.searchParams, { defaultLimit: 25 });
     const [wallet, ledger] = await Promise.all([
       organizationFinanceService.getWallet(ctx),
@@ -27,7 +33,13 @@ export async function GET(req: NextRequest): Promise<Response> {
 
 export async function POST(req: NextRequest): Promise<Response> {
   return withOrganizationAccess(req, 'organization.wallet.view', async (auth) => {
-    const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role, organizationId: auth.organizationId };
+    const ctx = {
+      enterpriseReadOnly: auth.enterpriseReadOnly,
+      userId: auth.userId,
+      groupId: auth.groupId,
+      role: auth.role,
+      organizationId: auth.organizationId,
+    };
     const input = DepositSchema.parse(await req.json());
     const result = await organizationFinanceService.deposit(ctx, input);
     return ok(result, 201);

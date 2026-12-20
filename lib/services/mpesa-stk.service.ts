@@ -328,20 +328,37 @@ export async function handleSTKCallback(
 
   if (body.enterpriseAttempt)
     return withAdminDb(async (db) => {
+      if (!cb.CheckoutRequestID || !cb.MerchantRequestID) throw new Error('Missing Enterprise request identifiers.');
       const { rows } = await db.query(
         `UPDATE enterprise_stk_attempts SET checkout_id=$2,merchant_id=$3
-      WHERE id=$1 AND (checkout_id IS NULL OR (checkout_id=$2 AND merchant_id=$3)) RETURNING reference,amount`,
+      WHERE id=$1 AND ((checkout_id IS NULL AND initiated_at IS NULL) OR (checkout_id=$2 AND merchant_id=$3))
+      RETURNING reference,amount,receipt_number`,
         [body.enterpriseAttempt, cb.CheckoutRequestID, cb.MerchantRequestID],
       );
+      // A callback that races STK initiation remains in the existing durable callback replay queue.
       if (!rows.length) throw new Error('Enterprise STK attempt mismatch.');
-      if (cb.ResultCode !== 0) return { success: false, mpesaReceiptNumber: null, amount: null, paymentId: null };
+      if (cb.ResultCode !== 0) {
+        await db.query(
+          "UPDATE enterprise_stk_attempts SET outcome='failed' WHERE id=$1 AND receipt_number IS NULL AND outcome IS DISTINCT FROM 'review'",
+          [body.enterpriseAttempt],
+        );
+        return { success: false, mpesaReceiptNumber: null, amount: null, paymentId: null };
+      }
       const items = cb.CallbackMetadata?.Item ?? [];
       const receipt = items.find((i) => i.Name === 'MpesaReceiptNumber')?.Value;
       const amount = Number(items.find((i) => i.Name === 'Amount')?.Value);
-      if (typeof receipt !== 'string' || amount !== Number(rows[0].amount))
+      if (
+        typeof receipt !== 'string' ||
+        amount !== Number(rows[0].amount) ||
+        (rows[0].receipt_number && rows[0].receipt_number !== receipt)
+      )
         throw new Error('Enterprise STK receipt needs reconciliation.');
       const { recordEnterpriseReceipt } = await import('./enterprise-billing.service');
       await recordEnterpriseReceipt(db, rows[0].reference, receipt, amount, 'stk');
+      await db.query("UPDATE enterprise_stk_attempts SET outcome='confirmed',receipt_number=$2 WHERE id=$1", [
+        body.enterpriseAttempt,
+        receipt,
+      ]);
       return { success: true, mpesaReceiptNumber: receipt, amount, paymentId: null };
     });
 

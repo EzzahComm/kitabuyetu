@@ -1,3 +1,4 @@
+import { graceEndSql } from './enterprise-period';
 import { siteSchema } from '@/lib/enterprise-site';
 import { Resolver } from 'node:dns/promises';
 import { z } from 'zod';
@@ -129,7 +130,7 @@ export async function publicEntry(input: string) {
  JOIN enterprise_coverage c ON c.organization_id=o.id
  LEFT JOIN enterprise_sites site ON site.organization_id=o.id
  WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
- AND (s.monthly_fee=0 OR greatest(c.trial_ends_at,c.paid_until)>now())
+ AND (s.monthly_fee=0 OR ${graceEndSql()}>now())
  AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)`,
         [host, managedOwner],
       )
