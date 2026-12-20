@@ -1,0 +1,846 @@
+[
+  {
+    "name": "ky_meeting_reminder_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Reminder from Kitabu Yetu. Your meeting with {{1}} is scheduled for {{2}} at {{3}}.",
+        "example": {
+          "body_text": [["Umoja Chama", "15 May 2027, 14:00 EAT", "Umoja Hall"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_reminder_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kumbusho kutoka Kitabu Yetu. Mkutano wako wa {{1}} utafanyika tarehe {{2}} katika {{3}}.",
+        "example": {
+          "body_text": [["Umoja Chama", "15 Mei 2027, 14:00 EAT", "Umoja Hall"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_rescheduled_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kitabu Yetu update. The {{1}} meeting originally scheduled for {{2}} has moved to {{3}}. The venue remains the same.",
+        "example": {
+          "body_text": [["Umoja Chama", "15 May 2027, 14:00 EAT", "17 May 2027, 14:00 EAT"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_rescheduled_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Taarifa kutoka Kitabu Yetu. Mkutano wa {{1}} uliopangwa kufanyika tarehe {{2}} umehamishwa hadi tarehe {{3}}. Mahali pa mkutano hapajabadilika.",
+        "example": {
+          "body_text": [["Umoja Chama", "15 Mei 2027, 14:00 EAT", "17 Mei 2027, 14:00 EAT"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_cancelled_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kitabu Yetu update. The {{1}} meeting scheduled for {{2}} has been cancelled. No action is required.",
+        "example": {
+          "body_text": [["Umoja Chama", "15 May 2027, 14:00 EAT"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_cancelled_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Taarifa kutoka Kitabu Yetu. Mkutano wa {{1}} uliopangwa kufanyika tarehe {{2}} umefutwa. Huhitaji kuchukua hatua yoyote.",
+        "example": {
+          "body_text": [["Umoja Chama", "15 Mei 2027, 14:00 EAT"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_contribution_due_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kitabu Yetu reminder. Your scheduled contribution to {{1}} is due on {{2}}. If you have already paid, please disregard this reminder.",
+        "example": {
+          "body_text": [["Umoja Chama", "31 May 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_contribution_due_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kumbusho kutoka Kitabu Yetu. Tarehe ya mwisho ya kutoa mchango wako kwa {{1}} ni {{2}}. Ikiwa tayari umelipa, puuza ujumbe huu.",
+        "example": {
+          "body_text": [["Umoja Chama", "31 Mei 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_welcome_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Welcome to {{1}}. Your membership is active. Sign in to Kitabu Yetu to view your group.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_welcome_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Karibu {{1}}. Uanachama wako umeanza. Ingia Kitabu Yetu kuona kikundi chako.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_membership_approved_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your application to join {{1}} was approved. Open Kitabu Yetu to view your membership.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_membership_approved_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Ombi lako la kujiunga na {{1}} limeidhinishwa. Fungua Kitabu Yetu kuona taarifa za uanachama wako.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_membership_invitation_v1",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "{{1}} has invited you to join its chama on Kitabu Yetu. Open Kitabu Yetu to review the invitation.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_membership_invitation_v1",
+    "language": "sw",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "{{1}} imekualika kujiunga na chama chake kwenye Kitabu Yetu. Fungua Kitabu Yetu kuona mwaliko.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_contribution_received_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "We received your contribution to {{1}}. View your receipt securely in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_contribution_received_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Tumepokea mchango wako kwa {{1}}. Angalia risiti yako kwa usalama kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_contribution_overdue_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your scheduled contribution to {{1}} is past due. Check your contribution record in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_contribution_overdue_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Muda wa kutoa mchango wako kwa {{1}} umepita. Angalia rekodi yako ya michango kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_application_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "We received your loan application for {{1}}. Check its status in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_application_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Tumepokea ombi lako la mkopo kwa {{1}}. Angalia hali ya ombi kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_approved_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your loan application for {{1}} was approved. View the terms in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_approved_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Ombi lako la mkopo kwa {{1}} limeidhinishwa. Angalia masharti kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_disbursed_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "A disbursement was recorded for your loan with {{1}}. Check the details in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_disbursed_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Malipo ya mkopo wako kutoka {{1}} yamerekodiwa. Angalia maelezo kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_repayment_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "A repayment for your {{1}} loan is due soon. Sign in to view your schedule.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_loan_repayment_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Muda wa kurejesha mkopo wako wa {{1}} unakaribia. Ingia Kitabu Yetu kuona ratiba yako.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_invitation_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "You are invited to the {{1}} meeting on {{2}}. View the agenda in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 May 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_meeting_invitation_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Umealikwa kwenye mkutano wa {{1}} tarehe {{2}}. Angalia ajenda kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 Mei 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_welfare_due_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your scheduled welfare contribution to {{1}} is due on {{2}}. View your record in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 May 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_welfare_due_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Mchango wako wa ustawi kwa {{1}} unahitajika kufikia tarehe {{2}}. Angalia rekodi yako kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 Mei 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_welfare_benefit_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "There is an update to your welfare benefit with {{1}}. Sign in to view it securely.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_welfare_benefit_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kuna taarifa mpya kuhusu msaada wako wa ustawi kutoka {{1}}. Ingia Kitabu Yetu kuiona kwa usalama.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_changisha_invitation_v1",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Support the {{1}} fundraiser on Changisha. Visit Kitabu Yetu for campaign details.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_changisha_invitation_v1",
+    "language": "sw",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Changia harambee ya {{1}} kwenye Changisha. Tembelea Kitabu Yetu kwa maelezo ya kampeni.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_changisha_receipt_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your donation to {{1}} was received. View your receipt in Changisha on Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_changisha_receipt_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Mchango wako kwa {{1}} umepokelewa. Angalia risiti yako kwenye Changisha ndani ya Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_changisha_update_v1",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "The {{1}} fundraiser has a new update. Visit Changisha for the latest details.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_changisha_update_v1",
+    "language": "sw",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Harambee ya {{1}} ina taarifa mpya. Tembelea Changisha kwa maelezo ya karibuni.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_statement_available_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your statement for {{1}} is available. Sign in to Kitabu Yetu to view it.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_statement_available_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Taarifa ya akaunti yako ya {{1}} iko tayari. Ingia Kitabu Yetu kuiona.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_transaction_confirmed_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "A transaction on your {{1}} account was confirmed. Sign in to review the details.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_transaction_confirmed_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Muamala kwenye akaunti yako ya {{1}} umethibitishwa. Ingia Kitabu Yetu kuona maelezo.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_voting_reminder_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Voting for {{1}} closes on {{2}}. Open Kitabu Yetu to view the ballot.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 May 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_voting_reminder_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Upigaji kura wa {{1}} unafungwa tarehe {{2}}. Fungua Kitabu Yetu kuona kura.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 Mei 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_agm_notice_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "The annual general meeting for {{1}} is scheduled for {{2}}. See the agenda in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 May 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_agm_notice_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Mkutano mkuu wa mwaka wa {{1}} umepangwa tarehe {{2}}. Angalia ajenda kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 Mei 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_resolution_update_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "A new resolution for {{1}} is available in Kitabu Yetu. Sign in to read it.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_resolution_update_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Azimio jipya la {{1}} linapatikana kwenye Kitabu Yetu. Ingia kulisoma.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_security_alert_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kitabu Yetu detected a new sign-in. If it was unfamiliar, open Kitabu Yetu and review your account security."
+      }
+    ]
+  },
+  {
+    "name": "ky_security_alert_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Kitabu Yetu imegundua kuwa akaunti yako imeingiwa upya. Ikiwa si wewe, fungua Kitabu Yetu na ukague usalama wa akaunti yako."
+      }
+    ]
+  },
+  {
+    "name": "ky_otp_v1",
+    "language": "en",
+    "category": "AUTHENTICATION",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your verification code is {{1}}. Do not share this code.",
+        "example": {
+          "body_text": [["123456"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_otp_v1",
+    "language": "sw",
+    "category": "AUTHENTICATION",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Msimbo wako wa uthibitishaji ni {{1}}. Usimpe mtu mwingine msimbo huu.",
+        "example": {
+          "body_text": [["123456"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_subscription_renewal_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Your Kitabu Yetu subscription for {{1}} is due for renewal on {{2}}. Review your plan in Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 May 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_subscription_renewal_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Usajili wako wa Kitabu Yetu wa {{1}} unahitaji kusasishwa tarehe {{2}}. Angalia mpango wako kwenye Kitabu Yetu.",
+        "example": {
+          "body_text": [["Umoja Chama", "25 Mei 2027"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_subscription_paid_v1",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "We received your Kitabu Yetu subscription payment for {{1}}. View your receipt in Billing.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_subscription_paid_v1",
+    "language": "sw",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Tumepokea malipo ya usajili wako wa Kitabu Yetu wa {{1}}. Angalia risiti yako kwenye sehemu ya Malipo.",
+        "example": {
+          "body_text": [["Umoja Chama"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "ky_new_feature_v1",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Explore the latest features in Kitabu Yetu. Open the app to see what's new."
+      }
+    ]
+  },
+  {
+    "name": "ky_new_feature_v1",
+    "language": "sw",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Gundua vipengele vipya vya Kitabu Yetu. Fungua programu kuona mabadiliko."
+      }
+    ]
+  },
+  {
+    "name": "ky_plan_upgrade_v1",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Explore Kitabu Yetu plans with more tools for your chama. See plans and prices in the app."
+      }
+    ]
+  },
+  {
+    "name": "ky_plan_upgrade_v1",
+    "language": "sw",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Gundua mipango ya Kitabu Yetu yenye zana zaidi kwa chama chako. Angalia mipango na bei ndani ya programu."
+      }
+    ]
+  },
+  {
+    "name": "ky_promotion_v1",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "See the current Kitabu Yetu subscription offer in the app. The offer terms are shown with the price."
+      }
+    ]
+  },
+  {
+    "name": "ky_promotion_v1",
+    "language": "sw",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Angalia ofa ya sasa ya usajili wa Kitabu Yetu ndani ya programu. Masharti ya ofa yanaonyeshwa pamoja na bei."
+      }
+    ]
+  }
+]

@@ -45,6 +45,7 @@ const NAV: PortalNavSection[] = [
       { href: '/admin/users', label: 'Members', icon: Users },
       { href: '/admin/billing-admin', label: 'Billing', icon: CreditCard },
       { href: '/admin/communications', label: 'Communications', icon: Wallet },
+      { href: '/admin/whatsapp-templates', label: 'WhatsApp Template Centre', icon: ClipboardList },
       { href: '/admin/sms-pricing', label: 'SMS Pricing', icon: Coins },
       { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/admin/geography', label: 'Geography', icon: MapPin },
@@ -125,7 +126,7 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
           : NAV.map((section) => ({
               ...section,
               items: section.items.filter((item) => {
-                if (item.href === '/admin/communications') return false;
+                if (['/admin/communications', '/admin/whatsapp-templates'].includes(item.href)) return false;
                 return (
                   user?.platformRole === 'ceo' ||
                   !['/admin/operations', '/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(
