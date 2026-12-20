@@ -14,6 +14,7 @@ export const OUTREACH_SIGNATURE = [
 ].join('\n');
 
 export const OUTREACH_ELIGIBILITY = ['pending', 'eligible', 'ineligible'] as const;
+export const OUTREACH_OPTOUT = 'To stop receiving outreach from Kitabu Yetu, reply with unsubscribe.';
 export type OutreachEligibility = (typeof OUTREACH_ELIGIBILITY)[number];
 
 export type OutreachDraft = {
@@ -29,6 +30,8 @@ export type OutreachDraft = {
   eligibility_reason: string | null;
   revision: number;
   submitted_by: string | null;
+  delivery_enabled?: boolean;
+  delivery_status?: 'queued' | 'sending' | 'sent' | 'blocked' | 'needs_attention' | null;
 };
 
 export type OutreachDraftSummary = Pick<

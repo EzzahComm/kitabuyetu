@@ -42,6 +42,7 @@ export type JobType =
   | 'sms_birthday_reminders' // Birthday SMS for opted-in groups (daily 07:00 UTC, alongside email_birthday)
   | 'hr_mail_drain'
   | 'enterprise_outreach_inbox_sync'
+  | 'enterprise_outreach_delivery'
   | 'outbox_dispatch' // Drain the transactional event_outbox (every 5 min)
   | 'payment_orphan_monitor' // Alert on completed payments stuck in allocation_status='received' (hourly)
   | 'disbursement_orphan_monitor' // Alert on B2C disbursements stuck 'dispatched' with no callback (hourly)

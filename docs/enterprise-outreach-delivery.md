@@ -1,0 +1,7 @@
+# Enterprise Outreach delivery
+
+Use Marketing → Enterprise Outreach to prepare a draft, record eligibility, and submit it for review. A different authorized reviewer previews the recipient and message and selects **Approve and send** once. The existing queue delivers the email using the Enterprise mailbox on the existing mail host. This flow uses no Zapier tasks or new service subscriptions.
+
+Apply migration 249 before deploying. Outbound delivery is off by default. After an internal SMTP and mailbox test, set the existing Enterprise mailbox's SMTP credential as the sensitive `ENTERPRISE_SMTP_PASSWORD` deployment variable, and set `ENTERPRISE_OUTREACH_SEND_ENABLED=true` for the intended environment. Confirm that receive-only inbox sync for the Enterprise mailbox is healthy. In review-only mode, Approve draft records a decision without queuing mail. Approvals recorded before activation are never sent automatically.
+
+The worker claims at most one message per job and allows ten attempts per rolling 24 hours. It checks eligibility and recorded unsubscribe or wrong-contact replies before sending. Outbound follow-ups remain manual. The delivery state and provider message ID are recorded on the draft. If the worker loses the SMTP response, check the mailbox or provider logs using the stable message ID before contacting the recipient again. The worker does not automatically retry ambiguous delivery. Turn off the deployment flag to pause dispatch from the queue.

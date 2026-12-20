@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withPlatformRole } from '@/lib/auth/middleware';
 import { withAdminDb } from '@/lib/db';
 import { OUTREACH_ELIGIBILITY, type OutreachDraft, type OutreachDraftSummary } from '@/lib/enterprise-outreach';
+import { OUTREACH_SUPPRESSED, outreachDeliveryEnabled } from '@/lib/services/enterprise-outreach-delivery.service';
 import { badRequest, created, errorResponse, notFound, ok } from '@/lib/utils/response';
 
 const messageFields = {
@@ -64,6 +65,7 @@ const changeSchema = z.discriminatedUnion('action', [
   }),
   z.object({ ...revision, action: z.literal('submit') }),
   z.object({ ...revision, action: z.literal('approve') }),
+  z.object({ ...revision, action: z.literal('approve_and_send') }),
   z.object({ ...revision, action: z.literal('return') }),
 ]);
 
@@ -88,7 +90,9 @@ export async function GET(request: NextRequest) {
         );
         return row;
       });
-      return draft ? ok(draft) : notFound('Prospect draft not found');
+      return draft
+        ? ok({ ...draft, delivery_enabled: outreachDeliveryEnabled() })
+        : notFound('Prospect draft not found');
     }
 
     if (request.nextUrl.searchParams.get('view') === 'summary') {
@@ -192,16 +196,25 @@ export async function PATCH(request: NextRequest) {
         );
         return updated;
       });
-      return draft ? ok(draft) : errorResponse('Prospect changed. Refresh and try again.', 'CONFLICT', 409);
+      return draft
+        ? ok({ ...draft, delivery_enabled: outreachDeliveryEnabled() })
+        : errorResponse('Prospect changed. Refresh and try again.', 'CONFLICT', 409);
     }
 
-    const [previous, next] = transitions[change.action];
+    const queueDelivery = change.action === 'approve_and_send';
+    const deliveryEnabled = outreachDeliveryEnabled();
+    if (queueDelivery && !deliveryEnabled) {
+      return errorResponse('Outreach delivery is disabled.', 'CONFLICT', 409);
+    }
+    const reviewAction = change.action === 'approve_and_send' ? 'approve' : change.action;
+    const [previous, next] = transitions[reviewAction];
     const updated = await withAdminDb(async (db) => {
       const {
         rows: [draft],
       } = await db.query<OutreachDraft>(
-        `UPDATE public.enterprise_outreach_drafts
+        `UPDATE public.enterprise_outreach_drafts AS draft
             SET status = $4,
+                delivery_status = CASE WHEN $9 THEN 'queued' ELSE delivery_status END,
                 revision = revision + 1,
                 subject = COALESCE($6, subject),
                 body = COALESCE($7, body),
@@ -210,6 +223,7 @@ export async function PATCH(request: NextRequest) {
                                     ELSE submitted_by END
           WHERE id = $1 AND revision = $2 AND status = $3
             AND ($8 <> 'approve' OR submitted_by <> $5::uuid)
+            AND (NOT $9 OR (eligibility = 'eligible' AND NOT ${OUTREACH_SUPPRESSED}))
           RETURNING *, source_checked_on::text`,
         [
           change.id,
@@ -219,7 +233,8 @@ export async function PATCH(request: NextRequest) {
           userId,
           change.action === 'edit' ? change.subject : null,
           change.action === 'edit' ? change.body : null,
-          change.action,
+          reviewAction,
+          queueDelivery,
         ],
       );
       if (!draft) return null;
@@ -227,12 +242,18 @@ export async function PATCH(request: NextRequest) {
       await db.query(
         `INSERT INTO public.enterprise_outreach_review_events (draft_id, actor_id, revision, action)
          VALUES ($1, $2, $3, $4)`,
-        [draft.id, userId, draft.revision, change.action],
+        [draft.id, userId, draft.revision, reviewAction],
       );
       return draft;
     });
     return updated
-      ? ok(updated)
-      : errorResponse('Draft changed or this review action is unavailable. Refresh and try again.', 'CONFLICT', 409);
+      ? ok({ ...updated, delivery_enabled: deliveryEnabled })
+      : errorResponse(
+          queueDelivery
+            ? 'Draft changed, requires a different reviewer, or is ineligible for outreach. Refresh and review the draft.'
+            : 'Draft changed or this review action is unavailable. Refresh and try again.',
+          'CONFLICT',
+          409,
+        );
   });
 }

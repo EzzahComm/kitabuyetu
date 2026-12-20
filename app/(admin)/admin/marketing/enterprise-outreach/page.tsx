@@ -14,6 +14,7 @@ import { MarketingNav } from '@/components/admin/marketing-nav';
 import { useAuth } from '@/lib/auth/context';
 import {
   OUTREACH_ELIGIBILITY,
+  OUTREACH_OPTOUT,
   OUTREACH_SIGNATURE,
   OUTREACH_SENDER,
   type OutreachDraft,
@@ -30,10 +31,17 @@ function summarizeDraft(draft: OutreachDraft): OutreachDraftSummary {
   return { id, organization, email, subject, status, eligibility, revision, submitted_by };
 }
 const labels = { draft: 'Draft', pending_review: 'Pending review', approved: 'Approved' };
+const deliveryLabels = {
+  queued: 'Queued for delivery',
+  sending: 'Awaiting delivery confirmation',
+  sent: 'Accepted by the mail server',
+  blocked: 'Delivery blocked by eligibility or opt-out',
+  needs_attention: 'Delivery uncertain. Check the mailbox before contacting again.',
+};
 
 type DraftChange =
   | { action: 'edit'; subject: string; body: string }
-  | { action: 'submit' | 'approve' | 'return' }
+  | { action: 'submit' | 'approve' | 'approve_and_send' | 'return' }
   | { action: 'eligibility'; eligibility: OutreachEligibility; reason: string };
 
 function AddProspect() {
@@ -138,6 +146,8 @@ function DraftDetails({ id, revision }: { id: string; revision: number }) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: detailKey(id, revision),
     queryFn: () => adminFetch<OutreachDraft>(`${endpoint}?id=${encodeURIComponent(id)}`),
+    refetchInterval: ({ state }) =>
+      state.data?.delivery_status === 'queued' || state.data?.delivery_status === 'sending' ? 30_000 : false,
   });
 
   if (isPending)
@@ -227,6 +237,7 @@ function DraftEditor({ draft }: { draft: OutreachDraft }) {
             </dl>
             <p className="whitespace-pre-wrap break-words border-t pt-3">{body}</p>
             <p className="whitespace-pre-wrap break-words">{OUTREACH_SIGNATURE}</p>
+            {draft.delivery_enabled && <p>{OUTREACH_OPTOUT}</p>}
           </div>
         ) : (
           <>
@@ -280,10 +291,15 @@ function DraftEditor({ draft }: { draft: OutreachDraft }) {
               </Button>
               <Button
                 type="button"
-                disabled={eligibilityChanged || update.isPending || draft.submitted_by === user?.id}
-                onClick={() => update.mutate({ action: 'approve' })}
+                disabled={
+                  eligibilityChanged ||
+                  update.isPending ||
+                  draft.submitted_by === user?.id ||
+                  (draft.delivery_enabled === true && draft.eligibility !== 'eligible')
+                }
+                onClick={() => update.mutate({ action: draft.delivery_enabled ? 'approve_and_send' : 'approve' })}
               >
-                Approve draft
+                {draft.delivery_enabled ? 'Approve and send' : 'Approve draft'}
               </Button>
             </>
           )}
@@ -291,6 +307,7 @@ function DraftEditor({ draft }: { draft: OutreachDraft }) {
         {draft.status === 'pending_review' && draft.submitted_by === user?.id && (
           <p className="text-sm text-muted-foreground">Another administrator must approve this draft.</p>
         )}
+        {draft.delivery_status && <p role="status">{deliveryLabels[draft.delivery_status]}</p>}
       </form>
       <form
         className="space-y-3 border-t pt-4"
@@ -404,11 +421,10 @@ export default function EnterpriseOutreachPage() {
       <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
         <Mail aria-hidden className="mt-0.5 size-4 shrink-0" />
         <div>
-          <p className="font-medium">Draft review only</p>
+          <p className="font-medium">Enterprise email review</p>
           <p className="text-muted-foreground">
-            Approval records a review decision. The campaign is for programme managers digitising group savings, welfare
-            and financial records with real-time access across teams. Delivery is disabled. Planned sender and reply
-            address: {OUTREACH_SENDER.address}.
+            Review the recipient and message for each prospect. When delivery is enabled, Approve and send queues the
+            reviewed message from {OUTREACH_SENDER.address}.
           </p>
         </div>
       </div>
