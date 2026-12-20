@@ -215,3 +215,9 @@ export async function editorialTask(id: string, label: string, description: stri
   await verifyList(list, 'Marketing');
   return task(list, 'social:' + id, label, description);
 }
+
+export async function paymentOperationsTask(reference: string, label: string, description: string) {
+  const list = process.env.CLICKUP_FINANCE_LIST;
+  await verifyList(list, 'Finance & Operations');
+  return task(list, 'payment:' + reference, label, description);
+}

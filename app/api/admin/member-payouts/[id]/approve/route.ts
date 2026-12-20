@@ -1,13 +1,21 @@
 export const dynamic = 'force-dynamic';
-import { NextRequest } from 'next/server';
-import { withPlatformRole } from '@/lib/auth/middleware';
+import { after, NextRequest } from 'next/server';
+import { withSuperAdminRole } from '@/lib/auth/middleware';
 import { memberPayoutsService } from '@/lib/services/member-payouts.service';
+import { logger } from '@/lib/logger';
+import { dispatchMemberPayoutPilot } from '@/lib/services/member-payout-b2c-pilot.service';
 import { ok } from '@/lib/utils/response';
 
-/** POST — Kitabu Yetu signs off: dispatches the M-Pesa payout. Super-admin only. */
+/** POST — Kitabu Yetu signs off: queues the approved M-Pesa payout. Super-admin only. */
 export function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
-  return withPlatformRole(req, 'super_admin', async (ctx) => {
+  return withSuperAdminRole(req, async (ctx) => {
     const { id } = await params;
-    return ok(await memberPayoutsService.platformApprove(ctx.userId, id));
+    const payout = await memberPayoutsService.platformApprove(ctx.userId, id);
+    after(() =>
+      dispatchMemberPayoutPilot(id).catch(() => {
+        logger.error('[member-payout-b2c] approval dispatch worker interrupted', { payoutId: id });
+      }),
+    );
+    return ok(payout);
   });
 }

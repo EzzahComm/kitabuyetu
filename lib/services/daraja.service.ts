@@ -161,7 +161,7 @@ const REDIS_TOKEN_KEY =
   'daraja:token:' +
   crypto
     .createHash('sha256')
-    .update(JSON.stringify([process.env.VERCEL_ENV, BASE_URL, CONSUMER_KEY, SHORTCODE]))
+    .update(JSON.stringify([process.env.VERCEL_ENV, BASE_URL, CONSUMER_KEY, CONSUMER_SECRET, SHORTCODE, B2C_SHORTCODE]))
     .digest('hex');
 
 let pendingToken: Promise<string> | undefined;
@@ -549,12 +549,32 @@ export interface B2CResponse {
   responseDescription: string;
 }
 
-export async function initiateB2C(input: B2CInput): Promise<B2CResponse & { originatorId: string }> {
-  const version = process.env.MPESA_B2C_API_VERSION ?? 'v1';
-  if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
+export async function initiateB2C(
+  input: B2CInput,
+  pilot?: {
+    requestId: string;
+    environment: 'sandbox' | 'production';
+    shortcode: string;
+    resultUrl: string;
+    timeoutUrl: string;
+  },
+): Promise<B2CResponse & { originatorId: string }> {
+  if (pilot && pilot.environment !== (IS_SANDBOX ? 'sandbox' : 'production')) {
+    throw new Error('The payout environment does not match the Daraja client');
+  }
+  if (
+    pilot?.environment === 'production' &&
+    (process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED !== 'true' ||
+      pilot.shortcode !== process.env.MPESA_B2C_SHORTCODE?.trim())
+  ) {
+    throw new Error('Live member payout dispatch is disabled for this shortcode');
+  }
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
-  const origId = version === 'v3' ? crypto.randomUUID() : originatorId();
+  // The member pilot is provisioned for v1. Other rails retain explicit opt-in v3 support.
+  const version = pilot ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
+  if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
+  const origId = pilot?.requestId ?? (version === 'v3' ? crypto.randomUUID() : originatorId());
   const c = await makeClient();
 
   const { data } = await withRetry(
@@ -564,21 +584,25 @@ export async function initiateB2C(input: B2CInput): Promise<B2CResponse & { orig
         OriginatorConversationID: string;
         ResponseCode: string;
         ResponseDescription: string;
-      }>(`/mpesa/b2c/${version}/paymentrequest`, {
-        OriginatorConversationID: origId,
-        InitiatorName: INITIATOR_NAME,
-        SecurityCredential: getSecurityCredential(),
-        CommandID: input.commandId,
-        Amount: amount,
-        PartyA: B2C_SHORTCODE,
-        PartyB: phone,
-        Remarks: input.remarks.slice(0, 100),
-        QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
-        ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
-        Occasion: (input.occasion ?? input.remarks).slice(0, 100),
-      }),
-    // A timed-out payout may already have been accepted. Never replay v3 automatically.
-    version === 'v3' ? 1 : 3,
+      }>(
+        `/mpesa/b2c/${version}/paymentrequest`,
+        {
+          OriginatorConversationID: origId,
+          InitiatorName: INITIATOR_NAME,
+          SecurityCredential: getSecurityCredential(),
+          CommandID: input.commandId,
+          Amount: amount,
+          PartyA: pilot?.shortcode ?? B2C_SHORTCODE,
+          PartyB: phone,
+          Remarks: input.remarks.slice(0, 100),
+          QueueTimeOutURL: pilot?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
+          ResultURL: pilot?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
+          Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+        },
+        ...(pilot ? [{ timeout: 5000 }] : []),
+      ),
+    // A lost acknowledgement is not safe to retry for any B2C payment.
+    1,
   );
 
   return {
@@ -723,13 +747,15 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
   };
   if (input.requester) payload.Requester = input.requester;
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/b2b/v1/paymentrequest', payload),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>('/mpesa/b2b/v1/paymentrequest', payload),
+    1,
   );
 
   return {
@@ -799,6 +825,22 @@ export async function requestReversal(input: ReversalInput): Promise<ReversalRes
 
 export type TxIdentifierType = '1' | '2' | '3' | '4'; // MSISDN | Till | PayBill | ShortCode
 
+type PayoutQuery = {
+  environment: 'sandbox' | 'production';
+  resultUrl: string;
+  timeoutUrl: string;
+};
+
+function checkPayoutQuery(query: PayoutQuery | undefined, shortcode: string) {
+  if (
+    query &&
+    (query.environment !== (IS_SANDBOX ? 'sandbox' : 'production') ||
+      shortcode !== process.env.MPESA_B2C_SHORTCODE?.trim())
+  ) {
+    throw new Error('Payout query does not match the Daraja environment and sender');
+  }
+}
+
 export interface TransactionStatusInput {
   transactionId: string;
   partyA: string;
@@ -815,29 +857,41 @@ export interface TransactionStatusResponse {
   responseDescription: string;
 }
 
-export async function queryTransactionStatus(input: TransactionStatusInput): Promise<TransactionStatusResponse> {
+export async function queryTransactionStatus(
+  input: TransactionStatusInput,
+  query?: PayoutQuery,
+): Promise<TransactionStatusResponse> {
+  checkPayoutQuery(query, input.partyA);
   const origId = originatorId();
   const c = await makeClient();
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/transactionstatus/v1/query', {
-      Initiator: INITIATOR_NAME,
-      SecurityCredential: getSecurityCredential(),
-      CommandID: 'TransactionStatusQuery',
-      TransactionID: input.transactionId,
-      OriginatorConversationID: origId,
-      PartyA: input.partyA,
-      IdentifierType: input.identifierType,
-      Remarks: input.remarks.slice(0, 100),
-      Occasion: (input.occasion ?? input.remarks).slice(0, 100),
-      ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=result`),
-      QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=timeout`),
-    }),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>(
+        '/mpesa/transactionstatus/v1/query',
+        {
+          Initiator: INITIATOR_NAME,
+          SecurityCredential: getSecurityCredential(),
+          CommandID: 'TransactionStatusQuery',
+          TransactionID: input.transactionId,
+          OriginatorConversationID: origId,
+          PartyA: input.partyA,
+          IdentifierType: input.identifierType,
+          Remarks: input.remarks.slice(0, 100),
+          Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+          ResultURL:
+            query?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=result`),
+          QueueTimeOutURL:
+            query?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/transaction-status?type=timeout`),
+        },
+        query ? { timeout: 5_000 } : undefined,
+      ),
+    query ? 1 : 3,
   );
 
   return {
@@ -859,26 +913,33 @@ export interface BalanceResponse {
   responseDescription: string;
 }
 
-export async function queryAccountBalance(shortcode = SHORTCODE): Promise<BalanceResponse> {
+export async function queryAccountBalance(shortcode = SHORTCODE, query?: PayoutQuery): Promise<BalanceResponse> {
+  checkPayoutQuery(query, shortcode);
   const origId = originatorId();
   const c = await makeClient();
 
-  const { data } = await withRetry(() =>
-    c.post<{
-      ConversationID: string;
-      OriginatorConversationID: string;
-      ResponseCode: string;
-      ResponseDescription: string;
-    }>('/mpesa/accountbalance/v1/query', {
-      Initiator: INITIATOR_NAME,
-      SecurityCredential: getSecurityCredential(),
-      CommandID: 'AccountBalance',
-      PartyA: shortcode,
-      IdentifierType: '4',
-      Remarks: 'Balance query',
-      QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=timeout`),
-      ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=result`),
-    }),
+  const { data } = await withRetry(
+    () =>
+      c.post<{
+        ConversationID: string;
+        OriginatorConversationID: string;
+        ResponseCode: string;
+        ResponseDescription: string;
+      }>(
+        '/mpesa/accountbalance/v1/query',
+        {
+          Initiator: INITIATOR_NAME,
+          SecurityCredential: getSecurityCredential(),
+          CommandID: 'AccountBalance',
+          PartyA: shortcode,
+          IdentifierType: '4',
+          Remarks: 'Balance query',
+          QueueTimeOutURL: query?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=timeout`),
+          ResultURL: query?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/balance?type=result`),
+        },
+        query ? { timeout: 5_000 } : undefined,
+      ),
+    query ? 1 : 3,
   );
 
   return {

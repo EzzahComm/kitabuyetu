@@ -8,6 +8,7 @@ import { shouldPauseScheduledSmsJob, shouldPauseScheduledBulkSms } from '@/lib/s
  *   - Fast: Vercel Hobby functions time out at 10 s; keep handlers under 8 s
  */
 import { emitSmsBulkActivity } from '@/lib/notifications';
+import { logger } from '@/lib/logger';
 import type { Job } from './types';
 import { pool } from '@/lib/db';
 import { normalizePhone } from '@/lib/utils/phone';
@@ -397,7 +398,15 @@ async function handleMpesaReconcile(): Promise<HandlerResult> {
 
 async function handleMpesaReplayCallbacks(): Promise<HandlerResult> {
   const { replayUnprocessedCallbacks } = await import('@/lib/services/mpesa.service');
-  const result = await replayUnprocessedCallbacks();
+  const { replayGroupPaymentResults } = await import('@/lib/services/group-payment-results.service');
+  const { sweepWhatsAppPayments } = await import('@/lib/services/whatsapp-payment-worker.service');
+  const { sweepMemberPayoutPilot } = await import('@/lib/services/member-payout-b2c-pilot.service');
+  const [result] = await Promise.all([
+    replayUnprocessedCallbacks(),
+    replayGroupPaymentResults().catch(() => logger.error('[group-payments] result recovery interrupted')),
+    sweepWhatsAppPayments(),
+    sweepMemberPayoutPilot().catch(() => logger.error('[member-payout-b2c] recovery sweep interrupted')),
+  ]);
   return { message: 'M-Pesa callback DLQ replay complete', ...flattenResult(result) };
 }
 

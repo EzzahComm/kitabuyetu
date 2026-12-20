@@ -83,6 +83,15 @@ export interface DisbursementRow {
   created_at: Date;
 }
 
+// A phone-only instruction has no membership or treasurer/platform approval trail.
+// Keep the legacy route available for approved loans and outside the pilot.
+function requirePilotWorkflow(groupId: string) {
+  const groups = [process.env.MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS, process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS];
+  if (groups.some((list) => list?.split(',').some((id) => id.trim() === groupId))) {
+    throw new ForbiddenError('Use the member payout approval workflow for this group');
+  }
+}
+
 export const disbursementsService = {
   /**
    * Validates + reserves funds + either dispatches immediately (single
@@ -103,6 +112,7 @@ export const disbursementsService = {
     if (input.member && input.loanId) {
       throw new ValidationError('A disbursement is either a loan disbursement or a member payout, not both');
     }
+    if (!input.member && !input.loanId) requirePilotWorkflow(ctx.groupId);
     if (!input.member && !input.phone) throw new ValidationError('A recipient phone is required');
 
     const { row, alreadyExisted } = await withTransaction(ctx, async (db) => {
@@ -181,6 +191,8 @@ export const disbursementsService = {
             `Amount exceeds ${recipient.fullName}'s withdrawable savings (KES ${recipient.withdrawableSavings.toFixed(2)})`,
           );
         }
+        const { assertMemberPayoutAvailable } = await import('./member-payout-b2c-pilot.service');
+        assertMemberPayoutAvailable(ctx.groupId, input.amount);
       }
       const phone = input.member ? (recipient?.phone ?? '') : (input.phone as string);
 
@@ -277,6 +289,7 @@ export const disbursementsService = {
       );
       if (!rows[0]) throw new NotFoundError('Pending disbursement', id);
       assertNotMemberPayout(rows[0]);
+      if (!rows[0].loan_id) requirePilotWorkflow(ctx.groupId);
       if (rows[0].initiated_by === ctx.userId) {
         throw new ForbiddenError('Maker-checker: the initiator cannot approve their own disbursement');
       }
@@ -491,7 +504,7 @@ export async function findStuckDisbursements(): Promise<{
               EXTRACT(EPOCH FROM (NOW() - dispatched_at)) / 60 AS age_minutes
        FROM   disbursement_requests
        WHERE  (status = 'dispatched'
-                AND dispatched_at BETWEEN NOW() - INTERVAL '7 days' AND NOW() - INTERVAL '10 minutes')
+                AND dispatched_at <= NOW() - INTERVAL '10 minutes')
           OR  (status = 'timed_out' AND reconciled_at IS NULL)
        ORDER  BY dispatched_at ASC
        LIMIT  20`,
@@ -533,7 +546,7 @@ export async function dispatchDisbursement(id: string): Promise<void> {
     }>(
       `UPDATE disbursement_requests
        SET    status = 'dispatched', dispatched_at = NOW()
-       WHERE  id = $1 AND status = 'approved'
+       WHERE  id = $1 AND status = 'approved' AND member_id IS NULL
        RETURNING id, group_id, loan_id, phone, amount, command_id, occasion,
                  initiated_by`,
       [id],

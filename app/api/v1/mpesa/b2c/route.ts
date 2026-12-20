@@ -8,7 +8,6 @@ import { isValidCallbackToken } from '@/lib/services/daraja.service';
 import { assertAuthFresh } from '@/lib/services/membership-guard';
 import { requirePermission } from '@/lib/auth/permissions';
 import { ok, handleError, errorResponse } from '@/lib/utils/response';
-import { withAdminDb } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { B2CSchema } from '@/lib/validators/mpesa.schema';
 
@@ -24,6 +23,44 @@ function ack(): NextResponse {
 export async function POST(req: NextRequest): Promise<Response> {
   const type = req.nextUrl.searchParams.get('type');
   const callerIp = getCallerIp(req);
+
+  const kind = type?.startsWith('pilot_') ? type.slice(6) : null;
+  if (
+    kind === 'result' ||
+    kind === 'timeout' ||
+    kind === 'balance' ||
+    kind === 'balance_timeout' ||
+    kind === 'status' ||
+    kind === 'status_timeout'
+  ) {
+    const { isMemberPayoutCallback, recordPilotCallback, processPilotEvidence } =
+      await import('@/lib/services/member-payout-b2c-pilot.service');
+    const id = req.nextUrl.searchParams.get('attempt') ?? '';
+    if (
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
+      !isMemberPayoutCallback(id, kind, req.nextUrl.searchParams.get('token'))
+    ) {
+      return ack();
+    }
+    let body: unknown;
+    try {
+      const raw = await req.text();
+      if (raw.length > 32_768) return new NextResponse(null, { status: 413 });
+      body = JSON.parse(raw);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid result');
+    } catch {
+      return new NextResponse(null, { status: 400 });
+    }
+    let evidenceId: string | null;
+    try {
+      evidenceId = await recordPilotCallback(id, kind, body);
+    } catch {
+      logger.error('[member-payout-b2c] could not store callback', { payoutId: id });
+      return new NextResponse(null, { status: 503 });
+    }
+    if (evidenceId) after(() => processPilotEvidence(evidenceId));
+    return ack();
+  }
 
   if (type === 'result' || type === 'timeout') {
     // Callback authenticity (B2C audit H1): a forged callback that doesn't
@@ -42,15 +79,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       return ack();
     }
     // Log callback
-    after(() => {
-      withAdminDb((db) =>
-        db.query(
-          `INSERT INTO mpesa_callbacks (callback_type, caller_ip, body)
-           VALUES ($1,$2,$3)`,
-          [`b2c_${type}`, callerIp, JSON.stringify(body)],
-        ),
-      ).catch(() => {});
-    });
+    try {
+      const { persistGroupPaymentResult } = await import('@/lib/services/group-payment-results.service');
+      await persistGroupPaymentResult('b2c', type, body, callerIp);
+    } catch {
+      logger.error('[daraja] could not persist group payment callback');
+      return new NextResponse('Try again later', { status: 503 });
+    }
 
     // A queue timeout reports an unknown outcome. Keep the reservation for
     // a final result or reconciliation.
@@ -69,13 +104,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
 
       try {
-        await handleVendorPaymentResult(body as unknown as Record<string, unknown>, callerIp);
+        await handleVendorPaymentResult(body as unknown as Record<string, unknown>, callerIp, 'b2c');
       } catch (err) {
         logger.error('[b2c result → vendor payment]', err);
       }
 
       try {
-        await handleCampaignWithdrawalResult(body as unknown as Record<string, unknown>, callerIp);
+        await handleCampaignWithdrawalResult(body as unknown as Record<string, unknown>, callerIp, 'b2c');
       } catch (err) {
         logger.error('[b2c result → campaign withdrawal]', err);
       }

@@ -303,10 +303,10 @@ export async function findStuckSettlements(): Promise<{
 
 /**
  * Fires the Daraja B2B call for an 'approved' row and flips it to
- * 'processing'. Same claim-then-dispatch-then-release-on-throw shape as
+ * 'processing'. Same single-attempt dispatch shape as
  * disbursements.service.ts's dispatchDisbursement.
  */
-async function dispatchSettlement(id: string): Promise<void> {
+export async function dispatchSettlement(id: string): Promise<void> {
   const claimed = await withAdminDb(async (db) => {
     const { rows } = await db.query<{
       id: string;
@@ -319,7 +319,7 @@ async function dispatchSettlement(id: string): Promise<void> {
       `UPDATE settlement_requests sr
        SET    status = 'processing'
        FROM   group_bank_accounts ba
-       WHERE  sr.id = $1 AND sr.status = 'approved' AND ba.id = sr.bank_account_id
+       WHERE  sr.id = $1 AND sr.status = 'approved' AND ba.id = sr.bank_account_id AND ba.group_id=sr.group_id AND ba.status='active'
        RETURNING sr.id, sr.group_id, sr.amount, sr.bank_account_id,
                  ba.shortcode AS bank_shortcode, ba.account_number AS bank_account_number`,
       [id],
@@ -338,11 +338,13 @@ async function dispatchSettlement(id: string): Promise<void> {
       accountReference: claimed.bank_account_number.slice(0, 20),
       remarks: 'Group settlement sweep',
     });
+    if (res.responseCode !== '0' || !res.originatorConversationId?.trim() || !res.conversationId?.trim())
+      throw new Error('Provider acknowledgement incomplete');
     await withAdminDb(async (db) => {
-      await db.query(`UPDATE settlement_requests SET originator_conversation_id = $2 WHERE id = $1`, [
-        claimed.id,
-        res.originatorConversationId,
-      ]);
+      await db.query(
+        `UPDATE settlement_requests SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,
+        [claimed.id, res.originatorConversationId, res.conversationId],
+      );
 
       // Record audit log for settlement dispatch
       await db.query(
@@ -363,40 +365,13 @@ async function dispatchSettlement(id: string): Promise<void> {
     // see disbursements.service.ts's dispatchDisbursement for the identical
     // pattern). Never blocks/fails a dispatch that already succeeded.
     await triggerDisbursementWatchdog({ kind: 'settlement', rowId: claimed.id });
-  } catch (err) {
-    logger.error('[settlements] dispatch failed before Daraja accepted the request', {
-      settlementId: id,
-      err: String(err),
-    });
-    await withAdminDb(async (db) => {
-      const { rows: acctRows } = await db.query<{ id: string }>(`SELECT * FROM lock_group_cash_account($1, '1001')`, [
-        claimed.group_id,
-      ]);
-      if (acctRows[0]) {
-        await db.query(`SELECT adjust_account_reserved_amount($1, $2)`, [acctRows[0].id, `-${claimed.amount}`]);
-      }
-      const failureReason = `Dispatch error: ${String(err).slice(0, 500)}`;
-      await db.query(
-        `UPDATE settlement_requests
-         SET    status = 'failed', failure_reason = $2
-         WHERE  id = $1 AND status = 'processing'`,
-        [id, failureReason],
-      );
-
-      // Record audit log for settlement failure
-      await db.query(
-        `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, old_values, new_values)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          claimed.group_id,
-          null, // System-triggered failure, no user actor
-          'settlement.failed',
-          'settlement',
-          id,
-          JSON.stringify({ status: 'processing' }),
-          JSON.stringify({ status: 'failed', failure_reason: failureReason }),
-        ],
-      );
-    });
+  } catch {
+    await withAdminDb((db) =>
+      db.query(
+        "UPDATE settlement_requests SET status='timed_out',failure_reason='B2B outcome unknown. Verify with Safaricom.' WHERE id=$1 AND status='processing'",
+        [id],
+      ),
+    );
+    logger.error('[settlements] B2B outcome unknown', { settlementId: id });
   }
 }

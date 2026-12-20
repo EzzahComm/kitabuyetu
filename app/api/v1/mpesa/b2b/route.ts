@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { z } from 'zod/v3';
 import { withPermission } from '@/lib/auth/middleware';
-import { initiateB2B, isValidCallbackToken } from '@/lib/services/daraja.service';
+import { isValidCallbackToken } from '@/lib/services/daraja.service';
 import { handleB2BResult } from '@/lib/services/mpesa.service';
 import {
   handleCampaignWithdrawalResult,
@@ -16,14 +16,16 @@ import {
   handleVendorPaymentResult,
 } from '@/lib/services/settlement-callbacks.service';
 import { ok, handleError } from '@/lib/utils/response';
-import { withAdminDb, withDb, withTransaction, type TenantContext } from '@/lib/db';
-import { toMpesaAmount } from '@/lib/utils/currency';
+import { withDb, type TenantContext } from '@/lib/db';
+import { assertAuthFresh } from '@/lib/services/membership-guard';
+import { requirePermission } from '@/lib/auth/permissions';
+import { ValidationError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
 
 const B2BSchema = z.object({
   amount: z.number().positive(),
   receiverShortcode: z.string().min(3).max(20),
-  receiverIdentifier: z.enum(['1', '2', '4']).default('4'),
+  receiverIdentifier: z.enum(['2', '4']).optional(),
   commandId: z.enum(['BusinessBuyGoods', 'BusinessPayBill', 'B2CAccountTopUp']),
   accountReference: z.string().min(1).max(20),
   remarks: z.string().min(1).max(100),
@@ -57,15 +59,16 @@ export async function POST(req: NextRequest): Promise<Response> {
       return ack();
     }
 
-    after(() => {
-      withAdminDb((db) =>
-        db.query(`INSERT INTO mpesa_callbacks (callback_type, caller_ip, body) VALUES ($1,$2,$3)`, [
-          `b2b_${type}`,
-          ip,
-          JSON.stringify(body),
-        ]),
-      ).catch(() => {});
-    });
+    try {
+      const { persistGroupPaymentResult } = await import('@/lib/services/group-payment-results.service');
+      await persistGroupPaymentResult('b2b', type, body, ip);
+    } catch {
+      logger.error('[daraja] could not persist group payment callback');
+      return new NextResponse('Try again later', { status: 503 });
+    }
+
+    // A timeout cannot prove a failure. Keep the reservation for reconciliation.
+    if (type === 'timeout') return ack();
 
     // Four handlers, one callback: Daraja gives us only an
     // OriginatorConversationID, and it may belong to mpesa_b2b_transactions,
@@ -89,13 +92,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
 
       try {
-        await handleVendorPaymentResult(body, ip);
+        await handleVendorPaymentResult(body, ip, 'b2b');
       } catch (err) {
         logger.error('[b2b result → vendor payment]', err);
       }
 
       try {
-        await handleCampaignWithdrawalResult(body, ip);
+        await handleCampaignWithdrawalResult(body, ip, 'b2b');
       } catch (err) {
         logger.error('[b2b result → campaign withdrawal]', err);
       }
@@ -106,65 +109,26 @@ export async function POST(req: NextRequest): Promise<Response> {
   // Authenticated B2B initiation
   return withPermission(req, 'payments.disburse', async (auth) => {
     try {
+      const permissions = await assertAuthFresh(auth);
+      requirePermission({ role: auth.role, permissions }, 'payments.disburse');
+      requirePermission({ role: auth.role, permissions }, 'treasury.manage');
       const input = B2BSchema.parse(await req.json());
-      const res = await initiateB2B({
+      if (
+        input.requester ||
+        (input.receiverIdentifier && input.receiverIdentifier !== (input.commandId === 'BusinessBuyGoods' ? '2' : '4'))
+      )
+        throw new ValidationError('The receiver identifier must match the business payment method');
+      const { vendorPaymentsService } = await import('@/lib/services/vendor-payments.service');
+      const payment = await vendorPaymentsService.initiate(auth, {
+        channel: 'b2b',
+        b2bCommand: input.commandId,
         amount: input.amount,
-        receiverShortcode: input.receiverShortcode,
-        receiverIdentifier: input.receiverIdentifier as '1' | '2' | '4',
-        commandId: input.commandId,
-        accountReference: input.accountReference,
-        remarks: input.remarks,
-        requester: input.requester,
+        payeeName: input.remarks,
+        payeeShortcode: input.receiverShortcode,
+        payeeAccount: input.accountReference,
+        idempotencyKey: req.headers.get('idempotency-key') ?? '',
       });
-
-      const amountStr = toMpesaAmount(input.amount).toFixed(2);
-
-      // Persist in both master ledger and B2B-specific table
-      const isSandbox = (process.env.MPESA_ENV ?? 'sandbox') !== 'production';
-      const ctx: TenantContext = {
-        userId: auth.userId,
-        groupId: auth.groupId,
-        role: auth.role,
-        organizationId: auth.organizationId,
-      };
-      await withTransaction(ctx, async (db) => {
-        const { rows: txRows } = await db.query<{ id: string }>(
-          `INSERT INTO mpesa_transactions
-             (group_id, transaction_type, direction, amount, status,
-              description, conversation_id, originator_conversation_id, is_test)
-           VALUES ($1,'b2b','outbound',$2,'initiated',$3,$4,$5,$6)
-           RETURNING id`,
-          [auth.groupId, amountStr, input.remarks, res.conversationId, res.originatorConversationId, isSandbox],
-        );
-        await db.query(
-          `INSERT INTO mpesa_b2b_transactions
-             (group_id, mpesa_transaction_id, conversation_id,
-              originator_conversation_id, receiver_shortcode,
-              receiver_identifier_type, amount, account_reference,
-              command_id, remarks, status, initiated_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'initiated',$11)`,
-          [
-            auth.groupId,
-            txRows[0]?.id ?? null,
-            res.conversationId,
-            res.originatorConversationId,
-            input.receiverShortcode,
-            input.receiverIdentifier,
-            amountStr,
-            input.accountReference,
-            input.commandId,
-            input.remarks,
-            auth.userId,
-          ],
-        );
-      });
-
-      return ok({
-        conversationId: res.conversationId,
-        originatorConversationId: res.originatorConversationId,
-        responseDescription: res.responseDescription,
-        message: 'B2B transfer initiated. Monitor callback for result.',
-      });
+      return ok({ id: payment.id, status: payment.status, message: 'Review this payment in Treasury.' });
     } catch (err) {
       return handleError(err);
     }

@@ -38,6 +38,27 @@ export function handleError(err: unknown): NextResponse<ApiError> {
     return errorResponse(message, 'VALIDATION_ERROR', 422);
   }
 
+  if (err instanceof Error && 'code' in err) {
+    if (err.code === 'KY401')
+      return errorResponse(
+        'This group requires WhatsApp confirmation by the chairperson and treasurer. Check Treasury or contact support if approvals are paused.',
+        'WHATSAPP_REQUIRED',
+        403,
+      );
+    if (err.code === 'KY402')
+      return errorResponse(
+        'This group needs a verified B2C top-up destination and asset account.',
+        'TOPUP_UNAVAILABLE',
+        422,
+      );
+    if (err.code === 'KY403')
+      return errorResponse(
+        'Use whole shillings and a valid destination. Business references are limited to 20 printable characters.',
+        'PAYMENT_DETAILS_INVALID',
+        422,
+      );
+  }
+
   // PostgreSQL unique violation
   if (err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === '23505') {
     return errorResponse('A record with these details already exists', 'DUPLICATE', 409);

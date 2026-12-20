@@ -1,8 +1,8 @@
 /**
  * What approve() actually sends to Daraja for each payout destination
  * (migration 202): B2C for a phone, B2B BusinessPayBill for a paybill, B2B
- * BusinessBuyGoods for a till — and that a Daraja rejection releases the
- * reservation and marks the row failed rather than leaving money held.
+ * BusinessBuyGoods for a till — and that an ambiguous response keeps the
+ * reservation pending provider reconciliation.
  *
  * platformApprove() query sequence: [tx] SELECT FOR UPDATE -> INSERT
  * backoffice approval -> UPDATE approved -> audit; [dispatch, admin] UPDATE processing RETURNING -> audit -> SELECT
@@ -11,6 +11,7 @@
 import { withAdminDb, withDb, withTransaction } from '@/lib/db';
 import { campaignWithdrawalsService } from '@/lib/services/campaign-withdrawals.service';
 
+jest.mock('@/lib/services/whatsapp-payment-approvals.service', () => ({ assertWhatsAppRelease: jest.fn() }));
 jest.mock('@/lib/db', () => ({
   withDb: jest.fn(),
   withTransaction: jest.fn(),
@@ -33,12 +34,15 @@ jest.mock('@/lib/services/daraja.service', () => ({
 
 const mockQuery = jest.fn();
 const mockClient = { query: mockQuery };
-const ctx = { groupId: 'grp-1', userId: 'officer-1', role: 'treasurer' };
 
 beforeEach(() => {
   mockQuery.mockReset();
-  initiateB2C.mockReset().mockResolvedValue({ originatorConversationId: 'orig-b2c' });
-  initiateB2B.mockReset().mockResolvedValue({ originatorConversationId: 'orig-b2b' });
+  initiateB2C
+    .mockReset()
+    .mockResolvedValue({ responseCode: '0', conversationId: 'conv', originatorConversationId: 'orig-b2c' });
+  initiateB2B
+    .mockReset()
+    .mockResolvedValue({ responseCode: '0', conversationId: 'conv', originatorConversationId: 'orig-b2b' });
   (withTransaction as jest.Mock).mockImplementation((_ctx, fn) => fn(mockClient));
   (withDb as jest.Mock).mockImplementation((_ctx, fn) => fn(mockClient));
   (withAdminDb as jest.Mock).mockImplementation((fn) => fn(mockClient));
@@ -71,7 +75,7 @@ describe('platformApprove() dispatch by payout destination', () => {
     expect(initiateB2C).toHaveBeenCalledWith(
       expect.objectContaining({ phone: '254712345678', amount: 927, commandId: 'BusinessPayment' }),
     );
-    expect(mockQuery.mock.calls[7][1]).toEqual([base.id, 'orig-b2c']);
+    expect(mockQuery.mock.calls[7][1]).toEqual([base.id, 'orig-b2c', 'conv']);
   });
 
   it('a paybill destination goes out as B2B BusinessPayBill with the business’s account number', async () => {
@@ -97,7 +101,7 @@ describe('platformApprove() dispatch by payout destination', () => {
       remarks: 'Changi$ha withdrawal — Medical appeal',
     });
     // The B2B OriginatorConversationID is what the B2B result callback correlates on.
-    expect(mockQuery.mock.calls[7][1]).toEqual([base.id, 'orig-b2b']);
+    expect(mockQuery.mock.calls[7][1]).toEqual([base.id, 'orig-b2b', 'conv']);
   });
 
   it('a till destination goes out as B2B BusinessBuyGoods with a traceable reference', async () => {
@@ -123,7 +127,7 @@ describe('platformApprove() dispatch by payout destination', () => {
     expect(call[0].accountReference.length).toBeLessThanOrEqual(20); // never truncated by Daraja
   });
 
-  it('a Daraja rejection releases the gross reservation and marks the row failed', async () => {
+  it('a lost Daraja response holds the gross reservation for reconciliation', async () => {
     queueApproveUpTo({
       ...base,
       ...noDestination,
@@ -132,19 +136,12 @@ describe('platformApprove() dispatch by payout destination', () => {
       payout_account: 'PAT-00123',
       payout_payee_name: 'Kenyatta National Hospital',
     });
-    initiateB2B.mockRejectedValueOnce(new Error('B2B product not enabled on shortcode'));
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ id: 'acct-1' }] }) // lock_group_cash_account
-      .mockResolvedValueOnce({ rows: [{ gross_amount: '1000.00' }] }) // re-read gross
-      .mockResolvedValueOnce({ rows: [] }) // adjust (release)
-      .mockResolvedValueOnce({ rows: [] }) // UPDATE failed
-      .mockResolvedValue({ rows: [] });
-
+    initiateB2B.mockRejectedValueOnce(new Error('Response lost'));
+    mockQuery.mockResolvedValue({ rows: [] });
     await campaignWithdrawalsService.platformApprove('admin-1', base.id);
-
-    const release = mockQuery.mock.calls.find((c) => String(c[0]).includes('adjust_account_reserved_amount'));
-    expect(release?.[1]).toEqual(['acct-1', '-1000.00']);
-    const failed = mockQuery.mock.calls.find((c) => String(c[0]).includes("status = 'failed'"));
-    expect(failed?.[1][1]).toContain('B2B product not enabled on shortcode');
+    expect(initiateB2B).toHaveBeenCalledTimes(1);
+    const queries = mockQuery.mock.calls.map((c) => String(c[0])).join(' ');
+    expect(queries).not.toContain('adjust_account_reserved_amount');
+    expect(queries).toContain("status='timed_out'");
   });
 });

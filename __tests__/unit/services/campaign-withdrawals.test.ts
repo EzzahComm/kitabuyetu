@@ -23,6 +23,7 @@ import {
 } from '@/lib/services/campaign-officers.service';
 import { ConflictError, ForbiddenError, ValidationError, NotFoundError } from '@/lib/utils/errors';
 
+jest.mock('@/lib/services/whatsapp-payment-approvals.service', () => ({ assertWhatsAppRelease: jest.fn() }));
 jest.mock('@/lib/db', () => ({
   withDb: jest.fn(),
   withTransaction: jest.fn(),

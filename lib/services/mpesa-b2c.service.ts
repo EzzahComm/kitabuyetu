@@ -50,6 +50,8 @@ export async function initiateB2C(params: B2CParams): Promise<B2CResult> {
     occasion: params.occasion,
   });
 
+  if (res.responseCode !== '0' || !res.originatorConversationId?.trim() || !res.conversationId?.trim())
+    throw new Error('Provider acknowledgement incomplete');
   await withAdminDb(async (db) => {
     // Pick the source sub-account by commandId. PartyA on the Daraja call
     // stays MPESA_SHORTCODE; this column is for our reconciliation only.
@@ -182,7 +184,9 @@ interface WatchdogNotifyInfo {
 
 export async function handleB2CResult(body: B2CResultBody, callerIp: string): Promise<void> {
   assertSafaricomIp(callerIp);
-  const r = body.Result;
+  const r = body?.Result;
+  if (!r?.OriginatorConversationID || !r.ConversationID || !Number.isSafeInteger(r.ResultCode) || r.ResultCode < 0)
+    return;
   const rawBody = JSON.stringify(body);
 
   // Set inside the transaction, acted on only after it commits (see below).
@@ -204,12 +208,12 @@ export async function handleB2CResult(body: B2CResultBody, callerIp: string): Pr
       `SELECT id, group_id, loan_id, amount, status, phone, disbursed_by, mpesa_transaction_id,
               disbursement_request_id
        FROM   mpesa_b2c_transactions
-       WHERE  originator_conversation_id=$1
+       WHERE  originator_conversation_id=$1 AND conversation_id=$2
        FOR UPDATE`,
-      [r.OriginatorConversationID],
+      [r.OriginatorConversationID, r.ConversationID],
     );
     const b2c = b2cRows[0];
-    if (!b2c || b2c.status === 'completed') return undefined;
+    if (!b2c || b2cRows.length !== 1 || ['completed', 'failed'].includes(b2c.status)) return undefined;
     const groupId = b2c.group_id;
 
     // ── Failure ──────────────────────────────────────────────────────────

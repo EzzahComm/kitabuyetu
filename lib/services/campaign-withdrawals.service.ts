@@ -111,7 +111,7 @@ const DEFAULT_PLATFORM_FEE_PCT = CHANGISHA_PRICING.platformFeePct;
 const DEFAULT_MIN_WITHDRAWAL = CHANGISHA_PRICING.minWithdrawal;
 
 /** Non-terminal — still counts against the campaign's undrawn balance. */
-const OPEN_STATUSES = ['pending_approval', 'awaiting_platform', 'approved', 'processing'];
+const OPEN_STATUSES = ['pending_approval', 'awaiting_platform', 'approved', 'processing', 'timed_out'];
 
 async function withdrawalFees(
   db: import('pg').PoolClient,
@@ -501,6 +501,8 @@ export const campaignWithdrawalsService = {
       if (!rows[0]) throw new NotFoundError('Campaign withdrawal awaiting platform sign-off', id);
       const prior = rows[0];
 
+      const { assertWhatsAppRelease } = await import('./whatsapp-payment-approvals.service');
+      await assertWhatsAppRelease(db, 'campaign_withdrawals', id);
       // An officer may have left since the group signed off; do not release to a group that can no
       // longer meet the three-office rule.
       await assertCampaignOfficersComplete(db, prior.group_id);
@@ -667,7 +669,7 @@ export async function findStuckCampaignWithdrawals(): Promise<{
 /**
  * Fires the Daraja call for an 'approved' row and flips it to 'processing':
  * B2C for a phone, B2B (pay bill / buy goods) for a paybill or till. Same
- * claim-then-dispatch-then-release-on-throw shape as every other outbound
+ * single-attempt dispatch shape as every other outbound
  * money path in this codebase. Both products report back with the same
  * OriginatorConversationID correlation, settled by
  * handleCampaignWithdrawalResult from whichever route Safaricom calls.
@@ -720,7 +722,7 @@ async function dispatchCampaignWithdrawal(id: string): Promise<void> {
   try {
     // The DB CHECK (migration 202) guarantees a complete destination on every
     // row; this only narrows the type — if it ever fails, the catch below
-    // releases the reservation and marks the row failed.
+    // keeps the reservation for investigation.
     const destination = toPayoutDestination(claimed);
     if (!destination) throw new Error('Withdrawal row has an incomplete payout destination');
 
@@ -738,9 +740,7 @@ async function dispatchCampaignWithdrawal(id: string): Promise<void> {
         : await initiateB2B({
             amount,
             receiverShortcode: destination.shortcode,
-            // '4' = organisation shortcode — Daraja's identifier for both a
-            // paybill and a till number (same value vendor payments use).
-            receiverIdentifier: '4',
+            receiverIdentifier: destination.method === 'till' ? '2' : '4',
             commandId: destination.method === 'paybill' ? 'BusinessPayBill' : 'BusinessBuyGoods',
             // A paybill needs the business's own account number; a till has
             // none, so send a reference the business can trace back to us.
@@ -749,47 +749,23 @@ async function dispatchCampaignWithdrawal(id: string): Promise<void> {
             remarks,
           });
 
+    if (res.responseCode !== '0' || !res.originatorConversationId?.trim() || !res.conversationId?.trim())
+      throw new Error('Provider acknowledgement incomplete');
     await withAdminDb((db) =>
-      db.query(`UPDATE campaign_withdrawals SET originator_conversation_id = $2 WHERE id = $1`, [
-        claimed.id,
-        res.originatorConversationId,
-      ]),
+      db.query(
+        `UPDATE campaign_withdrawals SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,
+        [claimed.id, res.originatorConversationId, res.conversationId],
+      ),
     );
     // Best-effort watchdog — never blocks/fails a dispatch that already succeeded.
     await triggerDisbursementWatchdog({ kind: 'campaign_withdrawal', rowId: claimed.id });
-  } catch (err) {
-    logger.error('[campaign-withdrawals] dispatch failed before Daraja accepted the request', {
-      campaignWithdrawalId: id,
-      err: String(err),
-    });
-    await withAdminDb(async (db) => {
-      const { rows: acctRows } = await db.query<{ id: string }>(`SELECT * FROM lock_group_cash_account($1, '1001')`, [
-        claimed.group_id,
-      ]);
-      if (acctRows[0]) {
-        // Reservation was for gross_amount, not net_amount — re-fetch it
-        // rather than trusting the outer scope, since claimed only carries
-        // net_amount (all dispatch needs).
-        const { rows: wRows } = await db.query<{ gross_amount: string }>(
-          `SELECT gross_amount FROM campaign_withdrawals WHERE id = $1`,
-          [id],
-        );
-        if (wRows[0]) {
-          await db.query(`SELECT adjust_account_reserved_amount($1, $2)`, [
-            acctRows[0].id,
-            `-${wRows[0].gross_amount}`,
-          ]);
-        }
-      }
-      await db.query(
-        `UPDATE campaign_withdrawals
-         SET    status = 'failed', failure_reason = $2
-         WHERE  id = $1 AND status = 'processing'`,
-        [id, `Dispatch error: ${String(err).slice(0, 500)}`],
-      );
-    });
-    await emitWithdrawalEvent(id, ActivityEventType.WITHDRAWAL_FAILED, {
-      reason: `Dispatch error before M-Pesa accepted the request`,
-    });
+  } catch {
+    await withAdminDb((db) =>
+      db.query(
+        "UPDATE campaign_withdrawals SET status='timed_out',failure_reason='Payment outcome unknown. Verify with Safaricom.' WHERE id=$1 AND status='processing'",
+        [id],
+      ),
+    );
+    logger.error('[campaign-withdrawals] payment outcome unknown', { campaignWithdrawalId: id });
   }
 }

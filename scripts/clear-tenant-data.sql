@@ -152,7 +152,7 @@ FROM (VALUES
     'welfare.request','welfare.view','investments.view',
     'import.preview','import.commit','import.cancel',
     'messaging.templates.view','messaging.schedules.view',
-    'campaigns.view','campaigns.manage','campaigns.withdraw'
+    'campaigns.view','campaigns.manage','campaigns.withdraw','member_payouts.manage'
   ]),
   (NULL::uuid, 'treasurer', 'Treasurer', 'Manages group finances', 'treasurer'::member_role, 60, true, ARRAY[
     'dashboard.view','meetings.view',
@@ -168,7 +168,7 @@ FROM (VALUES
     'messaging.templates.view','messaging.schedules.view',
     'import.start','investments.manage',
     'credit_scores.recompute',
-    'campaigns.view','campaigns.manage','campaigns.withdraw'
+    'campaigns.view','campaigns.manage','campaigns.withdraw','member_payouts.manage'
   ]),
   (NULL::uuid, 'chairperson', 'Chairperson', 'Group administrator', 'chairperson'::member_role, 80, true, ARRAY[
     'dashboard.view','meetings.view',
@@ -190,7 +190,7 @@ FROM (VALUES
     'fines.manage',
     'credit_scores.recompute',
     'loans.policy.manage','credit_scores.policy.manage','mpesa.bill_manager.manage',
-    'campaigns.view','campaigns.manage','campaigns.withdraw'
+    'campaigns.view','campaigns.manage','campaigns.withdraw','member_payouts.manage'
   ])
 ) AS v(group_id, code, name, description, base_role, rank, is_system, permissions)
 WHERE NOT EXISTS (

@@ -55,7 +55,7 @@ describe('POST /api/v1/mpesa/b2b?type=result', () => {
     );
     // after() runs synchronously here, but the handler chain inside it is async.
     await new Promise((resolve) => setImmediate(resolve));
-    expect(handleCampaignWithdrawalResult).toHaveBeenCalledWith(body, expect.any(String));
+    expect(handleCampaignWithdrawalResult).toHaveBeenCalledWith(body, expect.any(String), 'b2b');
   });
 
   it('drops a B2B result without the callback token before any handler runs', async () => {
@@ -116,7 +116,7 @@ describe('handleCampaignWithdrawalResult — failure path by channel', () => {
       })
       .mockResolvedValue({ rows: [{ id: 'acct-1' }] });
     const { handleCampaignWithdrawalResult: handler } = await import('@/lib/services/settlement-callbacks.service');
-    await handler(failed, '196.201.214.200');
+    await handler(failed, '196.201.214.200', payoutMethod === 'phone' ? 'b2c' : 'b2b');
   }
 
   it.each([

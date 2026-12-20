@@ -11,6 +11,7 @@
  * deferred to posting time, because by then the money has already left and a
  * bad code would only surface as a silently-skipped journal entry.
  */
+import type { B2BCommandId } from './daraja.service';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
@@ -19,6 +20,7 @@ import { triggerDisbursementWatchdog } from '@/lib/queue/qstash';
 
 export interface InitiateVendorPaymentInput {
   channel: 'b2c' | 'b2b';
+  b2bCommand?: B2BCommandId;
   payeeName: string;
   payeePhone?: string;
   payeeShortcode?: string;
@@ -33,6 +35,7 @@ export interface VendorPaymentRow {
   id: string;
   group_id: string;
   channel: 'b2c' | 'b2b';
+  b2b_command: B2BCommandId | null;
   payee_name: string;
   payee_phone: string | null;
   payee_shortcode: string | null;
@@ -70,6 +73,17 @@ export const vendorPaymentsService = {
       throw new ValidationError('A payee shortcode and account are required for a B2B vendor payment');
     }
 
+    if (
+      input.channel === 'b2b' &&
+      (!/^\d{3,10}$/.test(input.payeeShortcode!) ||
+        input.payeeAccount!.length > 20 ||
+        !input.payeeAccount!.trim() ||
+        !Number.isSafeInteger(input.amount))
+    ) {
+      throw new ValidationError(
+        'Use whole shillings, a numeric business shortcode and a reference of up to 20 characters',
+      );
+    }
     const expenseCode = input.expenseAccountCode ?? DEFAULT_EXPENSE_CODE;
 
     return withTransaction(ctx, async (db) => {
@@ -109,8 +123,8 @@ export const vendorPaymentsService = {
       const { rows: inserted } = await db.query<VendorPaymentRow>(
         `INSERT INTO vendor_payments
            (group_id, channel, payee_name, payee_phone, payee_shortcode, payee_account,
-            amount, expense_account_code, description, status, requested_by, idempotency_key)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_approval',$10,$11)
+            amount, expense_account_code, description, status, requested_by, idempotency_key, b2b_command)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_approval',$10,$11,$12)
          RETURNING *`,
         [
           ctx.groupId,
@@ -124,6 +138,7 @@ export const vendorPaymentsService = {
           input.description ?? null,
           ctx.userId,
           input.idempotencyKey,
+          input.channel === 'b2b' ? (input.b2bCommand ?? 'BusinessPayBill') : null,
         ],
       );
 
@@ -311,16 +326,17 @@ export async function findStuckVendorPayments(): Promise<{
 /**
  * Fires the Daraja call for an 'approved' row and flips it to 'processing'.
  * Channel decides which Daraja product: B2C for a phone payee, B2B for a
- * paybill/till. Same claim-then-dispatch-then-release-on-throw shape as
+ * paybill/till. Same single-attempt dispatch shape as
  * every other outbound money path in this codebase.
  */
-async function dispatchVendorPayment(id: string): Promise<void> {
+export async function dispatchVendorPayment(id: string): Promise<void> {
   const claimed = await withAdminDb(async (db) => {
     const { rows } = await db.query<{
       id: string;
       group_id: string;
       amount: string;
       channel: 'b2c' | 'b2b';
+      b2b_command: B2BCommandId | null;
       payee_name: string;
       payee_phone: string | null;
       payee_shortcode: string | null;
@@ -330,7 +346,7 @@ async function dispatchVendorPayment(id: string): Promise<void> {
        SET    status = 'processing'
        WHERE  id = $1 AND status = 'approved'
        RETURNING id, group_id, amount, channel, payee_name, payee_phone,
-                 payee_shortcode, payee_account`,
+                 payee_shortcode, payee_account, b2b_command`,
       [id],
     );
 
@@ -358,6 +374,8 @@ async function dispatchVendorPayment(id: string): Promise<void> {
   try {
     const amount = parseFloat(claimed.amount);
     let originatorConversationId: string;
+    let conversationId: string;
+    let responseCode: string;
 
     if (claimed.channel === 'b2c') {
       const { initiateB2C } = await import('./daraja.service');
@@ -369,47 +387,42 @@ async function dispatchVendorPayment(id: string): Promise<void> {
         remarks: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
       });
       originatorConversationId = res.originatorConversationId;
+      conversationId = res.conversationId;
+      responseCode = res.responseCode;
     } else {
       const { initiateB2B } = await import('./daraja.service');
       const res = await initiateB2B({
         amount,
         receiverShortcode: claimed.payee_shortcode!,
-        receiverIdentifier: '4',
-        commandId: 'BusinessPayBill',
+        receiverIdentifier: claimed.b2b_command === 'BusinessBuyGoods' ? '2' : '4',
+        commandId: claimed.b2b_command ?? 'BusinessPayBill',
         accountReference: claimed.payee_account!.slice(0, 20),
         remarks: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
       });
       originatorConversationId = res.originatorConversationId;
+      conversationId = res.conversationId;
+      responseCode = res.responseCode;
     }
 
+    if (responseCode !== '0' || !originatorConversationId?.trim() || !conversationId?.trim())
+      throw new Error('Unconfirmed vendor payment');
     await withAdminDb((db) =>
-      db.query(`UPDATE vendor_payments SET originator_conversation_id = $2 WHERE id = $1`, [
-        claimed.id,
-        originatorConversationId,
-      ]),
+      db.query(
+        `UPDATE vendor_payments SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,
+        [claimed.id, originatorConversationId, conversationId],
+      ),
     );
     // Best-effort watchdog (B2C_DISBURSEMENT_AUDIT.md C5, extended to vendor
     // payments — see disbursements.service.ts's dispatchDisbursement for the
     // identical pattern). Never blocks/fails a dispatch that already succeeded.
     await triggerDisbursementWatchdog({ kind: 'vendor_payment', rowId: claimed.id });
-  } catch (err) {
-    logger.error('[vendor-payments] dispatch failed before Daraja accepted the request', {
-      vendorPaymentId: id,
-      err: String(err),
-    });
-    await withAdminDb(async (db) => {
-      const { rows: acctRows } = await db.query<{ id: string }>(`SELECT * FROM lock_group_cash_account($1, '1001')`, [
-        claimed.group_id,
-      ]);
-      if (acctRows[0]) {
-        await db.query(`SELECT adjust_account_reserved_amount($1, $2)`, [acctRows[0].id, `-${claimed.amount}`]);
-      }
-      await db.query(
-        `UPDATE vendor_payments
-         SET    status = 'failed', failure_reason = $2
-         WHERE  id = $1 AND status = 'processing'`,
-        [id, `Dispatch error: ${String(err).slice(0, 500)}`],
-      );
-    });
+  } catch {
+    await withAdminDb((db) =>
+      db.query(
+        "UPDATE vendor_payments SET status='timed_out',failure_reason='Payment outcome unknown. Verify with Safaricom.' WHERE id=$1 AND status='processing'",
+        [id],
+      ),
+    );
+    logger.error('[vendor-payments] outcome unknown', { vendorPaymentId: id });
   }
 }

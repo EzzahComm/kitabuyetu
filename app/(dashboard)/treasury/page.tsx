@@ -17,6 +17,7 @@ import { ExpandableText } from '@/components/shared/expandable-text';
 import { StatusPill } from '@/components/shared/status-pill';
 import { PageHeader } from '@/components/shared/page-header';
 import { ConfirmDialog, MoneyActionDialog } from '@/components/shared/confirm-dialog';
+import { WhatsAppPaymentApprovals } from '@/components/shared/whatsapp-payment-approvals';
 import { useToast } from '@/hooks/use-toast';
 import { api } from '@/lib/api/client';
 import { formatKES, formatDate, formatDateTime, getErrorMessage } from '@/lib/utils';
@@ -277,6 +278,8 @@ export default function TreasuryPage() {
           </Button>
         }
       />
+
+      <WhatsAppPaymentApprovals />
 
       {/* Balance cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -832,7 +835,7 @@ function SettlementsTab() {
       setBankAccountId('');
       setAmount('');
       invalidate();
-      toast({ title: 'Settlement requested', description: 'Funds reserved — awaiting a second officer’s approval.' });
+      toast({ title: 'Settlement requested', description: 'Funds reserved. Check Treasury for required approvals.' });
     },
     onError: (err) =>
       toast({ variant: 'destructive', title: 'Failed to request settlement', description: getErrorMessage(err) }),
@@ -1039,6 +1042,7 @@ function VendorPaymentsTab() {
   const [channel, setChannel] = useState<'b2c' | 'b2b'>('b2c');
   const [payeeName, setPayeeName] = useState('');
   const [payeePhone, setPayeePhone] = useState('');
+  const [b2bCommand, setB2bCommand] = useState('BusinessPayBill');
   const [payeeShortcode, setPayeeShortcode] = useState('');
   const [payeeAccount, setPayeeAccount] = useState('');
   const [amount, setAmount] = useState('');
@@ -1064,6 +1068,7 @@ function VendorPaymentsTab() {
           : {
               channel,
               payeeName,
+              b2bCommand,
               payeeShortcode,
               payeeAccount,
               amount: Number(amount),
@@ -1075,6 +1080,7 @@ function VendorPaymentsTab() {
       setCreateOpen(false);
       setPayeeName('');
       setPayeePhone('');
+      setB2bCommand('BusinessPayBill');
       setPayeeShortcode('');
       setPayeeAccount('');
       setAmount('');
@@ -1082,7 +1088,7 @@ function VendorPaymentsTab() {
       invalidate();
       toast({
         title: 'Vendor payment requested',
-        description: 'Funds reserved — awaiting a second officer’s approval.',
+        description: 'Funds reserved. Check Treasury for required approvals.',
       });
     },
     onError: (err) =>
@@ -1235,12 +1241,31 @@ function VendorPaymentsTab() {
             ) : (
               <>
                 <div className="space-y-1">
-                  <Label>Paybill / Till shortcode</Label>
+                  <Label htmlFor="business-method">B2B payment method</Label>
+                  <select
+                    id="business-method"
+                    className="w-full rounded-md border bg-background p-2 text-sm"
+                    value={b2bCommand}
+                    onChange={(e) => setB2bCommand(e.target.value)}
+                  >
+                    <option value="BusinessPayBill">PayBill</option>
+                    <option value="BusinessBuyGoods">Buy Goods (till)</option>
+                    <option value="B2CAccountTopUp">Top up a verified B2C account</option>
+                  </select>
+                  {b2bCommand === 'B2CAccountTopUp' && (
+                    <p className="text-sm text-muted-foreground">
+                      Use the shortcode and reference registered for your group’s B2C account. Both officers must
+                      confirm in WhatsApp.
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <Label>Business shortcode</Label>
                   <Input value={payeeShortcode} onChange={(e) => setPayeeShortcode(e.target.value)} />
                 </div>
                 <div className="space-y-1">
-                  <Label>Account number</Label>
-                  <Input value={payeeAccount} onChange={(e) => setPayeeAccount(e.target.value)} />
+                  <Label>Account number or payment reference</Label>
+                  <Input maxLength={20} value={payeeAccount} onChange={(e) => setPayeeAccount(e.target.value)} />
                 </div>
               </>
             )}

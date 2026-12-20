@@ -37,12 +37,7 @@ import { IS_SANDBOX } from './mpesa-spine.service';
 import { resolveMemberPayoutRecipient } from './member-balances.service';
 import { getOfficerRole } from './campaign-officers.service';
 import { recordApproval } from './settlement-approvals.service';
-import {
-  disbursementsService,
-  dispatchDisbursement,
-  type DisbursementRow,
-  type PayoutPurpose,
-} from './disbursements.service';
+import { disbursementsService, type DisbursementRow, type PayoutPurpose } from './disbursements.service';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/utils/errors';
 
 const PURPOSE_LABEL: Record<string, string> = {
@@ -310,13 +305,17 @@ export const memberPayoutsService = {
 
   /** Kitabu Yetu releases a payout for dispatch. The ledger posts after provider confirmation. */
   async platformApprove(adminUserId: string, id: string): Promise<DisbursementRow> {
-    const row = await withAdminDb(async (db) => {
+    const { queueMemberPayoutPilot } = await import('./member-payout-b2c-pilot.service');
+    return withAdminDb(async (db) => {
       const prior = await lockMemberPayout(db, id, null, ['awaiting_platform']);
+      const { assertWhatsAppRelease } = await import('./whatsapp-payment-approvals.service');
+      await assertWhatsAppRelease(db, 'disbursement_requests', id);
       if (prior.payment_method !== 'mpesa') {
         throw new ForbiddenError('Only M-Pesa member disbursements can be approved');
       }
       const recipient = await resolveMemberPayoutRecipient(db, prior.group_id, prior.member_id as string);
       if (!recipient) throw new ValidationError('The recipient is no longer an active member of the group');
+      await queueMemberPayoutPilot(db, prior, recipient.phone);
 
       await db.query(
         `INSERT INTO settlement_approvals (subject_type, subject_id, group_id, approver_id, approver_kind, decision)
@@ -339,9 +338,6 @@ export const memberPayoutsService = {
       );
       return rows[0];
     });
-
-    await dispatchDisbursement(row.id);
-    return row;
   },
 
   /** Kitabu Yetu declines: reservation released, initiator told. */
@@ -492,6 +488,7 @@ export async function postMemberPayoutJournal(
     receipt: string | null;
     mpesaTransactionId: string | null;
     strict?: boolean;
+    isTest?: boolean;
   },
 ): Promise<MemberPayoutPostResult> {
   const { rows } = await db.query<{
@@ -531,13 +528,13 @@ export async function postMemberPayoutJournal(
       reference: row.reference,
       memberId: row.member_id as string,
       groupMembershipId: row.group_membership_id ?? undefined,
-      isTest: row.payment_method === 'mpesa' ? IS_SANDBOX : false,
+      isTest: args.isTest ?? (row.payment_method === 'mpesa' && IS_SANDBOX),
     });
   };
 
   let chargePosted = args.charge > 0;
   let jeId = await post(args.charge);
-  if (!jeId && args.charge > 0) {
+  if (!jeId && args.charge > 0 && !args.strict) {
     chargePosted = false;
     jeId = await post(0);
   }

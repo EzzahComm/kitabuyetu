@@ -1,0 +1,74 @@
+import { defineDurable } from "@zapier/zapier-durable";
+import { createZapierSdk } from "@zapier/zapier-sdk";
+import { z } from "zod";
+const sdk = createZapierSdk();
+const inputSchema = z.object({
+  expires: z.string().nullable().optional(),
+  clickup_proof: z.string().nullable().optional(),
+  slack_proof: z.string().nullable().optional(),
+  source: z.string().nullable().optional(),
+  event_id: z.string().nullable().optional(),
+  reference: z.string().nullable().optional(),
+  rail: z.string().nullable().optional(),
+  kind: z.string().nullable().optional(),
+  stage: z.string().nullable().optional(),
+  environment: z.string().nullable().optional()
+});
+const workflow = defineDurable({
+  name: "kitabu-yetu-whatsapp-payment-approvals",
+  inputSchema,
+  run: async (ctx, rawInput) => {
+    const e = inputSchema.parse(rawInput);
+    const id = e.event_id ?? "";
+    const reference = e.reference ?? "";
+    const rail = e.rail ?? "";
+    const kind = e.kind ?? "";
+    const stage = e.stage ?? "";
+    const environment = e.environment ?? "";
+    if (e.source !== "kitabu_yetu_payments_v1" || !z.string().uuid().safeParse(id).success ||
+        !/^KY-[A-F0-9]{12}$/.test(reference) ||
+        !(rail === "B2C" ? ["member","loan","disbursement","vendor","campaign"] : rail === "B2B" ? ["settlement","vendor","campaign","topup"] : []).includes(kind) ||
+        !["requested","authorized","cancelled"].includes(stage) ||
+        !["sandbox","production"].includes(environment)) return { skipped: true, reason: "invalid-event" };
+    const details = await ctx.step("prepare-operations-follow-up", async () => {
+      const instruction = stage === "requested" ? "Chairperson and treasurer confirmation pending. Review in Kitabu Yetu."
+        : stage === "authorized" ? "Both group officers confirmed. Check remaining approvals and provider status in Kitabu Yetu."
+        : "The approval request closed without payment authorization. Check the original request in Kitabu Yetu.";
+      const title = "[" + environment + "] " + reference + " · " + kind + " " + rail + " · " + stage;
+      return { name: title, content: instruction + " Event " + id, text: title + " — " + instruction };
+    });
+    // The two narrow authorizations are supplied by Kitabu Yetu. Keep each
+    // in its own step so retries cannot repeat a successful destination.
+    if (!e.clickup_proof && !e.slack_proof && !e.expires && environment === "sandbox")
+      return { eventId:id, stage, delivery:"dry-run", ...details };
+    const expires = e.expires ?? "";
+    const clickup = e.clickup_proof ?? "";
+    const slack = e.slack_proof ?? "";
+    if (!/^\d{10}$/.test(expires) || !/^[a-f0-9]{64}$/.test(clickup) ||
+        !/^[a-f0-9]{64}$/.test(slack) || clickup === slack)
+      return { skipped:true, reason:"invalid-delivery" };
+    // Set the separately verified sandbox origin before the first connected test.
+    const sandboxOrigin = "";
+    const origin = environment === "production" ? "https://kitabuyetu.vercel.app" : sandboxOrigin;
+    if (!origin) throw new Error("Isolated sandbox deployment required");
+    const url = origin + "/api/v1/webhooks/payment-operations";
+    await Promise.all([
+      ctx.step("sync-clickup-finance-task",async () => {
+        await sdk.runAction({
+          appKey:"WebHookCLIAPI",actionType:"write",actionKey:"post",
+          inputs:{url,payload_type:"json",data:{event_id:id,expires,destination:"clickup",proof:clickup}}
+        });
+        return {sent:true};
+      }),
+      ctx.step("notify-private-finance-channel",async () => {
+        await sdk.runAction({
+          appKey:"WebHookCLIAPI",actionType:"write",actionKey:"post",
+          inputs:{url,payload_type:"json",data:{event_id:id,expires,destination:"slack",proof:slack}}
+        });
+        return {sent:true};
+      })
+    ]);
+    return { eventId:id, stage, delivery:"submitted" };
+  }
+});
+export default workflow;
