@@ -1,6 +1,7 @@
 import { getVercelOidcToken } from '@vercel/oidc';
 import { z } from 'zod/v3';
 import { withAdminDb } from '@/lib/db';
+import { getSheetsAccessToken } from '@/lib/enterprise-integration/google-oidc';
 
 const names = ['success', 'finance', 'marketing'] as const;
 const tabs = ['Customer Success', 'Management & Finance', 'Marketing'];
@@ -43,8 +44,13 @@ async function access() {
     .parse(process.env.KY_SHEETS_PROVIDER);
   const account = z
     .string()
-    .regex(/^kitabu-yetu-sheets@[a-z0-9-]+\.iam\.gserviceaccount\.com$/)
+    .regex(/^(kitabu-yetu-sheets|onboarding-tracker)@[a-z0-9-]+\.iam\.gserviceaccount\.com$/)
     .parse(process.env.KY_SHEETS_SERVICE_ACCOUNT);
+  if (account.startsWith('onboarding-tracker@')) {
+    const match = /^projects\/(\d+)\/locations\/global\/workloadIdentityPools\/([a-z0-9-]+)\/providers\/([a-z0-9-]+)$/.exec(provider);
+    if (!match) throw Error('Invalid Google provider');
+    return getSheetsAccessToken(account, match[1], match[2], match[3]);
+  }
   const sts = await api('https://sts.googleapis.com/v1/token', undefined, {
     audience: '//iam.googleapis.com/' + provider,
     grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
@@ -72,11 +78,11 @@ function cell(value: unknown) {
 }
 
 export async function syncWorkbook(payload: unknown) {
-  if (process.env.PLATFORM_SHEETS_ENABLED !== 'true') return { message: 'Sheets disabled' };
-  const { book } = z
-    .object({ book: z.enum(names) })
+  const { book, healthCheck } = z
+    .object({ book: z.enum(names), healthCheck: z.literal(true).optional() })
     .strict()
     .parse(payload);
+  if (process.env.PLATFORM_SHEETS_ENABLED !== 'true' && !healthCheck) return { message: 'Sheets disabled' };
   const index = names.indexOf(book);
   let stage = 'configuration';
   try {
@@ -112,6 +118,7 @@ export async function syncWorkbook(payload: unknown) {
       JSON.stringify(actual) !== JSON.stringify(headers[index])
     )
       throw Error();
+    if (healthCheck) return { message: 'Sheets ' + book + ' authentication and header verified' };
     stage = 'source snapshot';
     const rows = await withAdminDb(async (db) => (await db.query({ text: queries[book], rowMode: 'array' })).rows);
     if (rows.length > 5000) throw Error();
