@@ -2,9 +2,18 @@ import { getVercelOidcToken } from '@vercel/oidc';
 import { ExternalAccountClient } from 'google-auth-library';
 
 /** Exchange the current Vercel request's OIDC identity for a short-lived Google token. */
-export async function getSheetsAccessToken(serviceAccountEmail: string, projectNumber: string, poolId: string, providerId: string) {
-  if (!/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(serviceAccountEmail) ||
-      !/^\d+$/.test(projectNumber) || !/^[a-z0-9-]+$/.test(poolId) || !/^[a-z0-9-]+$/.test(providerId)) {
+export async function getSheetsAccessToken(
+  serviceAccountEmail: string,
+  projectNumber: string,
+  poolId: string,
+  providerId: string,
+) {
+  if (
+    !/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(serviceAccountEmail) ||
+    !/^\d+$/.test(projectNumber) ||
+    !/^[a-z0-9-]+$/.test(poolId) ||
+    !/^[a-z0-9-]+$/.test(providerId)
+  ) {
     throw new Error('Invalid Google workload identity configuration');
   }
   const audience = `//iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${poolId}/providers/${providerId}`;
