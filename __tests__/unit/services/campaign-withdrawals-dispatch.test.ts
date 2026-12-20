@@ -37,8 +37,12 @@ const mockClient = { query: mockQuery };
 
 beforeEach(() => {
   mockQuery.mockReset();
-  initiateB2C.mockReset().mockResolvedValue({ conversationId: 'conv', originatorConversationId: 'orig-b2c' });
-  initiateB2B.mockReset().mockResolvedValue({ conversationId: 'conv', originatorConversationId: 'orig-b2b' });
+  initiateB2C
+    .mockReset()
+    .mockResolvedValue({ responseCode: '0', conversationId: 'conv', originatorConversationId: 'orig-b2c' });
+  initiateB2B
+    .mockReset()
+    .mockResolvedValue({ responseCode: '0', conversationId: 'conv', originatorConversationId: 'orig-b2b' });
   (withTransaction as jest.Mock).mockImplementation((_ctx, fn) => fn(mockClient));
   (withDb as jest.Mock).mockImplementation((_ctx, fn) => fn(mockClient));
   (withAdminDb as jest.Mock).mockImplementation((fn) => fn(mockClient));

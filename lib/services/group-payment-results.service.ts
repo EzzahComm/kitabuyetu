@@ -18,6 +18,7 @@ export async function persistGroupPaymentResult(rail: Rail, type: 'result' | 'ti
       payload,
     ]);
     if (
+      !process.env.MPESA_CALLBACK_TOKEN ||
       type !== 'result' ||
       !result ||
       !Number.isSafeInteger(result.ResultCode) ||

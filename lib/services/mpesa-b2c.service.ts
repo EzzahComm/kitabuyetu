@@ -50,6 +50,8 @@ export async function initiateB2C(params: B2CParams): Promise<B2CResult> {
     occasion: params.occasion,
   });
 
+  if (res.responseCode !== '0' || !res.originatorConversationId?.trim() || !res.conversationId?.trim())
+    throw new Error('Provider acknowledgement incomplete');
   await withAdminDb(async (db) => {
     // Pick the source sub-account by commandId. PartyA on the Daraja call
     // stays MPESA_SHORTCODE; this column is for our reconciliation only.

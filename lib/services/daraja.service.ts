@@ -572,7 +572,7 @@ export async function initiateB2C(
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
   // The member pilot is provisioned for v1. Other rails retain explicit opt-in v3 support.
-  const version = pilot ? 'v1' : process.env.MPESA_B2C_API_VERSION ?? 'v1';
+  const version = pilot ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
   if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
   const origId = pilot?.requestId ?? (version === 'v3' ? crypto.randomUUID() : originatorId());
   const c = await makeClient();
@@ -599,7 +599,7 @@ export async function initiateB2C(
           ResultURL: pilot?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
           Occasion: (input.occasion ?? input.remarks).slice(0, 100),
         },
-        ...(pilot ? [{timeout:5000}] : []),
+        ...(pilot ? [{ timeout: 5000 }] : []),
       ),
     // A lost acknowledgement is not safe to retry for any B2C payment.
     1,

@@ -1,4 +1,5 @@
 import { withAdminDb } from '@/lib/db';
+import { operationsProofs } from './payment-operations.service';
 import { logger } from '@/lib/logger';
 import { whatsAppPaymentsReady } from './whatsapp-payment-approvals.service';
 
@@ -45,11 +46,20 @@ async function releaseAuthorized(environment: string) {
 // remain claimed for review instead of duplicating tasks and alerts.
 export async function relayWhatsAppEvents(environment: string) {
   const url = process.env.WHATSAPP_PAYMENTS_ZAPIER_HOOK;
+  if (
+    (process.env.WHATSAPP_PAYMENTS_OPERATIONS_KEY?.length ?? 0) < 32 ||
+    process.env.PLATFORM_CLICKUP_ENABLED !== 'true' ||
+    process.env.PLATFORM_SLACK_ENABLED !== 'true' ||
+    !process.env.CLICKUP_FINANCE_LIST ||
+    !process.env.KY_SLACK_FINANCE_CHANNEL
+  )
+    return;
   if (!url || !/^https:\/\/hooks\.zapier\.com\/hooks\/catch\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/?$/.test(url)) return;
   const { rows } = await withAdminDb((db) =>
     db.query(
       `WITH batch AS (
       SELECT e.id FROM private.wa_payment_events e JOIN private.wa_payment_requests r ON r.id=e.request_id
+      JOIN private.wa_payment_groups b ON b.group_id=r.group_id AND b.enabled AND b.environment=r.environment
       WHERE e.claimed_at IS NULL AND r.environment=$1
         AND (e.stage<>'requested' OR (r.closed_at IS NULL AND r.authorized_at IS NULL))
       ORDER BY e.created_at LIMIT 8 FOR UPDATE OF e SKIP LOCKED
@@ -63,12 +73,14 @@ export async function relayWhatsAppEvents(environment: string) {
   await Promise.all(
     rows.map(async (event) => {
       try {
+        const proofs = operationsProofs(event.event_id, environment);
+        if (!proofs) return;
         const response = await fetch(url, {
           method: 'POST',
           redirect: 'error',
           signal: AbortSignal.timeout(4000),
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: 'kitabu_yetu_payments_v1', ...event }),
+          body: JSON.stringify({ source: 'kitabu_yetu_payments_v1', ...event, ...proofs }),
         });
         if (!response.ok) throw new Error('Delivery failed');
         await withAdminDb((db) =>

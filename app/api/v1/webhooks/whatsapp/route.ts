@@ -94,10 +94,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const messages = messageChange.safeParse(change.value);
       if (!messages.success || messages.data.metadata.phone_number_id !== phoneId) continue;
 
+      // Keep payment challenges out of customer lifecycle and support adapters.
+      const ordinary = messages.data.messages.filter(
+        (message) =>
+          !z.object({ text: z.object({ body: z.string().regex(/^\s*APPROVE KY-/i) }) }).safeParse(message).success,
+      );
       if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
         const { stopLifecycle } = await import('@/lib/services/enterprise-whatsapp');
         try {
-          for (const message of messages.data.messages) await stopLifecycle(message);
+          for (const message of ordinary) await stopLifecycle(message);
         } catch {
           return new NextResponse('Try again later', { status: 503 });
         }
@@ -105,7 +110,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       if (process.env.PLATFORM_CLICKUP_ENABLED === 'true' && process.env.CLICKUP_SUPPORT === 'true') {
         const { queueSupport } = await import('@/lib/services/platform-clickup');
         try {
-          for (const message of messages.data.messages) await queueSupport(message);
+          for (const message of ordinary) await queueSupport(message);
         } catch {
           return new NextResponse('Try again later', { status: 503 });
         }

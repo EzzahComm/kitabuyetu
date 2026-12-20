@@ -8,7 +8,9 @@ jest.mock('axios', () => ({
   __esModule: true,
   default: { create: mockCreate, get: mockOAuth, isAxiosError: () => true },
 }));
-jest.mock('@/lib/redis', () => ({ redis: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue('OK') } }));
+jest.mock('@/lib/redis', () => ({
+  redis: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue('OK') },
+}));
 jest.mock('@/lib/utils/mpesa-credential', () => ({ getSecurityCredential: () => 'sandbox-credential' }));
 
 const payment = { amount: 100, phone: '254712345678', commandId: 'BusinessPayment' as const, remarks: 'KY-DIS-0001' };

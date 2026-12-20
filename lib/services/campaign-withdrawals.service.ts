@@ -749,6 +749,8 @@ async function dispatchCampaignWithdrawal(id: string): Promise<void> {
             remarks,
           });
 
+    if (res.responseCode !== '0' || !res.originatorConversationId?.trim() || !res.conversationId?.trim())
+      throw new Error('Provider acknowledgement incomplete');
     await withAdminDb((db) =>
       db.query(
         `UPDATE campaign_withdrawals SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,

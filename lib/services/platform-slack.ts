@@ -162,3 +162,7 @@ export async function sendSlackDigest(payload: unknown) {
 export function editorialNotice(id: string, label: string) {
   return send('social:' + id, 'MARKETING', label + ' · Review in Kitabu Yetu at /admin/marketing/social · ' + id);
 }
+
+export async function paymentOperationsAlert(eventId: string, text: string) {
+  return send('payment:' + eventId, 'FINANCE', text);
+}

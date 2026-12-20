@@ -338,6 +338,8 @@ export async function dispatchSettlement(id: string): Promise<void> {
       accountReference: claimed.bank_account_number.slice(0, 20),
       remarks: 'Group settlement sweep',
     });
+    if (res.responseCode !== '0' || !res.originatorConversationId?.trim() || !res.conversationId?.trim())
+      throw new Error('Provider acknowledgement incomplete');
     await withAdminDb(async (db) => {
       await db.query(
         `UPDATE settlement_requests SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,

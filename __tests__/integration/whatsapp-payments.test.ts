@@ -22,6 +22,7 @@ import { rawQuery } from './helpers/db';
 import { resetDatabase } from './helpers/cleanup';
 import { authHeaders, buildRequest } from './helpers/request';
 import { GET, POST } from '@/app/api/v1/treasury/whatsapp-approvals/route';
+import { POST as followUp } from '@/app/api/v1/webhooks/payment-operations/route';
 import { POST as webhook } from '@/app/api/v1/webhooks/whatsapp/route';
 import { POST as business } from '@/app/api/v1/mpesa/b2b/route';
 import { vendorPaymentsService } from '@/lib/services/vendor-payments.service';
@@ -312,7 +313,19 @@ it('sends only non-personal operations fields to the Zapier hook and never repla
   const payment = await vendor();
   const { reference } = await request(payment.id);
   const mock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('ok'));
-  process.env.WHATSAPP_PAYMENTS_ZAPIER_HOOK = 'https://hooks.zapier.com/hooks/catch/fixture/test/';
+  const old = process.env;
+  process.env = {
+    ...old,
+    WHATSAPP_PAYMENTS_ZAPIER_HOOK: 'https://hooks.zapier.com/hooks/catch/fixture/test/',
+    WHATSAPP_PAYMENTS_OPERATIONS_KEY: 'synthetic-signing-key-0000000000000',
+    PLATFORM_CLICKUP_ENABLED: 'true',
+    PLATFORM_SLACK_ENABLED: 'true',
+    CLICKUP_FINANCE_LIST: '1234',
+    CLICKUP_API_TOKEN: 'mock',
+    CLICKUP_SPACE_ID: '9',
+    KY_SLACK_BOT_TOKEN: 'mock',
+    KY_SLACK_FINANCE_CHANNEL: 'C00000001',
+  };
   try {
     await relayWhatsAppEvents('sandbox');
     await relayWhatsAppEvents('sandbox');
@@ -320,6 +333,9 @@ it('sends only non-personal operations fields to the Zapier hook and never repla
     expect(sent.filter((s) => s.reference === reference)).toEqual([
       {
         event_id: expect.any(String),
+        expires: expect.stringMatching(/^\d{10}$/),
+        clickup_proof: expect.stringMatching(/^[a-f0-9]{64}$/),
+        slack_proof: expect.stringMatching(/^[a-f0-9]{64}$/),
         source: 'kitabu_yetu_payments_v1',
         reference,
         stage: 'requested',
@@ -329,9 +345,59 @@ it('sends only non-personal operations fields to the Zapier hook and never repla
       },
     ]);
     expect(new Set(sent.map((s) => s.event_id)).size).toBe(sent.length);
+    const e = sent.find((s) => s.reference === reference);
+    const deliver = (destination: string, proof: string) =>
+      followUp(
+        buildRequest('/api/v1/webhooks/payment-operations', {
+          method: 'POST',
+          body: { destination, proof, event_id: e.event_id, expires: e.expires },
+        }),
+      );
+    const posts: string[] = [];
+    let shared = true;
+    mock.mockImplementation(async (url, opts) => {
+      const u = String(url);
+      if (u.endsWith('auth.test')) return Response.json({ ok: true, team_id: 'T0B5VQL6ETV' });
+      if (u.includes('conversations.info'))
+        return Response.json({
+          ok: true,
+          channel: {
+            id: 'C00000001',
+            is_private: true,
+            is_member: true,
+            is_archived: false,
+            is_shared: shared,
+            is_ext_shared: false,
+          },
+        });
+      if (u.includes('/team/')) return Response.json({ spaces: [{ id: '9', name: 'Kitabu Yetu', private: true }] });
+      if (u.endsWith('/list/1234'))
+        return Response.json({ name: 'Finance & Operations', space: { id: '9' }, archived: false });
+      if (opts?.method !== 'POST') throw new Error('Unexpected request');
+      posts.push(String(opts.body));
+      if (u.endsWith('/list/1234/task')) return Response.json({ id: 'task-' + e.event_id });
+      if (u.endsWith('chat.postMessage')) return Response.json({ ok: true, channel: 'C00000001', ts: '999.001' });
+      throw new Error('Unexpected destination');
+    });
+    expect((await deliver('clickup', e.slack_proof)).status).toBe(403);
+    expect((await deliver('slack', e.slack_proof)).status).toBe(503);
+    expect(posts).toHaveLength(0);
+    shared = false;
+    for (let i = 0; i < 2; i++) {
+      expect((await deliver('clickup', e.clickup_proof)).status).toBe(200);
+      expect((await deliver('slack', e.slack_proof)).status).toBe(200);
+    }
+    expect(posts).toHaveLength(2);
+    for (const body of posts) {
+      expect(body).toContain(reference);
+      expect(body).not.toContain(supplier.payeeAccount);
+      expect(body).not.toContain(supplier.payeeShortcode);
+      expect(body).not.toContain(e.slack_proof);
+    }
+    expect(initiateB2B).not.toHaveBeenCalled();
   } finally {
     mock.mockRestore();
-    delete process.env.WHATSAPP_PAYMENTS_ZAPIER_HOOK;
+    process.env = old;
   }
 });
 
@@ -452,4 +518,16 @@ it('requires a new confirmation after the first officer’s 30 minute window and
   expect(await receive(await message(treasurer, id))).toBe(1);
   expect((await request(payment.id)).authorized_at).toBeNull();
   expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('keeps an incomplete B2B acknowledgement on hold without a second dispatch', async () => {
+  const payment = await vendor();
+  await both((await request(payment.id)).id);
+  (initiateB2B as jest.Mock).mockResolvedValueOnce({ responseCode: '0', originatorConversationId: randomUUID() });
+  await sweepWhatsAppPayments();
+  await sweepWhatsAppPayments();
+  expect(initiateB2B).toHaveBeenCalledTimes(1);
+  expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
+    { status: 'timed_out' },
+  ]);
 });

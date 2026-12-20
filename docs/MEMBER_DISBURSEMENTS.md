@@ -133,7 +133,7 @@ Additional pathways closed by the cashless audit:
 
 ## Group-to-member pilot (migrations 245 and 246)
 
-Apply both migrations before deploying the pilot. A chairperson or secretary requests the payout, a different treasurer approves it, and an active platform super-admin signs off. The pilot accepts positive whole shillings up to KES 1,000 per payout. The legacy phone-only route is blocked for pilot groups. Approved loan disbursements retain their existing route.
+Apply all payment migrations through 248 before deploying this branch. For groups enrolled in [WhatsApp approvals](WHATSAPP_PAYMENTS.md), both the chairperson and treasurer confirm before platform sign-off. A chairperson or secretary requests the payout, a different treasurer approves it, and an active platform super-admin signs off. The pilot accepts positive whole shillings up to KES 1,000 per payout. The legacy phone-only route is blocked for pilot groups. Approved loan disbursements retain their existing route.
 
 | Event             | Effect                                                                                                                                                                                                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -375,6 +375,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
     const amount = parseFloat(claimed.amount);
     let originatorConversationId: string;
     let conversationId: string;
+    let responseCode: string;
 
     if (claimed.channel === 'b2c') {
       const { initiateB2C } = await import('./daraja.service');
@@ -387,6 +388,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
       });
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;
+      responseCode = res.responseCode;
     } else {
       const { initiateB2B } = await import('./daraja.service');
       const res = await initiateB2B({
@@ -399,8 +401,11 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
       });
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;
+      responseCode = res.responseCode;
     }
 
+    if (responseCode !== '0' || !originatorConversationId?.trim() || !conversationId?.trim())
+      throw new Error('Unconfirmed vendor payment');
     await withAdminDb((db) =>
       db.query(
         `UPDATE vendor_payments SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,
