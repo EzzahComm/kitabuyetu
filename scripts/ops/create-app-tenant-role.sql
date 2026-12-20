@@ -65,7 +65,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_tenant;
 
 -- The website migrations may predate creation of this role. Preserve their
 -- narrower grants after the blanket DML grant, including on re-provision.
-DO $ BEGIN
+DO $website_grants$ BEGIN
   IF to_regclass('public.enterprise_sites') IS NOT NULL THEN
     REVOKE DELETE ON public.enterprise_sites FROM app_tenant;
   END IF;
@@ -75,7 +75,7 @@ DO $ BEGIN
     REVOKE INSERT, UPDATE, DELETE ON public.group_website_views FROM app_tenant;
     REVOKE DELETE ON public.group_website_orders FROM app_tenant;
   END IF;
-END $;
+END $website_grants$;
 
 -- 4. Functions — includes the RLS helper functions policies call
 --    (app_current_group_id(), is_super_admin(), etc.) and SECURITY DEFINER
