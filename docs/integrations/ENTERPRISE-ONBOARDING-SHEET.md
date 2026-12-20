@@ -36,9 +36,12 @@ it was enabled.
    `ONBOARDING_SHEET_GCP_PROVIDER_ID=vercel-kitabu-yetu-production`,
    and finally `ONBOARDING_SHEET_ENABLED=true`. Keep the flag false until all
    values, sheet access, worker scheduling and the deployment are verified.
-5. In staging, test accepted applications and invitations, retries and revoked
-   lead access using a separate spreadsheet and service account. Inspect the
-   job queue and verify a harmless test row before enabling production.
+5. After deployment, enqueue one `enterprise_onboarding_sheet` job with
+   `{"healthCheck":true}`. The worker verifies Google token exchange and reads
+   the `Onboarding` header without writing a row. In staging, test accepted
+   applications and invitations, retries and revoked lead access using a
+   separate spreadsheet and service account. Inspect the job queue and verify
+   a harmless test row before enabling production for regular enrollment.
 
 The queue retries transient errors. The worker checks current super-admin or
 organization lead access and an active membership before each export, serializes its own
