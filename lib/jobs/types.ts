@@ -14,6 +14,7 @@ export type JobType =
   | 'enterprise_reconcile'
   | 'enterprise_invoice'
   | 'enterprise_webhook_delivery'
+  | 'enterprise_onboarding_sheet'
   | 'email_campaign_process' // Process due email schedules (every 5 min)
   | 'email_campaign_launch' // Ad-hoc: launch one email campaign (enqueued on demand)
   | 'email_retry_failed' // Legacy job retained to drain existing queue entries

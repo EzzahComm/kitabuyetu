@@ -95,6 +95,10 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       const { deliverEnterpriseWebhook } = await import('@/lib/enterprise-integration/webhooks');
       return deliverEnterpriseWebhook(job.payload);
     }
+    case 'enterprise_onboarding_sheet': {
+      const { syncOnboardingMembership } = await import('@/lib/enterprise-integration/onboarding-sheet');
+      return syncOnboardingMembership(job.payload);
+    }
 
     case 'email_campaign_process':
       return handleEmailCampaignProcess();

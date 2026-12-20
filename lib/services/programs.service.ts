@@ -13,6 +13,7 @@ import type { PoolClient } from 'pg';
 import { withDb, withAdminDb, type TenantContext } from '@/lib/db';
 import { organizationService } from './organization.service';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/utils/errors';
+import { insertJob } from '@/lib/jobs/db';
 
 export type ProgramStatus = 'draft' | 'published' | 'paused' | 'closed' | 'archived';
 
@@ -132,6 +133,23 @@ export async function activateProgramMembership(
   }
 
   const { rows: full } = await client.query<ProgramMembershipRow>(`${MEMBERSHIP_SELECT} WHERE id = $1`, [id]);
+  // Only queue newly activated memberships. The worker rechecks the owner's
+  // current organization access immediately before exporting anything.
+  const ownerId = process.env.ONBOARDING_SHEET_OWNER_MEMBER_ID;
+  if (existing[0]?.status !== 'active' && process.env.ONBOARDING_SHEET_ENABLED === 'true' &&
+      ownerId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)) {
+    const { rows: eligible } = await client.query(
+      `SELECT 1 FROM programs p JOIN organizations o ON o.id = p.organization_id
+       JOIN members owner ON owner.id = $2 AND owner.is_active
+       WHERE p.id = $1 AND o.is_active AND (owner.platform_role = 'super_admin' OR EXISTS (
+         SELECT 1 FROM organization_members om WHERE om.organization_id = p.organization_id
+           AND om.member_id = owner.id AND om.org_role = 'lead' AND om.status = 'active'
+       ))`,
+      [programId, ownerId],
+    );
+    if (eligible.length) await insertJob('enterprise_onboarding_sheet', { membershipId: id },
+      { dedup_key: `onboarding-sheet:${id}`, max_attempts: 6 }, client);
+  }
   return full[0];
 }
 
