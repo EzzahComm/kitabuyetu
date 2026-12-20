@@ -166,7 +166,7 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
 
     case 'enterprise_outreach_delivery': {
       const { drainApprovedEnterpriseOutreach } = await import('@/lib/services/enterprise-outreach-delivery.service');
-      return drainApprovedEnterpriseOutreach();
+      return { message: 'Enterprise outreach delivery tick completed', ...(await drainApprovedEnterpriseOutreach()) };
     }
 
     case 'outbox_dispatch':
