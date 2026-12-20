@@ -2,11 +2,11 @@
 
 The app is the source of truth. Every quarter hour the Nairobi scheduler enqueues three independent sheets_sync jobs. Queue deduplication coalesces pending work per book. Each job rebuilds a deterministic snapshot and writes it in one atomic Sheets batch. No import path exists. This also covers customers created while exports were disabled. No new database migration is required.
 
-| Environment variable | Dedicated tab | Owned data |
-| --- | --- | --- |
-| KY_SHEETS_SUCCESS_ID | Customer Success | A2:G, active subscribed organisations and latest health |
-| KY_SHEETS_FINANCE_ID | Management & Finance | A2:F, active subscriptions, coverage dates and invoice counts |
-| KY_SHEETS_MARKETING_ID | Marketing | A2:D, outreach counts by approval, eligibility and latest reply class |
+| Environment variable   | Dedicated tab        | Owned data                                                            |
+| ---------------------- | -------------------- | --------------------------------------------------------------------- |
+| KY_SHEETS_SUCCESS_ID   | Customer Success     | A2:G, active subscribed organisations and latest health               |
+| KY_SHEETS_FINANCE_ID   | Management & Finance | A2:F, active subscriptions, coverage dates and invoice counts         |
+| KY_SHEETS_MARKETING_ID | Marketing            | A2:D, outreach counts by approval, eligibility and latest reply class |
 
 Use the raw spreadsheet IDs from the three separate preview files. Keep row 1 intact. Never point at an existing manual tracker. The sync replaces all values in owned columns below the header, including obsolete rows. Keep notes on separate tabs and join by organisation ID. Dates are UTC. Names are written as literal strings. No phone numbers, message bodies or transaction references are exported. Missing health is blank. Marketing reflects outreach only until publishing data becomes available.
 

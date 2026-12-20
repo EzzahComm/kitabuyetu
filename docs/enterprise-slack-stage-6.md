@@ -6,11 +6,11 @@ Apply migration 243 in isolated preview before testing. Leave PLATFORM_SLACK_ENA
 
 Use a dedicated Slack bot in EZZAHCOMM ENTERPRISES (T0B5VQL6ETV) with groups:read and chat:write. Keep KY_SLACK_BOT_TOKEN server-side. Invite it to separate private, unshared channels with reviewed internal memberships. Configure C-prefixed channel IDs, not names. Use separate preview channels with synthetic data. The worker checks auth.test and conversations.info before posting. Restrict bot membership to approved channels and review guests and permissions regularly.
 
-| Variable | Intended audience | Notifications |
-| --- | --- | --- |
-| KY_SLACK_SUCCESS_CHANNEL | Customer success | Trial start, completed onboarding and follow-up due |
-| KY_SLACK_FINANCE_CHANNEL | Finance | Settlement or settlement requiring review |
-| KY_SLACK_MANAGEMENT_CHANNEL | Management | At risk and Critical health changes, optional digests |
+| Variable                    | Intended audience | Notifications                                         |
+| --------------------------- | ----------------- | ----------------------------------------------------- |
+| KY_SLACK_SUCCESS_CHANNEL    | Customer success  | Trial start, completed onboarding and follow-up due   |
+| KY_SLACK_FINANCE_CHANNEL    | Finance           | Settlement or settlement requiring review             |
+| KY_SLACK_MANAGEMENT_CHANNEL | Management        | At risk and Critical health changes, optional digests |
 
 Alerts identify an organisation by ID. Look it up in the authorised back office. Do not paste customer data into Slack. No Slack action changes customer records. Enable CUSTOMER_HEALTH_ENABLED for health updates. Health alerts ignore superseded revisions.
 

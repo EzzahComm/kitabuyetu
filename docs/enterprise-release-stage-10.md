@@ -6,15 +6,15 @@
 
 Validation started from preview f06b43aa and includes the Stage 10 changes in this commit.
 
-| Check | Result and limits |
-| --- | --- |
-| Build | Next.js production build and TypeScript passed with the environment proxy and CA settings restored for Google Fonts. Changed files passed ESLint. Build used a disposable admin URL. Never use that fallback for tenant traffic. |
-| Unit | 1,352 passed in 150 suites, 10 TODO. |
-| Integration | 82 tests across 21 selected enterprise, platform, social and M-Pesa suites passed. A final run covered 12 tests across four suites including one new cross-stage scenario. 83 distinct tests overall. The repository-wide integration suite was not run. |
-| Cross-stage | A synthetic pilot enrolled, consented, received a health assessment and settled once despite a duplicate receipt. A mocked WhatsApp confirmation, ClickUp and Slack deliveries and management counts agreed. Sheets and publishing used separate provider fixtures. |
-| Isolation | PostgreSQL 17 applied all migrations through 244 from scratch. 27 tests passed using a separate app_tenant connection without bypass privileges. All nine new platform-only tables had forced RLS and denied authenticated SELECT and app_tenant TRUNCATE. |
-| Layout | Chromium rendered actual components with test data at 360, 390 and 1440 pixels. Operations, customer setup with WhatsApp settings and social review had no horizontal overflow. The period selector changed the report. Editing a caption disabled approval. This excluded the authenticated shell and live APIs. |
-| Scale | A rolled-back synthetic transaction inserted 5,000 active organisations, subscriptions and complete assessments. Operations returned 5,000 ready accounts in 26 ms. Customer Success and Finance source queries each returned 5,000 rows in 244 and 68 ms respectively. One local run with sparse invoice history gives no capacity guarantee for hosted traffic or provider writes. |
+| Check       | Result and limits                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Build       | Next.js production build and TypeScript passed with the environment proxy and CA settings restored for Google Fonts. Changed files passed ESLint. Build used a disposable admin URL. Never use that fallback for tenant traffic.                                                                                                                                                     |
+| Unit        | 1,352 passed in 150 suites, 10 TODO.                                                                                                                                                                                                                                                                                                                                                 |
+| Integration | 82 tests across 21 selected enterprise, platform, social and M-Pesa suites passed. A final run covered 12 tests across four suites including one new cross-stage scenario. 83 distinct tests overall. The repository-wide integration suite was not run.                                                                                                                             |
+| Cross-stage | A synthetic pilot enrolled, consented, received a health assessment and settled once despite a duplicate receipt. A mocked WhatsApp confirmation, ClickUp and Slack deliveries and management counts agreed. Sheets and publishing used separate provider fixtures.                                                                                                                  |
+| Isolation   | PostgreSQL 17 applied all migrations through 244 from scratch. 27 tests passed using a separate app_tenant connection without bypass privileges. All nine new platform-only tables had forced RLS and denied authenticated SELECT and app_tenant TRUNCATE.                                                                                                                           |
+| Layout      | Chromium rendered actual components with test data at 360, 390 and 1440 pixels. Operations, customer setup with WhatsApp settings and social review had no horizontal overflow. The period selector changed the report. Editing a caption disabled approval. This excluded the authenticated shell and live APIs.                                                                    |
+| Scale       | A rolled-back synthetic transaction inserted 5,000 active organisations, subscriptions and complete assessments. Operations returned 5,000 ready accounts in 26 ms. Customer Success and Finance source queries each returned 5,000 rows in 244 and 68 ms respectively. One local run with sparse invoice history gives no capacity guarantee for hosted traffic or provider writes. |
 
 The dashboard now checks the actual WhatsApp client configuration alongside lifecycle switches. A fresh scan may process a second page only after a full first page and with more than ten seconds of tick budget remaining. Separate transactions limit lock duration. At five-minute intervals the theoretical daily ceilings rose from 3,840 to 7,680 health checks and from 3,600 to 7,200 WhatsApp preference checks. Repeat eligibility, contention, retries and late ticks reduce unique coverage. Confirm oldest due age and actual coverage under load. Sheets stops above 5,000 rows per snapshot. Implement paging before exceeding that limit. Pending STK reconciliation currently checks one attempt per tick. Monitor the backlog before expansion.
 
@@ -34,12 +34,12 @@ The dashboard now checks the actual WhatsApp client configuration alongside life
 These are illustrative KES planning assumptions, not vendor quotes or observed bills. Run `node scripts/ops/enterprise-costs.mjs` with current contract inputs. The model assumes KES 15,000 fixed monthly for hosting and team tools, 12 AI generations at KES 10 each, 75% opt-in, six billable templates per opted-in organisation at KES 3 each, and KES 5 per organisation for variable infrastructure. One lead per organisation is assumed. Excludes taxes, payment fees, SMS, labour, advertising and tier upgrades. Replace blended rates with actual Meta category prices, seat counts and usage tiers before budgeting.
 
 | Organisations | Monthly KES | KES per organisation |
-| ---: | ---: | ---: |
-| 10 | 15,305 | 1,530.50 |
-| 100 | 16,970 | 169.70 |
-| 500 | 24,370 | 48.74 |
-| 1,000 | 33,620 | 33.62 |
-| 5,000 | 107,620 | 21.52 |
+| ------------: | ----------: | -------------------: |
+|            10 |      15,305 |             1,530.50 |
+|           100 |      16,970 |               169.70 |
+|           500 |      24,370 |                48.74 |
+|         1,000 |      33,620 |                33.62 |
+|         5,000 |     107,620 |                21.52 |
 
 At KES 6 per template the 5,000-organisation scenario rises to KES 175,120. Configure monthly spend alerts and review actual usage after each expansion.
 

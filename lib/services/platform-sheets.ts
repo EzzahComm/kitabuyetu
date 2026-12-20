@@ -47,7 +47,10 @@ async function access() {
     .regex(/^(kitabu-yetu-sheets|onboarding-tracker)@[a-z0-9-]+\.iam\.gserviceaccount\.com$/)
     .parse(process.env.KY_SHEETS_SERVICE_ACCOUNT);
   if (account.startsWith('onboarding-tracker@')) {
-    const match = /^projects\/(\d+)\/locations\/global\/workloadIdentityPools\/([a-z0-9-]+)\/providers\/([a-z0-9-]+)$/.exec(provider);
+    const match =
+      /^projects\/(\d+)\/locations\/global\/workloadIdentityPools\/([a-z0-9-]+)\/providers\/([a-z0-9-]+)$/.exec(
+        provider,
+      );
     if (!match) throw Error('Invalid Google provider');
     return getSheetsAccessToken(account, match[1], match[2], match[3]);
   }
