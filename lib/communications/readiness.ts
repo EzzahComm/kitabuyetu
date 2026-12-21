@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import type { PoolClient } from 'pg';
 import { env } from '@/lib/env';
 import { controls, groupRollout, singleUsePilot } from './controls';
@@ -45,7 +46,7 @@ export async function groupReadiness(db: PoolClient, groupId: string | null) {
         AND (NOT $4::boolean OR (t.category='utility' AND t.id::text=$5))
     )
     SELECT g.id,g.name,g.outreach,
-      EXISTS(SELECT 1 FROM subscriptions s WHERE s.group_id=g.id AND s.status IN ('trial','active') AND s.product='kitabu_yetu') AS subscribed,
+      EXISTS(SELECT 1 FROM subscriptions s WHERE s.group_id=g.id AND s.status IN ('trial','active') AND ${inSubscriptionWindow} AND s.product='kitabu_yetu') AS subscribed,
       EXISTS(SELECT 1 FROM communications.wallets w WHERE w.group_id=g.id AND w.status='active' AND w.available>0) AS funded,
       (SELECT count(*)::int FROM product p WHERE p.group_id=g.id) AS templates,
       (SELECT count(*)::int FROM product p WHERE p.group_id=g.id AND p.priced) AS priced,

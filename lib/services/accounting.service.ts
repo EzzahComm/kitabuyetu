@@ -1,6 +1,8 @@
 import { PoolClient } from 'pg';
+import { calendarDate } from '@/lib/db/calendar-date';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import { cached, keys } from '@/lib/redis';
+import { isLiquidPaymentAccount } from '@/lib/utils/accounting';
 import { logger } from '@/lib/logger';
 import { NotFoundError, ValidationError, ForbiddenError } from '@/lib/utils/errors';
 import type { Account, JournalEntry, JournalLine } from '@/types/db.types';
@@ -67,11 +69,7 @@ async function assertNoManualLiquidPaymentAccount(
       WHERE group_id = $1 AND id = ANY($2)`,
     [groupId, accountIds],
   );
-  const liquidPaymentAccounts = rows.filter(
-    (account) =>
-      ['1001', '1002'].includes(account.account_code) ||
-      /\b(cash|petty\s*cash|cash\s*on\s*hand|bank|m[\s-]?pesa|mobile\s*money)\b/i.test(account.name),
-  );
+  const liquidPaymentAccounts = rows.filter(isLiquidPaymentAccount);
   if (liquidPaymentAccounts.length > 0) {
     throw new ValidationError(
       `Cashless policy: manual journal entries cannot post to cash, bank, or mobile-money accounts (${liquidPaymentAccounts.map((a) => a.account_code + ' — ' + a.name).join(', ')}). Record receipts/payments through the approved electronic payment workflow.`,
@@ -297,6 +295,10 @@ async function writeJournalAuditLog(
   );
 }
 
+function journalDate<T extends JournalEntry | JournalLine>(row: T): T {
+  return { ...row, entry_date: calendarDate(row.entry_date) };
+}
+
 export const accountingService = {
   async seedDefaultAccounts(ctx: TenantContext): Promise<void> {
     return withTransaction(ctx, async (client) => {
@@ -408,7 +410,7 @@ export const accountingService = {
         description: data.description,
         lineCount: lineRows.length,
       });
-      return { ...je, lines: lineRows };
+      return { ...journalDate(je), lines: lineRows.map(journalDate) };
     });
   },
 
@@ -459,7 +461,7 @@ export const accountingService = {
       );
       if (!rows[0]) throw new NotFoundError('Draft journal entry', id);
       await writeJournalAuditLog(client, ctx, 'journal.posted', id, { createdBy: draftRows[0].created_by });
-      return rows[0];
+      return journalDate(rows[0]);
     });
   },
 
@@ -499,7 +501,7 @@ export const accountingService = {
         reason: data.reason,
         postedBy: postedRows[0].posted_by,
       });
-      return rows[0];
+      return journalDate(rows[0]);
     });
   },
 
@@ -518,17 +520,17 @@ export const accountingService = {
            a.account_code  AS "accountCode",
            a.name          AS "accountName",
            a.type          AS "accountType",
-           COALESCE(SUM(jl.debit),  0)::text AS "totalDebits",
-           COALESCE(SUM(jl.credit), 0)::text AS "totalCredits",
+           COALESCE(SUM(jl.debit) FILTER (WHERE je.status = 'posted'), 0)::text AS "totalDebits",
+           COALESCE(SUM(jl.credit) FILTER (WHERE je.status = 'posted'), 0)::text AS "totalCredits",
            CASE WHEN a.type IN ('asset','expense')
-             THEN a.balance
-             ELSE -a.balance
+             THEN COALESCE(SUM(jl.debit - jl.credit) FILTER (WHERE je.status = 'posted'), 0)
+             ELSE COALESCE(SUM(jl.credit - jl.debit) FILTER (WHERE je.status = 'posted'), 0)
            END::text AS "netBalance"
          FROM accounts a
          LEFT JOIN journal_lines jl ON jl.account_id = a.id
-         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND je.status = 'posted'
+         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1 AND a.is_active = true
-         GROUP BY a.account_code, a.name, a.type, a.balance
+         GROUP BY a.account_code, a.name, a.type
          ORDER BY a.account_code`,
           [ctx.groupId],
         );
@@ -574,7 +576,7 @@ export const accountingService = {
          FROM accounts a
          LEFT JOIN journal_lines jl ON jl.account_id = a.id
            AND jl.entry_date BETWEEN $2 AND $3
-         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id
+         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1 AND a.type IN ('income','expense') AND a.is_active = true
          GROUP BY a.account_code, a.name, a.type
          ORDER BY a.account_code`,
@@ -628,7 +630,7 @@ export const accountingService = {
          FROM accounts a
          LEFT JOIN journal_lines jl ON jl.account_id = a.id
            AND jl.entry_date <= $2
-         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id
+         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1 AND a.type IN ('asset','liability','equity') AND a.is_active = true
          GROUP BY a.account_code, a.name, a.type
          ORDER BY a.account_code`,
@@ -690,7 +692,7 @@ export const accountingService = {
                 SUM(jl.credit - jl.debit)::text AS cash_impact
          FROM journal_lines jl
          JOIN accounts a         ON a.id  = jl.account_id
-         JOIN journal_entries je ON je.id = jl.journal_entry_id
+         JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1
            AND je.status = 'posted'
            AND je.entry_date BETWEEN $2 AND $3
@@ -715,7 +717,7 @@ export const accountingService = {
            COALESCE(SUM(jl.debit - jl.credit) FILTER (WHERE je.entry_date <= $3), 0)::text AS closing
          FROM journal_lines jl
          JOIN accounts a         ON a.id  = jl.account_id
-         JOIN journal_entries je ON je.id = jl.journal_entry_id
+         JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1 AND a.account_code = ANY($4) AND je.status = 'posted'
            AND jl.entry_date <= $3`,
           [ctx.groupId, from, to, CASH_CODES],
@@ -779,13 +781,13 @@ export const accountingService = {
           decreases: string;
         }>(
           `SELECT a.account_code, a.name AS account_name,
-           -COALESCE(SUM(jl.debit - jl.credit) FILTER (WHERE je.status = 'posted' AND je.entry_date < $2), 0)::text AS opening,
+           COALESCE(SUM(jl.credit - jl.debit) FILTER (WHERE je.status = 'posted' AND je.entry_date < $2), 0)::text AS opening,
             COALESCE(SUM(jl.credit) FILTER (WHERE je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3), 0)::text AS increases,
             COALESCE(SUM(jl.debit)  FILTER (WHERE je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3), 0)::text AS decreases
          FROM accounts a
          LEFT JOIN journal_lines jl ON jl.account_id = a.id
            AND jl.entry_date <= $3
-         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id
+         LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1 AND a.type = 'equity' AND a.is_active = true
          GROUP BY a.account_code, a.name
          ORDER BY a.account_code`,
@@ -798,7 +800,7 @@ export const accountingService = {
           `SELECT COALESCE(SUM(jl.credit - jl.debit), 0)::text AS net
          FROM journal_lines jl
          JOIN accounts a         ON a.id  = jl.account_id
-         JOIN journal_entries je ON je.id = jl.journal_entry_id
+         JOIN journal_entries je ON je.id = jl.journal_entry_id AND NOT je.is_test
          WHERE a.group_id = $1 AND a.type IN ('income','expense')
            AND je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3
            AND jl.entry_date BETWEEN $2 AND $3`,

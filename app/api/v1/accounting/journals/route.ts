@@ -34,14 +34,14 @@ export async function GET(req: NextRequest): Promise<Response> {
            je.id                AS "id",
            je.entry_date::text  AS "entryDate",
            je.reference         AS "reference",
-           je.memo              AS "memo",
+           je.description       AS "memo",
            je.status            AS "status",
            COUNT(jl.id)::int    AS "lineCount"
          FROM journal_entries je
          LEFT JOIN journal_lines jl ON jl.journal_entry_id = je.id
          WHERE ${where}
          GROUP BY je.id
-         ORDER BY je.entry_date DESC
+         ORDER BY je.entry_date DESC, je.id DESC
          LIMIT $${idx} OFFSET $${idx + 1}`,
         [...vals, limit, offset],
       );

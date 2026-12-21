@@ -14,7 +14,11 @@ export type BudgetStatus = (typeof BUDGET_STATUSES)[number];
 
 export const BudgetLineInputSchema = z.object({
   accountId: z.string().uuid(),
-  plannedAmount: z.number().nonnegative(),
+  plannedAmount: z
+    .number()
+    .finite()
+    .nonnegative()
+    .refine((n) => Number(n.toFixed(2)) === n, 'Enter at most two decimal places'),
   notes: z.string().max(500).optional().nullable(),
 });
 

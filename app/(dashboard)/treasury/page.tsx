@@ -3,7 +3,9 @@
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { useSearchParams } from 'next/navigation';
 import { useHasPermission } from '@/lib/auth/use-permission';
-import { Suspense, useState } from 'react';
+import { isTenantUser, useAuth } from '@/lib/auth/context';
+import { settlementAttempt, treasuryAttempt, type TreasuryAttempt } from '@/lib/api/treasury-attempt';
+import { Suspense, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet, Landmark, Receipt, RefreshCw, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +24,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { ConfirmDialog, MoneyActionDialog } from '@/components/shared/confirm-dialog';
 import { WhatsAppPaymentApprovals } from '@/components/shared/whatsapp-payment-approvals';
 import { useToast } from '@/hooks/use-toast';
-import { api } from '@/lib/api/client';
+import { api, ApiError } from '@/lib/api/client';
 import { formatKES, formatDate, formatDateTime, getErrorMessage } from '@/lib/utils';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -813,12 +815,13 @@ function BankAccountsTab() {
 
 // ─── Settlements tab ───────────────────────────────────────────────────────
 
-/** Client-generated idempotency key — one per submit attempt, so a retry of
- *  the SAME click reuses it while a fresh click gets a new one. */
-const newIdempotencyKey = () =>
-  globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
 function SettlementsTab() {
+  const { user } = useAuth();
+  if (!isTenantUser(user)) return null;
+  return <SettlementForm key={JSON.stringify([user.groupId, user.id])} groupId={user.groupId} officerId={user.id} />;
+}
+
+function SettlementForm({ groupId, officerId }: { groupId: string; officerId: string }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [createOpen, setCreateOpen] = useState(false);
@@ -829,26 +832,29 @@ function SettlementsTab() {
   const [rejectReason, setRejectReason] = useState('');
 
   const listQ = useQuery({
-    queryKey: ['treasury-settlements'],
+    queryKey: ['treasury-settlements', groupId, officerId],
     queryFn: () => api.get<SettlementRow[]>('/treasury/settlements'),
     staleTime: 30_000,
   });
   const banksQ = useQuery({
-    queryKey: ['treasury-bank-accounts'],
+    queryKey: ['treasury-bank-accounts', groupId, officerId],
     queryFn: () => api.get<BankAccountRow[]>('/treasury/bank-accounts'),
     staleTime: 60_000,
   });
   const activeBanks = (banksQ.data ?? []).filter((b) => b.status === 'active');
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['treasury-settlements'] });
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['treasury-settlements', groupId, officerId] });
 
+  const pending = useRef(new Map<string, string>());
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const createMut = useMutation({
-    mutationFn: () =>
-      api.post(
-        '/treasury/settlements',
-        { bankAccountId, amount: Number(amount) },
-        { headers: { 'Idempotency-Key': newIdempotencyKey() } },
-      ),
+    mutationFn: async (body: { bankAccountId: string; amount: number }) => {
+      const attempt = await settlementAttempt(pending.current, groupId, officerId, body);
+      setSessionUnavailable(!attempt.persistent);
+      const result = await api.post('/treasury/settlements', body, { headers: { 'Idempotency-Key': attempt.key } });
+      attempt.confirm();
+      return result;
+    },
     onSuccess: () => {
       setCreateOpen(false);
       setBankAccountId('');
@@ -856,8 +862,11 @@ function SettlementsTab() {
       invalidate();
       toast({ title: 'Settlement requested', description: 'Funds reserved. Check Treasury for required approvals.' });
     },
-    onError: (err) =>
-      toast({ variant: 'destructive', title: 'Failed to request settlement', description: getErrorMessage(err) }),
+    // A lost response can follow a committed reservation. Refresh the list
+    // without clearing the original attempt or claiming the request failed.
+    onError: () => {
+      void invalidate();
+    },
   });
 
   const actionMut = useMutation({
@@ -958,7 +967,12 @@ function SettlementsTab() {
         </CardContent>
       </Card>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!createMut.isPending) setCreateOpen(open);
+        }}
+      >
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Request settlement</DialogTitle>
@@ -968,6 +982,7 @@ function SettlementsTab() {
               <Label>Destination bank account</Label>
               <select
                 className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                disabled={createMut.isPending}
                 value={bankAccountId}
                 onChange={(e) => setBankAccountId(e.target.value)}
               >
@@ -981,20 +996,37 @@ function SettlementsTab() {
             </div>
             <div className="space-y-1">
               <Label>Amount (KES)</Label>
-              <Input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input
+                disabled={createMut.isPending}
+                type="number"
+                min={1}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             </div>
+            {createMut.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {createMut.error instanceof ApiError && createMut.error.status < 500
+                  ? getErrorMessage(createMut.error)
+                  : 'We could not confirm the settlement. Funds may already be reserved. Retry with the same details here, or check Settlements before starting a new request. Changing the account or amount starts a new request.'}
+                {sessionUnavailable &&
+                  ' Retry protection is limited to this form. Check Settlements before retrying after leaving it.'}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               Funds are reserved on request. The sweep only reaches M-Pesa after a second officer approves.
             </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button disabled={createMut.isPending} variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
             <Button
-              onClick={() => createMut.mutate()}
+              onClick={() => {
+                createMut.mutate({ bankAccountId, amount: Number(amount) });
+              }}
               loading={createMut.isPending}
-              disabled={!bankAccountId || !amount || Number(amount) <= 0}
+              disabled={!bankAccountId || !Number.isFinite(Number(amount)) || Number(amount) <= 0}
             >
               Request
             </Button>
@@ -1064,7 +1096,7 @@ function VendorPaymentsTab({
   const qc = useQueryClient();
   const { toast } = useToast();
   const [review, setReview] = useState(false);
-  const [attempt, setAttempt] = useState<{ key: string; details: string } | null>(null);
+  const [attempt, setAttempt] = useState<TreasuryAttempt | null>(null);
   const [channel, setChannel] = useState<'b2c' | 'b2b'>('b2c');
   const [payeeName, setPayeeName] = useState('');
   const [payeePhone, setPayeePhone] = useState('');
@@ -1171,7 +1203,7 @@ function VendorPaymentsTab({
       amount,
       description,
     ]);
-    if (attempt?.details !== details) setAttempt({ key: newIdempotencyKey(), details });
+    setAttempt(treasuryAttempt(attempt, details));
     createMut.reset();
     setReview(true);
   };

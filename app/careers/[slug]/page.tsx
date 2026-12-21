@@ -2,6 +2,7 @@ import { vacancyRules } from '@/lib/services/hr-vacancies';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
 import { PortableText } from '@portabletext/react';
 import { ArrowLeft, Briefcase, Clock, Mail, MapPin } from 'lucide-react';
 import { PageShell } from '@/components/marketing/page-shell';
@@ -10,18 +11,14 @@ import { ApplicationForm } from '@/components/marketing/application-form';
 import { departmentLabel, employmentLabel } from '@/components/marketing/careers-labels';
 import { OG_FALLBACK } from '@/components/marketing/page-metadata';
 import { CONTACT, ROUTES } from '@/components/marketing/routes';
-import { getJobBySlug, getOpenJobs } from '@/lib/cms/sanity';
+import { getJobBySlug } from '@/lib/cms/sanity';
+import { logger } from '@/lib/logger';
 
 interface JobPageProps {
   params: Promise<{ slug: string }>;
 }
 
 const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://kitabuyetu.co.ke').replace(/\/$/, '');
-
-export async function generateStaticParams() {
-  const jobs = await getOpenJobs();
-  return jobs.map((job) => ({ slug: job.slug }));
-}
 
 export async function generateMetadata({ params }: JobPageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -70,13 +67,18 @@ function StructuredData({ job, url }: { job: NonNullable<Awaited<ReturnType<type
 }
 
 export default async function JobPage({ params }: JobPageProps) {
+  await connection();
   const { slug } = await params;
   const job = await getJobBySlug(slug);
   if (!job) notFound();
   const url = `${SITE_URL}/careers/${job.slug}`;
 
-  const rule = await vacancyRules(slug).catch(() => undefined);
-  const open = job.isOpen !== false && rule?.intake_open !== false;
+  const rule = await vacancyRules(slug).catch((error: unknown) => {
+    logger.error('[careers] Could not load vacancy rules', error);
+    return null;
+  });
+  const intakeUnavailable = job.isOpen !== false && rule === null;
+  const open = job.isOpen !== false && rule !== null && rule?.intake_open !== false;
   const facts = [
     { icon: Briefcase, label: 'Department', value: departmentLabel(job.department) },
     { icon: MapPin, label: 'Location', value: job.location },
@@ -107,7 +109,9 @@ export default async function JobPage({ params }: JobPageProps) {
             </div>
 
             <div id="apply" className="mt-12 max-w-3xl scroll-mt-28">
-              {!open ? (
+              {intakeUnavailable ? (
+                <p>Applications are temporarily unavailable. Please check back later.</p>
+              ) : !open ? (
                 <p>Applications for this role have closed.</p>
               ) : (
                 <ApplicationForm
@@ -139,7 +143,7 @@ export default async function JobPage({ params }: JobPageProps) {
                 href="#apply"
                 className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-brand-500 px-6 py-3 font-medium text-white transition-colors duration-500 hover:bg-brand-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
-                {!open ? 'Applications closed' : 'Apply for this role'}
+                {intakeUnavailable ? 'Applications unavailable' : open ? 'Apply for this role' : 'Applications closed'}
               </a>
             </div>
             <div className="mt-6 rounded-lg bg-brand-50 p-6 text-[0.9375rem] text-finanza-text">

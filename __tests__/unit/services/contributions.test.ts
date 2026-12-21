@@ -53,6 +53,8 @@ describe('callback-only contribution policy', () => {
       group_id: 'grp-1',
       member_id: 'mem-1',
       amount: '1000.00',
+      contribution_date: new Date(2025, 5, 1),
+      due_date: null,
       status: 'pending',
       payment_method: null,
       mpesa_receipt_number: null,
@@ -64,6 +66,9 @@ describe('callback-only contribution policy', () => {
     const result = await contributionsService.create(ctx, baseContributionInput);
 
     expect(result.status).toBe('pending');
+    expect(result.due_date).toBeNull();
+    expect(result.contribution_date.toJSON()).toBe('2025-06-01T00:00:00.000Z');
+    expect(JSON.parse(mockQuery.mock.calls[2][1][6]).contribution_date).toBe(result.contribution_date.toJSON());
     expect(mockQuery).toHaveBeenCalledTimes(3);
     expect(mockQuery.mock.calls[1][0]).toContain("'pending'");
     expect(mockQuery.mock.calls[1][0]).toContain('NULL,NULL');
