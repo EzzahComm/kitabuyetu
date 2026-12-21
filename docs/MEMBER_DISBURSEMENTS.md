@@ -133,7 +133,7 @@ Additional pathways closed by the cashless audit:
 
 ## Group-to-member pilot (migrations 245 and 246)
 
-Apply all payment migrations through 248 before deploying this branch. For groups enrolled in [WhatsApp approvals](WHATSAPP_PAYMENTS.md), both the chairperson and treasurer confirm before platform sign-off. A chairperson or secretary requests the payout, a different treasurer approves it, and an active platform super-admin signs off. Member withdrawals and disbursements require at least KES 500 in whole shillings. Available funds, savings eligibility, fees and provider limits still apply. The application sets no pilot ceiling or cumulative spending cap. The server checks group eligibility, the deployment environment and this limit before reserving money and again before queuing the request. The dashboard keeps existing records visible while new payouts are paused. The legacy phone-only route is blocked for pilot groups. Approved loan disbursements retain their existing route.
+Apply all payment migrations through 248 before deploying this branch. For groups enrolled in [WhatsApp approvals](WHATSAPP_PAYMENTS.md), both the chairperson and treasurer confirm before platform sign-off. A chairperson or secretary requests the payout, a different treasurer approves it, and an active platform super-admin signs off. Member withdrawals and disbursements require at least KES 500 in whole shillings. Available funds, savings eligibility, fees and provider limits still apply. The application sets no pilot ceiling or cumulative spending cap. The server checks group eligibility, the deployment environment, the designated live recipient and the minimum amount before reserving money and again before queuing the request. The dashboard keeps existing records visible while new payouts are paused. The legacy phone-only route is blocked for pilot groups. Approved loan disbursements retain their existing route.
 
 | Event             | Effect                                                                                                                                                                                                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,14 +153,16 @@ All pilot results and timeouts use `POST /api/v1/mpesa/b2c` with a per-request, 
 3. For an unknown outcome with a provider transaction ID, POST `{"action":"query_status"}` to that same route. The server selects the stored provider receipt and records the operator. Daraja must confirm the receipt, issuer, recipient, amount and final status before settlement or release. A query acknowledgement alone changes no money. Duplicate status requests are suppressed for two minutes.
 4. If there is no provider transaction ID, trace the original request with Safaricom using the saved identifiers and request a result redelivery. Keep unresolved or contradictory evidence under review. Do not enter receipts by hand, release a hold by editing the database, or create a second payout.
 
-### Sandbox acceptance
+### Live pilot for THE FIONA’S
 
-Use an isolated test deployment, database, and Redis namespace with synthetic groups. Configure `MPESA_ENV=sandbox`, sandbox consumer credentials, `MPESA_B2C_SHORTCODE`, initiator credentials, a reachable HTTPS `MPESA_CALLBACK_BASE_URL`, a random `MPESA_CALLBACK_TOKEN` and `MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS`. Leave the live switch off.
+Use live Daraja credentials on the production deployment only. This pilot uses a controlled live first payout in place of sandbox acceptance. Keep the full member number in the production secret store. The designated number ends in 8646.
 
-1. Fund a synthetic group's Cash/M-Pesa account and register the Daraja test number on the member.
-2. Complete all three approval steps. Check the balance response, fee reservation, one payment request, and the two provider IDs.
-3. Match the returned receipt, amount and member phone to the payout. Verify one test journal, one corresponding passbook entry and release of the reservation. Redeliver the result and confirm unchanged balances.
-4. Verify an ambiguous result keeps the hold and test Transaction Status with a provider-issued transaction ID. Confirm the actual balance and status response formats match the parser before authorizing production.
+1. Confirm the group is active, the registered phone matches the intended member, and the queue has no unexpected pending or unresolved attempts. Verify the recipient with the treasurer before approving a payment.
+2. Review the available group funds, estimated fee and sender configuration. The minimum is KES 500 in whole shillings. No application maximum or cumulative pilot cap applies. Provider restrictions still apply.
+3. Activation alone authorizes no transfer. A chairperson or secretary initiates a request. A different treasurer reviews and approves it in their own account. Kitabu Yetu then signs off separately. Preserve any additional WhatsApp confirmations. Never substitute a platform decision for the treasurer's approval.
+4. For the first approved payout, verify the sender balance response, fee reservation, single dispatch and both provider identifiers. Reconcile the receipt, amount, recipient, statement, fee, journal and member passbook before expanding. Follow the recovery procedure above if the result is uncertain.
+
+This scope covers member B2C disbursements only. B2B vendor payments and WhatsApp enrollment retain their separate approval processes.
 
 ### Production endpoints and activation
 
@@ -175,4 +177,10 @@ Safaricom's production host is `https://api.safaricom.co.ke`. The client selects
 
 Use the registered `MPESA_B2C_SHORTCODE`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_B2C_INITIATOR_NAME` and `MPESA_B2C_SECURITY_CREDENTIAL` or a password encrypted with the production certificate. Configure the production callback origin and independent callback secret in the deployment's secret manager. No changes to C2B, STK Push, B2B, QR, Bill Manager or reversal configurations are needed for this flow.
 
-Live payouts require a production Vercel deployment. Sandbox payouts are blocked on that deployment. Only after sandbox acceptance and treasury verification, set `MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS` to one group UUID, set the server-only MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT to the registered phone in 254XXXXXXXXX format and set `MPESA_MEMBER_PAYOUT_LIVE_ENABLED=true`. Start with one small approved payout and reconcile the statement, fee, journal and member passbook before expanding. Set the switch back to `false` to pause new sends. Keep the callback secret, original sender configuration and recovery worker available for in-flight results and read-only checks. Review queued attempts before resuming because they remain eligible for dispatch when re-enabled.
+Deploy the recipient restriction before enabling production. Keep the settings scoped to the Kitabu Yetu production project.
+
+- Set `MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS` to the single approved group UUID.
+- Set the sensitive server-only `MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT` to the registered phone in `254XXXXXXXXX` format.
+- Set `MPESA_MEMBER_PAYOUT_LIVE_ENABLED=true` and redeploy the reviewed commit. Check availability in the group's payouts dashboard. Record activation and actual payment results separately.
+
+To pause new sends, set the switch to `false` and redeploy. Keep the callback secret, original sender configuration and recovery worker available for in-flight results and read-only checks. Review queued attempts before resuming because they remain eligible for dispatch when re-enabled.
