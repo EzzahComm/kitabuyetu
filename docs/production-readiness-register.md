@@ -57,3 +57,11 @@ The earlier browser simulation gap is closed for the mounted Treasury form. A dr
 Run `node scripts/browser/settlement-retry.cjs` from the repository root with Playwright, Chromium and esbuild available. The test bundles the actual Treasury page and API client, substitutes navigation and session fixtures and intercepts all network requests. Chromium passed at 1280px and 390px. An accepted request followed by a simulated connection reset and unchanged retry produced one distinct key. A new request after success and edits to account or amount each used fresh keys. The two focused unit suites passed all 19 tests. TypeScript, scoped ESLint and formatting passed.
 
 This verifies client behavior. The preceding PostgreSQL test separately verifies the reserve amount. The browser did not contact a bank, database or payment provider. A full page reload or tab unmount still loses the in-memory key. Check settlement history before resubmitting after navigation.
+
+## Settlement retries across reloads and Treasury tabs
+
+Supersedes the mounted-form limitation above when browser session storage and Web Crypto are available. Before this change, the Chromium regression showed two distinct keys for the same KES 200 request after a lost response and reload. Pending keys now survive reloads and Treasury tab changes in the same browser tab. The lookup uses a digest of group, officer, destination ID and amount. Only the digest and random request key are persisted. A successful response clears the matching attempt. Nothing submits automatically. The settlement form and its bank and settlement queries are scoped to the current officer and group.
+
+Chromium passed at 1280px and 390px with intercepted APIs. Checks covered reload, tab changes, edits, returning to unresolved details, new requests after success, separate officers and groups, cleanup and blocked storage. All 19 focused unit tests, TypeScript, scoped ESLint and formatting passed. No database or provider changes.
+
+Independent browser sessions and devices do not share this protection. When session storage or Web Crypto is unavailable, the form warns after an error and keeps keys in memory only. Check settlement history before retrying outside the original browser session.

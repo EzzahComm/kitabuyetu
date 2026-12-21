@@ -3,7 +3,8 @@
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { useSearchParams } from 'next/navigation';
 import { useHasPermission } from '@/lib/auth/use-permission';
-import { treasuryAttempt, type TreasuryAttempt } from '@/lib/api/treasury-attempt';
+import { isTenantUser, useAuth } from '@/lib/auth/context';
+import { settlementAttempt, treasuryAttempt, type TreasuryAttempt } from '@/lib/api/treasury-attempt';
 import { Suspense, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet, Landmark, Receipt, RefreshCw, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -815,6 +816,12 @@ function BankAccountsTab() {
 // ─── Settlements tab ───────────────────────────────────────────────────────
 
 function SettlementsTab() {
+  const { user } = useAuth();
+  if (!isTenantUser(user)) return null;
+  return <SettlementForm key={JSON.stringify([user.groupId, user.id])} groupId={user.groupId} officerId={user.id} />;
+}
+
+function SettlementForm({ groupId, officerId }: { groupId: string; officerId: string }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [createOpen, setCreateOpen] = useState(false);
@@ -825,25 +832,30 @@ function SettlementsTab() {
   const [rejectReason, setRejectReason] = useState('');
 
   const listQ = useQuery({
-    queryKey: ['treasury-settlements'],
+    queryKey: ['treasury-settlements', groupId, officerId],
     queryFn: () => api.get<SettlementRow[]>('/treasury/settlements'),
     staleTime: 30_000,
   });
   const banksQ = useQuery({
-    queryKey: ['treasury-bank-accounts'],
+    queryKey: ['treasury-bank-accounts', groupId, officerId],
     queryFn: () => api.get<BankAccountRow[]>('/treasury/bank-accounts'),
     staleTime: 60_000,
   });
   const activeBanks = (banksQ.data ?? []).filter((b) => b.status === 'active');
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['treasury-settlements'] });
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['treasury-settlements', groupId, officerId] });
 
-  const attempt = useRef<TreasuryAttempt | null>(null);
+  const pending = useRef(new Map<string, string>());
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const createMut = useMutation({
-    mutationFn: ({ body, key }: { body: { bankAccountId: string; amount: number }; key: string }) =>
-      api.post('/treasury/settlements', body, { headers: { 'Idempotency-Key': key } }),
+    mutationFn: async (body: { bankAccountId: string; amount: number }) => {
+      const attempt = await settlementAttempt(pending.current, groupId, officerId, body);
+      setSessionUnavailable(!attempt.persistent);
+      const result = await api.post('/treasury/settlements', body, { headers: { 'Idempotency-Key': attempt.key } });
+      attempt.confirm();
+      return result;
+    },
     onSuccess: () => {
-      attempt.current = null;
       setCreateOpen(false);
       setBankAccountId('');
       setAmount('');
@@ -997,6 +1009,8 @@ function SettlementsTab() {
                 {createMut.error instanceof ApiError && createMut.error.status < 500
                   ? getErrorMessage(createMut.error)
                   : 'We could not confirm the settlement. Funds may already be reserved. Retry with the same details here, or check Settlements before starting a new request. Changing the account or amount starts a new request.'}
+                {sessionUnavailable &&
+                  ' Retry protection is limited to this form. Check Settlements before retrying after leaving it.'}
               </p>
             )}
             <p className="text-xs text-muted-foreground">
@@ -1009,9 +1023,7 @@ function SettlementsTab() {
             </Button>
             <Button
               onClick={() => {
-                const body = { bankAccountId, amount: Number(amount) };
-                attempt.current = treasuryAttempt(attempt.current, JSON.stringify(body));
-                createMut.mutate({ body, key: attempt.current.key });
+                createMut.mutate({ bankAccountId, amount: Number(amount) });
               }}
               loading={createMut.isPending}
               disabled={!bankAccountId || !Number.isFinite(Number(amount)) || Number(amount) <= 0}
