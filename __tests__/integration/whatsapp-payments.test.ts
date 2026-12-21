@@ -296,6 +296,26 @@ it('approves a B2C vendor payment and holds ambiguous outcomes without retry', a
     { status: 'timed_out' },
   ]);
 });
+it('reserves settlement funds once after a lost response and an unchanged retry', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-1234','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 200, bankAccountId, idempotencyKey: randomUUID() };
+  const reserved = async () =>
+    (
+      await rawQuery<{ amount: string }>("SELECT reserved_amount AS amount FROM lock_group_cash_account($1, '1001')", [
+        chair.groupId,
+      ])
+    )[0].amount;
+  const before = Number(await reserved());
+  const first = await settlementsService.initiate(chair, input);
+  const retry = await settlementsService.initiate(chair, input);
+  expect(retry.id).toBe(first.id);
+  expect(Number(await reserved())).toBe(before + 200);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
 it('freezes a settlement bank destination before releasing a B2B payment', async () => {
   const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
     "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-1234','active') RETURNING id",

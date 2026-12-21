@@ -4,7 +4,8 @@ import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { useSearchParams } from 'next/navigation';
 import { useHasPermission } from '@/lib/auth/use-permission';
-import { Suspense, useState } from 'react';
+import { treasuryAttempt, type TreasuryAttempt } from '@/lib/api/treasury-attempt';
+import { Suspense, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet, Landmark, Receipt, RefreshCw, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -814,11 +815,6 @@ function BankAccountsTab() {
 
 // ─── Settlements tab ───────────────────────────────────────────────────────
 
-/** Client-generated idempotency key — one per submit attempt, so a retry of
- *  the SAME click reuses it while a fresh click gets a new one. */
-const newIdempotencyKey = () =>
-  globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
 function SettlementsTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -843,14 +839,12 @@ function SettlementsTab() {
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['treasury-settlements'] });
 
+  const attempt = useRef<TreasuryAttempt | null>(null);
   const createMut = useMutation({
-    mutationFn: () =>
-      api.post(
-        '/treasury/settlements',
-        { bankAccountId, amount: Number(amount) },
-        { headers: { 'Idempotency-Key': newIdempotencyKey() } },
-      ),
+    mutationFn: ({ body, key }: { body: { bankAccountId: string; amount: number }; key: string }) =>
+      api.post('/treasury/settlements', body, { headers: { 'Idempotency-Key': key } }),
     onSuccess: () => {
+      attempt.current = null;
       setCreateOpen(false);
       setBankAccountId('');
       setAmount('');
@@ -959,7 +953,12 @@ function SettlementsTab() {
         </CardContent>
       </Card>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!createMut.isPending) setCreateOpen(open);
+        }}
+      >
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Request settlement</DialogTitle>
@@ -969,6 +968,7 @@ function SettlementsTab() {
               <Label>Destination bank account</Label>
               <select
                 className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                disabled={createMut.isPending}
                 value={bankAccountId}
                 onChange={(e) => setBankAccountId(e.target.value)}
               >
@@ -983,6 +983,7 @@ function SettlementsTab() {
             <div className="space-y-1">
               <Label>Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
               <Input
+                disabled={createMut.isPending}
                 type="number"
                 min={DEFAULT_MIN_WITHDRAWAL_KES}
                 value={amount}
@@ -994,13 +995,17 @@ function SettlementsTab() {
             </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button disabled={createMut.isPending} variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
             <Button
-              onClick={() => createMut.mutate()}
+              onClick={() => {
+                const body = { bankAccountId, amount: Number(amount) };
+                attempt.current = treasuryAttempt(attempt.current, JSON.stringify(body));
+                createMut.mutate({ body, key: attempt.current.key });
+              }}
               loading={createMut.isPending}
-              disabled={!bankAccountId || !amount || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES}
+              disabled={!bankAccountId || !Number.isFinite(Number(amount)) || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES}
             >
               Request
             </Button>
@@ -1070,7 +1075,7 @@ function VendorPaymentsTab({
   const qc = useQueryClient();
   const { toast } = useToast();
   const [review, setReview] = useState(false);
-  const [attempt, setAttempt] = useState<{ key: string; details: string } | null>(null);
+  const [attempt, setAttempt] = useState<TreasuryAttempt | null>(null);
   const [channel, setChannel] = useState<'b2c' | 'b2b'>('b2c');
   const [payeeName, setPayeeName] = useState('');
   const [payeePhone, setPayeePhone] = useState('');
@@ -1177,7 +1182,7 @@ function VendorPaymentsTab({
       amount,
       description,
     ]);
-    if (attempt?.details !== details) setAttempt({ key: newIdempotencyKey(), details });
+    setAttempt(treasuryAttempt(attempt, details));
     createMut.reset();
     setReview(true);
   };
