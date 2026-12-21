@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import {
   ArrowRight,
   BookOpenCheck,
@@ -31,6 +32,7 @@ import {
   patternBandStyle,
 } from '@/components/marketing/finanza';
 import { openVacancies } from '@/lib/services/hr-vacancies';
+import { logger } from '@/lib/logger';
 
 export const metadata: Metadata = marketingMetadata({
   path: '/careers',
@@ -123,7 +125,12 @@ const HOW_TO_APPLY = [
  * nothing published.
  */
 export default async function CareersPage() {
-  const jobs = await openVacancies();
+  await connection();
+  const vacancies = await openVacancies().catch((error: unknown) => {
+    logger.error('[careers] Could not load open vacancies', error);
+    return null;
+  });
+  const jobs = vacancies ?? [];
   const roleCount = jobs.length === 1 ? '1 open role' : `${jobs.length} open roles`;
 
   return (
@@ -244,7 +251,11 @@ export default async function CareersPage() {
             />
             {jobs.length > 0 && <p className="mt-6 font-medium text-finanza-dark">{roleCount} currently published.</p>}
           </div>
-          <CareersOpenings jobs={jobs} />
+          {vacancies ? (
+            <CareersOpenings jobs={vacancies} />
+          ) : (
+            <p className="mt-6 text-finanza-text">Open roles are temporarily unavailable. Please check back later.</p>
+          )}
         </div>
       </FinanzaSection>
 

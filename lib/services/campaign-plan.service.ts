@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 /**
  * The Changi$ha plan: a group may create and launch campaigns only while it
  * holds an active 'changisha' subscription (migration 213), bought through the
@@ -30,8 +31,8 @@ export class ChangishaPlanRequiredError extends AppError {
 
 export async function hasActiveChangishaPlan(db: Queryable, groupId: string): Promise<boolean> {
   const { rows } = await db.query(
-    `SELECT 1 FROM subscriptions
-     WHERE  group_id = $1 AND product = 'changisha' AND status IN ('active', 'trial')
+    `SELECT 1 FROM subscriptions s
+     WHERE  group_id = $1 AND product = 'changisha' AND status IN ('active', 'trial') AND ${inSubscriptionWindow}
      LIMIT  1`,
     [groupId],
   );

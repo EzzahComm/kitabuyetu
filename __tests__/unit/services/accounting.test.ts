@@ -140,7 +140,7 @@ describe('getProfitAndLoss', () => {
     );
     expect(sql).toContain('jl.entry_date BETWEEN $2 AND $3');
     // journal_entries join must carry no status/date condition of its own anymore.
-    expect(sql).toMatch(/LEFT JOIN journal_entries je ON je\.id = jl\.journal_entry_id\s+WHERE/);
+    expect(sql).toMatch(/LEFT JOIN journal_entries je ON je\.id = jl\.journal_entry_id AND NOT je\.is_test\s+WHERE/);
   });
 });
 
@@ -166,7 +166,9 @@ describe('postJournalEntry maker-checker', () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ organization_id: null, group_id: 'group-1', value: { threshold: 10000 } }] })
       .mockResolvedValueOnce({ rows: [{ total: '500.00' }] })
-      .mockResolvedValueOnce({ rows: [{ id: 'je-1', status: 'posted', posted_by: 'user-1' }] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'je-1', status: 'posted', entry_date: new Date(2024, 1, 29), posted_by: 'user-1' }],
+      })
       .mockResolvedValueOnce({ rows: [] });
 
     const result = await accountingService.postJournalEntry(ctx, 'je-1');
@@ -178,7 +180,9 @@ describe('postJournalEntry maker-checker', () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ id: 'je-1', created_by: 'user-2', group_id: 'group-1', status: 'draft' }] })
       .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ id: 'je-1', status: 'posted', posted_by: 'user-1' }] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'je-1', status: 'posted', entry_date: new Date(2024, 1, 29), posted_by: 'user-1' }],
+      })
       .mockResolvedValueOnce({ rows: [] });
 
     const result = await accountingService.postJournalEntry(ctx, 'je-1');
@@ -208,7 +212,7 @@ describe('voidJournalEntry maker-checker', () => {
   it('allows a different actor to void regardless of amount', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ id: 'je-1', posted_by: 'user-2', group_id: 'group-1', status: 'posted' }] })
-      .mockResolvedValueOnce({ rows: [{ id: 'je-1', status: 'void' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'je-1', status: 'void', entry_date: new Date(2024, 1, 29) }] })
       .mockResolvedValueOnce({ rows: [] });
 
     const result = await accountingService.voidJournalEntry(ctx, 'je-1', voidInput);

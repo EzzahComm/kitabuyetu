@@ -63,6 +63,70 @@ describe('payment-gated subscription activation', () => {
     ({ groupId } = await createTestGroup('chairperson'));
   });
 
+  it('keeps the recorded cycle and paid anniversary across early renewals', async () => {
+    const monthly = PLAN_MONTHLY_FEES.kitabu_yetu.growth;
+    async function purchase(months: number) {
+      const paymentId = await payFor(groupId, 'growth', 'kitabu_yetu', monthly * months);
+      await rawQuery(
+        `UPDATE mpesa_stk_requests SET billing_cycle=$2
+        WHERE checkout_request_id=(SELECT mpesa_checkout_request_id FROM payments WHERE id=$1)`,
+        [paymentId, months === 6 ? 'biannual' : 'monthly'],
+      );
+      return withAdminDb(async (db) => {
+        const plan = { groupId, planType: 'growth', product: 'kitabu_yetu' } as const;
+        const receipt = await billingService.findClaimablePayment(db, plan);
+        expect(receipt?.paymentId).toBe(paymentId);
+        return billingService.activateSubscriptionForPayment(db, {
+          ...plan,
+          paymentId,
+          amountPaid: receipt!.amount,
+          billingCycle: receipt!.billingCycle,
+        });
+      });
+    }
+
+    const first = await purchase(6);
+    expect(first?.billing_cycle).toBe('biannual');
+    expect(Number(first?.monthly_fee)).toBe(monthly);
+    // Set a January anniversary and a clamped February boundary in a future leap year.
+    await rawQuery(
+      `UPDATE subscriptions SET started_at='2024-01-31 00:00+03',
+      next_billing_date='2096-02-29', expires_at='2096-02-29 00:00+03', grace_period_days=2 WHERE id=$1`,
+      [first!.id],
+    );
+    const renewed = await purchase(1);
+    expect(renewed?.next_billing_date?.toISOString()).toBe('2096-03-31T00:00:00.000Z');
+    expect(renewed?.expires_at?.toISOString()).toBe('2096-03-30T21:00:00.000Z');
+    expect(renewed?.grace_period_days).toBe(2);
+    const following = await purchase(6);
+    expect(following?.next_billing_date?.toISOString()).toBe('2096-09-30T00:00:00.000Z');
+
+    await rawQuery(`UPDATE subscriptions SET expires_at=now()-interval '10 days' WHERE id=$1`, [following!.id]);
+    const restarted = await purchase(1);
+    const [today] = await rawQuery(
+      `SELECT ((now() AT TIME ZONE 'Africa/Nairobi')::date + interval '1 month')::date::text AS due`,
+    );
+    expect(restarted?.next_billing_date?.toISOString().slice(0, 10)).toBe(today.due);
+  });
+
+  it('refuses an overstated amount even when it would cover a full year', async () => {
+    const fee = PLAN_MONTHLY_FEES.kitabu_yetu.growth;
+    const paymentId = await payFor(groupId, 'growth', 'kitabu_yetu', fee);
+    await expect(
+      withAdminDb((db) =>
+        billingService.activateSubscriptionForPayment(db, {
+          groupId,
+          paymentId,
+          planType: 'growth',
+          product: 'kitabu_yetu',
+          amountPaid: fee * 12,
+          billingCycle: 'annual',
+        }),
+      ),
+    ).rejects.toThrow(/does not match/);
+    expect((await activeSub(groupId, 'kitabu_yetu'))?.plan_type).toBe('starter');
+  });
+
   it('activates the plan that was actually paid for', async () => {
     const fee = PLAN_MONTHLY_FEES.kitabu_yetu.growth;
     const paymentId = await payFor(groupId, 'growth', 'kitabu_yetu', fee);
@@ -328,22 +392,12 @@ describe('payment-gated subscription activation', () => {
         }),
       );
 
-      const nextBilling = new Date(sub!.next_billing_date!);
-      const now = new Date();
-      const expected = new Date(now);
-      expected.setMonth(expected.getMonth() + 3);
-      // Clamp the way Postgres does. `+ INTERVAL '3 months'` from a day that
-      // does not exist in the target month lands on that month's LAST day
-      // (2026-08-31 -> 2026-11-30), whereas JS setMonth OVERFLOWS into the
-      // next one (-> 2026-12-01). Without this the assertion fails on the
-      // 31st of any month whose +3 target is shorter — it passed on
-      // 2026-08-27 and failed on 2026-08-31 for exactly that reason, with the
-      // production code correct both times.
-      if (expected.getDate() !== now.getDate()) expected.setDate(0);
-      // Same calendar month/year — exact day can drift by the query's own
-      // execution moment vs this assertion's, which is not what's under test.
-      expect(nextBilling.getUTCFullYear()).toBe(expected.getUTCFullYear());
-      expect(nextBilling.getUTCMonth()).toBe(expected.getUTCMonth());
+      const [expected] = await rawQuery(
+        `SELECT ((started_at AT TIME ZONE 'Africa/Nairobi')::date + interval '3 months')::date::text AS due
+         FROM subscriptions WHERE id=$1`,
+        [sub!.id],
+      );
+      expect(sub!.next_billing_date!.toISOString().slice(0, 10)).toBe(expected.due);
     });
 
     it('refuses a cycle the payment does not actually cover', async () => {

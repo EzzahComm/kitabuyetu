@@ -412,7 +412,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17-alpine
+        # Same Docker Official Image via ECR Public. Docker Hub throttled hosted runners before checkout.
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: kitabuyetu
           POSTGRES_PASSWORD: ci_test_pw

@@ -1,3 +1,4 @@
+import { GET as entitlementsGet } from '@/app/api/v1/billing/entitlements/route';
 /**
  * Platform-wide paid-subscription lock (migration 139) against real Postgres.
  *
@@ -44,6 +45,41 @@ describe('paid-subscription lock', () => {
     __resetSubscriptionCache();
     // Genuinely unpaid, exactly as register_group now leaves a new group.
     ({ groupId, officerId } = await createTestGroup('chairperson', { subscribed: false }));
+  });
+
+  it.each([
+    ['active', 6, 7, 200],
+    ['active', 7, 7, 402],
+    ['active', 0, 0, 402],
+    ['trial', 1, 7, 402],
+    ['trial', -1, 7, 200],
+  ] as const)('checks %s expiry %i days ago with %i days of grace', async (status, days, grace, expected) => {
+    await subscribeTestGroup(groupId);
+    await rawQuery(
+      `UPDATE subscriptions SET status=$2, expires_at=now()-make_interval(days=>$3),
+      grace_period_days=$4 WHERE group_id=$1`,
+      [groupId, status, days, grace],
+    );
+    const headers = headersFor(groupId, officerId);
+    const response = await contributionsGet(buildRequest('/api/v1/contributions', { headers }));
+    expect(response.status).toBe(expected);
+    const state = await entitlementsGet(buildRequest('/api/v1/billing/entitlements', { headers }));
+    expect((await state.json()).data.products).toEqual(expected === 200 ? ['kitabu_yetu'] : []);
+  });
+
+  it('uses a legacy renewal date to stop both API access and SMS reservations', async () => {
+    await subscribeTestGroup(groupId);
+    await rawQuery(
+      `UPDATE subscriptions SET next_billing_date=(now() AT TIME ZONE 'Africa/Nairobi')::date-7
+      WHERE group_id=$1`,
+      [groupId],
+    );
+    const headers = headersFor(groupId, officerId);
+    expect((await contributionsGet(buildRequest('/api/v1/contributions', { headers }))).status).toBe(402);
+    await expect(rawQuery("SELECT reserve_sms_credits('group',$1,NULL,1)", [groupId])).rejects.toThrow(
+      /no active subscription/,
+    );
+    expect((await billingPlansGet(buildRequest('/api/v1/billing/plans', { headers }))).status).toBe(200);
   });
 
   it('locks a feature route for a group that has never paid', async () => {

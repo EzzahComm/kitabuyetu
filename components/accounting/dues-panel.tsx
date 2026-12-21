@@ -1,0 +1,411 @@
+'use client';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
+import { api } from '@/lib/api/client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+import { formatKES } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
+import { cents, dueDate, oldestFirst, type DuesBook, type DuesPlan, type DuesInvoice } from '@/lib/utils/dues';
+import type { DuesAction } from '@/lib/validators/dues.schema';
+
+const path = '/accounting/dues';
+const select = 'block h-10 w-full min-w-0 rounded-md border bg-background px-2 text-sm';
+const number = (id: string) => 'D-' + id.slice(0, 13).toUpperCase();
+const money = { type: 'number', min: '0.01', step: '0.01', required: true };
+type Save = (data: DuesAction) => void;
+
+function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save }) {
+  const [cycle, setCycle] = useState(0);
+  const [target, setTarget] = useState('');
+  const date = dueDate(plan, cycle);
+  const active = book.members.filter((m) => m.active);
+  const recipient = target ? active.find((m) => m.id === target)?.name : active.length + ' active members';
+  return (
+    <Card className="space-y-3 p-4">
+      <h3 className="font-semibold">
+        {plan.name} · {formatKES(plan.amount)}{' '}
+        <span className="text-sm text-muted-foreground">{plan.active ? plan.cadence : 'Paused'}</span>
+      </h3>
+      {plan.active && (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 basis-48">
+            Bill to
+            <select className={select} value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">All active members ({active.length})</option>
+              {active.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Due date
+            <div className="flex items-center gap-2">
+              {plan.cadence !== 'once' && (
+                <Button
+                  variant="outline"
+                  aria-label="Previous cycle"
+                  disabled={!cycle}
+                  onClick={() => setCycle(cycle - 1)}
+                >
+                  −
+                </Button>
+              )}
+              <time>{date}</time>
+              {plan.cadence !== 'once' && (
+                <Button
+                  variant="outline"
+                  aria-label="Next cycle"
+                  disabled={cycle >= 1200}
+                  onClick={() => setCycle(cycle + 1)}
+                >
+                  +
+                </Button>
+              )}
+            </div>
+          </label>
+          <Button
+            disabled={!recipient || !active.length}
+            onClick={() => {
+              if (
+                confirm(
+                  'Issue ' +
+                    plan.name +
+                    ' for ' +
+                    recipient +
+                    ' at ' +
+                    formatKES(plan.amount) +
+                    ' each, due ' +
+                    date +
+                    '? Existing invoices will be skipped.',
+                )
+              )
+                save({
+                  action: 'issue',
+                  planId: plan.id,
+                  cycle,
+                  membershipId: target || null,
+                  expectedAmount: plan.amount,
+                });
+            }}
+          >
+            Issue invoices
+          </Button>
+        </div>
+      )}
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">Change future dues</summary>
+        <form
+          className="mt-2 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            save({ action: 'edit', planId: plan.id, amount: String(f.get('amount')), active: f.has('active') });
+          }}
+        >
+          <label>
+            KES per member
+            <Input {...money} name="amount" defaultValue={plan.amount} />
+          </label>
+          <label>
+            <input type="checkbox" name="active" defaultChecked={plan.active} /> Active
+          </label>
+          <Button type="submit" variant="outline">
+            Save plan
+          </Button>
+        </form>
+      </details>
+    </Card>
+  );
+}
+
+function Statement({ book, member, save }: { book: DuesBook; member: string; save: Save }) {
+  const [selected, setSelected] = useState('');
+  const [split, setSplit] = useState<Record<string, string>>({});
+  const [print, setPrint] = useState<DuesInvoice | null>(null);
+  const receipt = book.receipts.find((r) => r.id === selected);
+  const unpaid = book.invoices.filter((i) => !i.voided && cents(i.balance) > 0);
+  const open = unpaid.filter((i) => !i.disputed);
+  const lines = open.filter((i) => Number(split[i.id]) > 0).map((i) => ({ invoiceId: i.id, amount: split[i.id] }));
+  const total = lines.reduce((sum, l) => sum + cents(l.amount), 0);
+  const left = receipt ? cents(receipt.available) - total : 0;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap justify-between gap-2">
+        <h3 className="font-semibold">Invoices</h3>
+        <strong>Outstanding {formatKES(unpaid.reduce((sum, i) => sum + cents(i.balance), 0) / 100)}</strong>
+      </div>
+      {!book.invoices.length && <p>No invoices for this member.</p>}
+      {book.invoices.map((i) => (
+        <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+          <div>
+            <strong>
+              {i.description} · {formatKES(i.amount)}
+            </strong>
+            <p className="text-muted-foreground">
+              {number(i.id)} · Due {i.due_date}
+            </p>
+          </div>
+          <span>
+            {i.voided ? 'Void' : cents(i.balance) ? formatKES(i.balance) + (i.overdue ? ' overdue' : ' due') : 'Paid'}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setPrint(i)}>
+              View
+            </Button>
+            {!i.disputed && !i.voided && cents(i.amount) === cents(i.balance) && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const reason = prompt('Why void this invoice? This cycle will stay void.');
+                  if (reason) save({ action: 'void', invoiceId: i.id, reason });
+                }}
+              >
+                Void
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
+      {print &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 overflow-auto bg-white p-6 text-black print:static"
+            id="dues-print"
+            role="dialog"
+            aria-label="Member invoice"
+          >
+            <style>{'@media print {body > :not(#dues-print){display:none!important}}'}</style>
+            <article className="mx-auto max-w-xl space-y-5">
+              <h1 className="text-2xl font-semibold">{book.group}</h1>
+              <h2>
+                Member invoice {number(print.id)} {print.voided ? '· VOID' : ''}
+              </h2>
+              <p>{member}</p>
+              <p>
+                Issued {print.issued} · Due {print.due_date}
+              </p>
+              <p>
+                {print.description} · {formatKES(print.amount)}
+              </p>
+              {book.matches
+                .filter((m) => m.invoice_id === print.id && m.state === 'matched')
+                .map((m) => (
+                  <p key={m.id}>
+                    M-Pesa {m.receipt} · {formatKES(m.amount)}
+                  </p>
+                ))}
+              {!print.voided && <strong>Balance {formatKES(print.balance)}</strong>}
+              <div className="flex gap-3 print:hidden">
+                <Button onClick={() => window.print()}>Print or save PDF</Button>
+                <Button variant="outline" onClick={() => setPrint(null)}>
+                  Close
+                </Button>
+              </div>
+            </article>
+          </div>,
+          document.body,
+        )}
+      <h3 className="font-semibold">Match a payment</h3>
+      <p className="text-muted-foreground">
+        Only posted M-Pesa contributions appear here. Matching leaves the ledger unchanged.
+      </p>
+      <select
+        aria-label="Available payment"
+        className={select}
+        value={receipt?.id ?? ''}
+        onChange={(e) => {
+          setSelected(e.target.value);
+          setSplit({});
+        }}
+      >
+        <option value="">{book.receipts.length ? 'Choose a receipt' : 'No available receipts'}</option>
+        {book.receipts.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.date} · {r.receipt} · {formatKES(r.available)} available
+          </option>
+        ))}
+      </select>
+      {receipt && open.length > 0 && (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (
+              confirm(
+                'Match ' +
+                  formatKES(total / 100) +
+                  ' from ' +
+                  receipt.receipt +
+                  ' to ' +
+                  lines.length +
+                  ' invoice(s) for ' +
+                  member +
+                  '?',
+              )
+            )
+              save({
+                action: 'allocate',
+                requestId: crypto.randomUUID(),
+                contributionId: receipt.id,
+                expectedAvailable: receipt.available,
+                lines,
+              });
+          }}
+        >
+          <Button type="button" variant="outline" onClick={() => setSplit(oldestFirst(receipt.available, open))}>
+            Fill oldest first
+          </Button>
+          {open.map((i) => (
+            <label key={i.id} className="flex flex-wrap items-center justify-between gap-2">
+              {i.description} · {i.due_date} · {formatKES(i.balance)} due
+              <Input
+                className="w-36"
+                type="number"
+                placeholder="KES"
+                step="0.01"
+                min="0"
+                max={i.balance}
+                value={split[i.id] ?? ''}
+                onChange={(e) => setSplit({ ...split, [i.id]: e.target.value })}
+              />
+            </label>
+          ))}
+          <p>Remaining on receipt {formatKES(left / 100)}</p>
+          <Button type="submit" disabled={!lines.length || lines.length > 100 || left < 0}>
+            Match {formatKES(total / 100)}
+          </Button>
+        </form>
+      )}
+      {unpaid.some((i) => i.disputed) && (
+        <p role="status">
+          A receipt is no longer eligible. Undo its inactive match before applying another payment to that invoice.
+        </p>
+      )}
+      {book.matches.length > 0 && <h3 className="font-semibold">Payment history</h3>}
+      {book.matches.map((m) => (
+        <div key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {m.receipt} · {number(m.invoice_id)} · {formatKES(m.amount)} · {m.state}
+          </span>
+          {m.state !== 'reversed' && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                const reason = prompt('Why remove this allocation? The receipt will not be refunded.');
+                if (reason) save({ action: 'reverse', matchId: m.id, reason });
+              }}
+            >
+              Undo match
+            </Button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DuesPanel({ groupId }: { groupId: string }) {
+  const [member, setMember] = useState('');
+  const client = useQueryClient();
+  const { toast } = useToast();
+  const key = ['dues', groupId];
+  const query = useQuery({
+    queryKey: [...key, member],
+    queryFn: () => api.get<DuesBook>(path + (member ? '?membershipId=' + member : '')),
+  });
+  const action = useMutation({
+    mutationFn: (body: DuesAction) => api.post<{ count: number }>(path, body),
+    onSuccess: async (result, body) => {
+      toast({ title: body.action === 'issue' ? result.count + ' new invoices issued' : 'Dues updated' });
+      await client.invalidateQueries({ queryKey: key });
+    },
+    onError: async (error) => {
+      toast({ variant: 'destructive', title: error.message });
+      await client.invalidateQueries({ queryKey: key });
+    },
+  });
+  const book = query.data;
+  if (query.isError) return <p role="alert">{query.error.message}</p>;
+  if (!book) return <p>Loading dues…</p>;
+  const selected = book.members.find((m) => m.id === member);
+  return (
+    <fieldset className="min-w-0 space-y-4 text-sm" disabled={action.isPending}>
+      <h2 className="text-lg font-semibold">Member dues</h2>
+      <p>Choose a cycle and issue invoices when ready. Plans never charge members automatically.</p>
+      <details className="rounded-lg border p-4" open={!book.plans.length}>
+        <summary className="cursor-pointer font-semibold">New dues plan</summary>
+        <form
+          className="mt-3 grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const f = new FormData(form);
+            action.mutate(
+              {
+                action: 'create',
+                name: String(f.get('name')),
+                amount: String(f.get('amount')),
+                cadence: f.get('cadence') as DuesPlan['cadence'],
+                firstDue: String(f.get('firstDue')),
+              },
+              { onSuccess: () => form.reset() },
+            );
+          }}
+        >
+          <label>
+            Plan name
+            <Input required name="name" minLength={2} maxLength={100} placeholder="Membership dues" />
+          </label>
+          <label>
+            KES per member
+            <Input name="amount" {...money} />
+          </label>
+          <label>
+            Frequency
+            <select name="cadence" className={select}>
+              {['monthly', 'quarterly', 'yearly', 'once'].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            First due date
+            <Input name="firstDue" type="date" required />
+          </label>
+          <Button type="submit">Create plan</Button>
+        </form>
+      </details>
+      {book.plans.map((p) => (
+        <Plan key={p.id + p.active + p.amount} plan={p} book={book} save={action.mutate} />
+      ))}
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Member statement</h2>
+          <span>Group outstanding {formatKES(book.members.reduce((n, m) => n + cents(m.outstanding), 0) / 100)}</span>
+        </div>
+        <select
+          className={select}
+          aria-label="Member statement"
+          value={member}
+          onChange={(e) => setMember(e.target.value)}
+        >
+          <option value="">Choose a member</option>
+          {book.members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+              {m.active ? '' : ' (inactive)'} · {formatKES(m.outstanding)} due
+            </option>
+          ))}
+        </select>
+        {selected && (
+          <Statement key={member + query.dataUpdatedAt} member={selected.name} book={book} save={action.mutate} />
+        )}
+      </Card>
+    </fieldset>
+  );
+}

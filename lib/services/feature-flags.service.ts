@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 /**
  * Runtime feature-flag evaluation (ACCOUNTING_ARCHITECTURE_AUDIT.md §33.4).
  * feature_flags has carried rollout_pct / applies_to / conditions targeting
@@ -82,8 +83,8 @@ export async function isFeatureEnabled(
         // Deliberately not scoped to kitabu_yetu — a Chama Reminder flag would
         // need the same gate, and nothing here is product-specific.
         const { rows: subs } = await client.query<{ plan_type: string }>(
-          `SELECT plan_type FROM subscriptions
-           WHERE group_id = $1 AND status IN ('active', 'trial')`,
+          `SELECT plan_type FROM subscriptions s
+           WHERE group_id = $1 AND status IN ('active', 'trial') AND ${inSubscriptionWindow}`,
           [scope.groupId],
         );
         const bestRank = subs.reduce((best, s) => Math.max(best, PLAN_RANK[s.plan_type] ?? -1), -1);
