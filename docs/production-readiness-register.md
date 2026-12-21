@@ -73,3 +73,13 @@ Before the fix, three of four simultaneous submissions failed on the existing un
 In fresh local PostgreSQL with app_tenant routing and mocked payment providers, all 18 WhatsApp payment and settlement integration tests passed. Four concurrent calls returned one ID, increased reserved funds once by KES 215 and produced one initiation audit record. Changed details and a different officer were rejected. Two groups independently used the same key. Six fixture settlements across two groups had zero duplicate group/key pairs. Jest reported delayed shutdown and exited. The 19 focused unit tests, TypeScript, scoped lint and formatting passed.
 
 This covers retries that supply the same key. Independent sessions generating different keys still require settlement history review. No provider dispatch or hosted changes occurred.
+
+## Combined release and migration history
+
+[Draft PR #342](https://github.com/EzzahComm/kitabuyetu/pull/342) combines #328 with main 37fabbcd. The ledger snapshot supersedes the earlier club timestamp. Production recorded WhatsApp template reviews at 20261220183145, absent from Git even on the feature branch. Recovered the recorded SQL, verified the trimmed checksum and retained its schema, RLS and revocations. Moved only six unapplied migrations, unchanged, into the 20261220183200 through 20261220183700 range.
+
+Production preflight now shows 272 applied of 278, zero gaps and zero unexpected versions. Four historical name differences remain. The outreach SQL matches, the campaign enum differs in comments, the RPC hardening file omits a revoke on an already dropped function, and the ledger backfill has a local replay guard. Do not reapply historical versions. Hosted staging has 159 versions through label 141 and remains unsuitable for acceptance. Refresh both ledgers before use.
+
+Replayed the recorded prefix in isolated PostgreSQL, provisioned app_tenant, then applied the six pending files. All 12 offline checks, 31 restricted-role tests and 80 integration tests passed. A local logical dump restored to a separate empty database matched the recovery utility's schema fingerprint and row counts and fingerprints for all 253 application tables. This excludes hosted managed schemas, remote roles and Storage files.
+
+Production read-only checks confirmed both FIN-20261216-01 fingerprints and zero unbalanced posted journals. The pending finance decisions, subscription exceptions, unmatched callbacks and product fulfilment review remain open. Storage metadata showed private buckets with no orphaned object rows. Actual file recovery and hosted authentication still need evidence.

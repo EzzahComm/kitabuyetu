@@ -10,8 +10,8 @@ preflight = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(preflight)
 
 FIRST = "20261217020705"
-SECOND = "20261220140030"
-THIRD = "20261220140100"
+SECOND = "20261220183200"
+THIRD = "20261220183300"
 FILES = [f"{FIRST}_238_member_dues.sql", f"{SECOND}_249_club_service.sql",
          f"{THIRD}_250_enterprise_sites.sql"]
 

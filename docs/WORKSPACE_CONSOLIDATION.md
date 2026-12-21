@@ -1,17 +1,17 @@
 # Kitabu Yetu consolidation prompt · 16 December 2026
 
-Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabuyetu, the canonical application. Use the current head of [PR #328](https://github.com/EzzahComm/kitabuyetu/pull/328). Verify its checks and canonical Vercel preview for each new commit. The starting production baseline was `71aa8d7d`, the Bookkeeper baseline was `4cd644c5`, and kitabuyetu-studio was at `43d83d89`. Keep hosted staging paused. Test migrations only against isolated PostgreSQL. Preserve all production approval requirements and cashless settlement restrictions.
+The combined release candidate is [draft PR #342](https://github.com/EzzahComm/kitabuyetu/pull/342) on `readiness/reconcile-main`. It integrates [PR #328](https://github.com/EzzahComm/kitabuyetu/pull/328) with main at `37fabbcd`. See the [readiness register](production-readiness-register.md) for validation and release gates. Keep hosted staging paused and use isolated PostgreSQL for rehearsals.
 
-## Release reconciliation · 20 December 2026
+## Release reconciliation
 
-The production ledger already includes member dues at version `20261217020705`. Its SQL matches the release branch exactly. Preserve that version and all Enterprise migrations through `20261220090000`. The two historical labels 238 have distinct timestamps. Do not reapply or rename them. Labels 245–248 are reserved for the separate payments pilot. Apply only the missing migrations in timestamp order after preflight.
+The production ledger includes member dues at `20261217020705`, enterprise outreach at `20261220140000` and WhatsApp template reviews at `20261220183145`. Preserve all three. Refresh the ledger before any hosted changes. The following six files form the pending suffix at this snapshot.
 
-- `20261220140030_249_club_service.sql`
-- `20261220140100_250_enterprise_sites.sql`
-- `20261220140200_251_group_websites.sql`
-- `20261220140300_252_platform_knowledge_hub.sql`
-- `20261220140400_253_subscription_sms_expiry.sql`
-- `20261220140500_254_finance_reviews.sql`
+- `20261220183200_249_club_service.sql`
+- `20261220183300_250_enterprise_sites.sql`
+- `20261220183400_251_group_websites.sql`
+- `20261220183500_252_platform_knowledge_hub.sql`
+- `20261220183600_253_subscription_sms_expiry.sql`
+- `20261220183700_254_finance_reviews.sql`
 
 The milestones below describe earlier branch states. This mapping supersedes the old migration numbers. Keep Hub collection, finance execution, and live pilot enrolment disabled. The owner confirmed recorded expiry dates apply with no exceptions. The previous hosted staging ledger stops at 141 and is unsuitable for a release rehearsal without a separate rebuild.
 
