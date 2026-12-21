@@ -25,3 +25,12 @@ export const renewalDate = `LEAST(
   (date_trunc('month', base_date) + make_interval(months => $4::int))::date
     + extract(day FROM anchor AT TIME ZONE 'Africa/Nairobi')::int - 1
 )`;
+
+// Only fixed SQL column references are accepted. Check inside the claim UPDATE
+// so a queue read made before expiry cannot authorize a new provider request.
+export function hasCurrentKitabuPlan(
+  group: 'g.id' | 'q.group_id' | 'sr.group_id' | 'vendor_payments.group_id' | 'disbursement_requests.group_id',
+) {
+  return `EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id = ${group}
+    AND s.product = 'kitabu_yetu' AND s.status IN ('active','trial') AND ${inSubscriptionWindow})`;
+}

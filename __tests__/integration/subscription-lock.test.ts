@@ -143,8 +143,8 @@ describe('paid-subscription lock', () => {
 
   it('locks a still-active row on its renewal date and restores paid coverage immediately', async () => {
     await subscribeTestGroup(groupId);
-    const read = () =>
-      contributionsGet(buildRequest('/api/v1/contributions', { headers: headersFor(groupId, officerId) }));
+    const headers = headersFor(groupId, officerId);
+    const read = () => contributionsGet(buildRequest('/api/v1/contributions', { headers }));
     expect((await read()).status).toBe(200);
     await rawQuery(
       `UPDATE subscriptions SET expires_at = NULL, grace_period_days = 0, next_billing_date = (now() AT TIME ZONE 'Africa/Nairobi')::date WHERE group_id = $1`,

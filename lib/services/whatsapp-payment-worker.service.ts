@@ -1,3 +1,4 @@
+import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 import { withAdminDb } from '@/lib/db';
 import { operationsProofs } from './payment-operations.service';
 import { logger } from '@/lib/logger';
@@ -15,7 +16,7 @@ async function releaseAuthorized(environment: string) {
      LEFT JOIN vendor_payments v ON q.source_table='vendor_payments' AND v.id=q.subject_id
      LEFT JOIN settlement_requests s ON q.source_table='settlement_requests' AND s.id=q.subject_id
      LEFT JOIN group_bank_accounts ba ON ba.id=s.bank_account_id AND ba.group_id=q.group_id
-     WHERE q.authorized_at IS NOT NULL AND q.environment=$1
+     WHERE q.authorized_at IS NOT NULL AND q.environment=$1 AND ${hasCurrentKitabuPlan('q.group_id')}
        AND (q.kind<>'settlement' OR (ba.status='active' AND ba.shortcode=q.destination AND ba.account_number=q.account_ref))
        AND (q.kind<>'topup' OR (b.topup_shortcode=q.destination AND b.topup_reference=q.account_ref AND b.topup_asset_code=v.expense_account_code))
        AND ((q.kind IN ('loan','disbursement') AND d.status='approved') OR (q.kind IN ('vendor','topup') AND v.status='approved') OR (q.kind='settlement' AND s.status='approved'))
