@@ -62,6 +62,24 @@ describe('callback-only money movement payloads', () => {
     }
   });
 
+  it.each([
+    [499, false],
+    [500, true],
+    [500.5, false],
+    [1001, true],
+    [250001, true],
+  ] as const)('checks the member payout boundary at KES %s', (amount, accepted) => {
+    expect(
+      MemberPayoutSchema.safeParse({
+        memberId: '11111111-1111-4111-8111-111111111111',
+        amount,
+        purpose: 'other',
+        description: 'Member payout',
+        paymentMethod: 'mpesa',
+      }).success,
+    ).toBe(accepted);
+  });
+
   it('rejects a manually supplied member payout reference', () => {
     expect(
       MemberPayoutSchema.safeParse({

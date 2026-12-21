@@ -192,7 +192,7 @@ export const disbursementsService = {
           );
         }
         const { assertMemberPayoutAvailable } = await import('./member-payout-b2c-pilot.service');
-        assertMemberPayoutAvailable(ctx.groupId, input.amount);
+        assertMemberPayoutAvailable(ctx.groupId, input.amount, recipient.phone);
       }
       const phone = input.member ? (recipient?.phone ?? '') : (input.phone as string);
 

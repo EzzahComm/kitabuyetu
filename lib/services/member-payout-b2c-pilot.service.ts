@@ -10,7 +10,7 @@ import type { DisbursementRow } from './disbursements.service';
 import { computeB2CCharge } from './mpesa-charges.service';
 import { buildTemplateLines, resolvePostingTemplate } from './posting-templates.service';
 
-const MAX_PILOT_PAYOUT = 1_000;
+import { MIN_MEMBER_PAYOUT } from '@/lib/validators/mpesa.schema';
 
 type DarajaEnvironment = 'sandbox' | 'production';
 type PilotConfig = {
@@ -18,6 +18,7 @@ type PilotConfig = {
   shortcode: string;
   base: string;
   groups: string[];
+  recipient: string | null;
 };
 
 function pilotConfig(): PilotConfig | null {
@@ -47,7 +48,9 @@ function pilotConfig(): PilotConfig | null {
     !process.env.MPESA_CALLBACK_TOKEN
   )
     return null;
-  if (!live) return { environment, shortcode, base, groups };
+  if (!live) return { environment, shortcode, base, groups, recipient: null };
+  const recipient = process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT?.trim();
+  if (groups.length !== 1 || !recipient || !/^254[71]\d{8}$/.test(recipient)) return null;
 
   if (
     process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED !== 'true' ||
@@ -55,7 +58,7 @@ function pilotConfig(): PilotConfig | null {
     !(process.env.MPESA_B2C_SECURITY_CREDENTIAL?.trim() || process.env.MPESA_B2C_INITIATOR_PASSWORD?.trim())
   )
     return null;
-  return { environment, shortcode, base, groups };
+  return { environment, shortcode, base, groups, recipient };
 }
 
 type QueryKind = 'balance' | 'status';
@@ -77,22 +80,27 @@ export function isMemberPayoutCallback(id: string, kind: CallbackKind, token: st
 }
 
 export function memberPayoutAvailability(groupId: string) {
-  return { enabled: pilotConfig()?.groups.includes(groupId) ?? false, maxAmount: MAX_PILOT_PAYOUT };
+  const config = pilotConfig();
+  return {
+    enabled: config?.groups.includes(groupId) ?? false,
+    minAmount: MIN_MEMBER_PAYOUT,
+  };
 }
 
-export function assertMemberPayoutAvailable(groupId: string, amount: number) {
+export function assertMemberPayoutAvailable(groupId: string, amount: number, phone: string | null) {
   const config = pilotConfig();
   if (!config?.groups.includes(groupId))
     throw new ValidationError('The Daraja payout pilot is unavailable for this group');
-  if (!Number.isSafeInteger(amount) || amount < 1 || amount > MAX_PILOT_PAYOUT) {
-    throw new ValidationError(`The payout pilot accepts whole-shilling payouts up to KES ${MAX_PILOT_PAYOUT}`);
-  }
+  if (!Number.isSafeInteger(amount) || amount < MIN_MEMBER_PAYOUT)
+    throw new ValidationError(`Member payouts require whole shillings of at least KES ${MIN_MEMBER_PAYOUT}`);
+  if (config.environment === 'production' && safeNormalizePhone(phone) !== config.recipient)
+    throw new ValidationError('Live pilot requires the designated member number');
   return config;
 }
 
 export async function queueMemberPayoutPilot(db: PoolClient, payout: DisbursementRow, phone: string | null) {
   const amount = Number(payout.amount);
-  const config = assertMemberPayoutAvailable(payout.group_id, amount);
+  const config = assertMemberPayoutAvailable(payout.group_id, amount, phone);
   if (!phone || normalizePhone(phone) !== normalizePhone(payout.phone)) {
     throw new ValidationError('The member’s registered number changed. Decline this request and submit it again.');
   }
@@ -318,6 +326,7 @@ export async function dispatchMemberPayoutPilot(id: string) {
       await failPayout(db, row, 'Member was deactivated or their registered number changed before dispatch');
       return null;
     }
+    assertMemberPayoutAvailable(row.group_id, Number(row.amount), row.phone);
     const { assertWhatsAppRelease } = await import('./whatsapp-payment-approvals.service');
     await assertWhatsAppRelease(db, 'disbursement_requests', id);
     const funds = await checkFloat(db, row);
