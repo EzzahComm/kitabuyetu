@@ -137,7 +137,7 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+      <div className="flex min-h-dvh items-center justify-center bg-muted/30">
         <div className="text-center">
           <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
           <p className="text-sm text-muted-foreground">Verifying enterprise access…</p>
@@ -155,7 +155,7 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
   const initials = `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || '?';
 
   return (
-    <div style={portalTheme(brand)} className="flex h-screen overflow-hidden bg-muted/30">
+    <div style={portalTheme(brand)} className="flex h-dvh overflow-hidden bg-muted/30">
       {/* UX_UI_OPTIMIZATION_AUDIT_2026-08.md H4 — this portal used to hand-roll
           its own drawer/backdrop. It now shares PortalSidebar with (dashboard)
           and (admin), so a11y/focus work lands here too. Side effect worth
@@ -234,7 +234,7 @@ export default function EnterpriseLayout({ children }: { children: React.ReactNo
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1400px] p-6">
             {(billing?.state === 'grace_period' || billing?.state === 'read_only') && (
               <aside

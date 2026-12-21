@@ -31,7 +31,7 @@ const sizeClasses: Record<ButtonSize, string> = {
   sm: 'h-9 rounded-md px-3',
   md: 'h-10 rounded-md px-4 py-2',
   lg: 'h-11 rounded-md px-8',
-  icon: 'h-10 w-10',
+  icon: 'h-10 w-10 max-sm:min-w-11',
 };
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -53,7 +53,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const isDisabled = disabled || loading;
 
     const classes = cn(
-      'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+      'inline-flex items-center justify-center gap-2 max-w-full max-sm:min-h-11 max-sm:h-auto max-sm:py-2 max-sm:whitespace-normal max-sm:break-words sm:whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
       variantClasses[variant],
       sizeClasses[size],
       className,

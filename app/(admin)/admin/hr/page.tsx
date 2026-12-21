@@ -238,6 +238,7 @@ export default function HrEmployeesPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search name or email"
                 placeholder="Search name or email…"
                 className="h-8 pl-8 text-sm"
               />

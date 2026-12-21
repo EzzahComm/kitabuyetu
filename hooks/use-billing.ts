@@ -26,8 +26,8 @@ export function useInvoices() {
   return useQuery({ queryKey: billingKeys.invoices, queryFn: billingApi.invoices });
 }
 
-export function useSmsCreditBalance() {
-  return useQuery({ queryKey: billingKeys.smsCredits, queryFn: smsApi.creditBalance });
+export function useSmsCreditBalance(enabled = true) {
+  return useQuery({ enabled, queryKey: billingKeys.smsCredits, queryFn: smsApi.creditBalance });
 }
 
 export function useUpgradePlan(product?: SubscriptionProduct) {

@@ -260,8 +260,14 @@ export default function SettingsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {showSavings && (
                   <div className="space-y-1">
-                    <Label>Monthly contribution (KES)</Label>
-                    <Input type="number" min="0" step="1" {...regPlan('monthlyContribution')} />
+                    <Label htmlFor="settings-monthlyContribution">Monthly contribution (KES)</Label>
+                    <Input
+                      id="settings-monthlyContribution"
+                      type="number"
+                      min="0"
+                      step="1"
+                      {...regPlan('monthlyContribution')}
+                    />
                     {planErrors.monthlyContribution && (
                       <p className="text-xs text-destructive">{planErrors.monthlyContribution.message}</p>
                     )}
@@ -269,8 +275,8 @@ export default function SettingsPage() {
                 )}
                 {showWelfare && (
                   <div className="space-y-1">
-                    <Label>Welfare amount (KES)</Label>
-                    <Input type="number" min="0" step="1" {...regPlan('welfareAmount')} />
+                    <Label htmlFor="settings-welfareAmount">Welfare amount (KES)</Label>
+                    <Input id="settings-welfareAmount" type="number" min="0" step="1" {...regPlan('welfareAmount')} />
                     {planErrors.welfareAmount && (
                       <p className="text-xs text-destructive">{planErrors.welfareAmount.message}</p>
                     )}
@@ -308,8 +314,9 @@ export default function SettingsPage() {
               </label>
               {regIsGovernmentRegistered && (
                 <div className="space-y-1">
-                  <Label>Registration number</Label>
+                  <Label htmlFor="settings-registrationNumber">Registration number</Label>
                   <Input
+                    id="settings-registrationNumber"
                     placeholder="e.g. CBO/12345/2024"
                     disabled={!canEditRegistration}
                     {...regReg('registrationNumber')}
@@ -373,19 +380,19 @@ export default function SettingsPage() {
           <form onSubmit={handleProfile(onProfileSave)} className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label>First name</Label>
-                <Input {...regProfile('firstName')} />
+                <Label htmlFor="settings-firstName">First name</Label>
+                <Input id="settings-firstName" autoComplete="given-name" {...regProfile('firstName')} />
                 {profileErrors.firstName && (
                   <p className="text-xs text-destructive">{profileErrors.firstName.message as string}</p>
                 )}
               </div>
               <div className="space-y-1">
-                <Label>Last name</Label>
-                <Input {...regProfile('lastName')} />
+                <Label htmlFor="settings-lastName">Last name</Label>
+                <Input id="settings-lastName" autoComplete="family-name" {...regProfile('lastName')} />
               </div>
               <div className="space-y-1 col-span-2">
-                <Label>Email</Label>
-                <Input type="email" {...regProfile('email')} />
+                <Label htmlFor="settings-email">Email</Label>
+                <Input id="settings-email" autoComplete="email" type="email" {...regProfile('email')} />
               </div>
             </div>
             <Button type="submit" loading={profileSubmitting}>
@@ -402,19 +409,24 @@ export default function SettingsPage() {
         <CardContent>
           <form onSubmit={handlePwd(onPasswordChange)} className="space-y-4">
             <div className="space-y-1">
-              <Label>Current password</Label>
-              <Input type="password" {...regPwd('currentPassword')} />
+              <Label htmlFor="settings-currentPassword">Current password</Label>
+              <Input
+                id="settings-currentPassword"
+                autoComplete="current-password"
+                type="password"
+                {...regPwd('currentPassword')}
+              />
             </div>
             <div className="space-y-1">
-              <Label>New password</Label>
-              <Input type="password" {...regPwd('newPassword')} />
+              <Label htmlFor="settings-newPassword">New password</Label>
+              <Input id="settings-newPassword" autoComplete="new-password" type="password" {...regPwd('newPassword')} />
               {pwdErrors.newPassword && (
                 <p className="text-xs text-destructive">{pwdErrors.newPassword.message as string}</p>
               )}
             </div>
             <div className="space-y-1">
-              <Label>Confirm new password</Label>
-              <Input type="password" {...regPwd('confirm')} />
+              <Label htmlFor="settings-confirm">Confirm new password</Label>
+              <Input id="settings-confirm" autoComplete="new-password" type="password" {...regPwd('confirm')} />
               {pwdErrors.confirm && <p className="text-xs text-destructive">{pwdErrors.confirm.message as string}</p>}
             </div>
             <Button type="submit" loading={pwdSubmitting}>

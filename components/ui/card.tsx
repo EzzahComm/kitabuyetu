@@ -17,7 +17,7 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(({ variant = 'default',
       'rounded-lg border-2 border-slate-300 bg-transparent text-slate-900 dark:border-slate-600 dark:text-slate-50',
   };
 
-  return <div ref={ref} className={cn(variants[variant], className)} {...props} />;
+  return <div ref={ref} className={cn('min-w-0', variants[variant], className)} {...props} />;
 });
 Card.displayName = 'Card';
 

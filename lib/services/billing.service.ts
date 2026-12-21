@@ -1,3 +1,4 @@
+import { CURRENT_SUBSCRIPTION_SQL } from '@/lib/auth/subscription-period';
 import { PoolClient } from 'pg';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import {
@@ -257,16 +258,6 @@ function actorId(userId: string | undefined): string | null {
 }
 
 /**
- * Whether this group has a general ledger at all. Only a Chama-Reminder-only
- * group does not (migration 140), so this is true for every group that predates
- * that migration.
- */
-async function hasChartOfAccounts(client: PoolClient, groupId: string): Promise<boolean> {
-  const { rows } = await client.query(`SELECT 1 FROM accounts WHERE group_id = $1 LIMIT 1`, [groupId]);
-  return rows.length > 0;
-}
-
-/**
  * Every method here takes an optional `product`, defaulting to kitabu_yetu, so
  * existing callers are unchanged. Since migration 127 a group can hold one
  * ACTIVE subscription *per product*, which makes the bare
@@ -281,7 +272,7 @@ export const billingService = {
     return withDb(ctx, async (client) => {
       const { rows } = await client.query<Subscription>(
         `SELECT * FROM subscriptions
-         WHERE group_id = $1 AND product = $2 AND status = 'active' LIMIT 1`,
+         WHERE group_id = $1 AND product = $2 AND ${CURRENT_SUBSCRIPTION_SQL} ORDER BY status = 'active' DESC LIMIT 1`,
         [ctx.groupId, product],
       );
       return rows[0] ?? null;
@@ -563,7 +554,7 @@ export const billingService = {
   async assertMemberCap(ctx: TenantContext, client: PoolClient): Promise<void> {
     const { rows: sub } = await client.query<{ unlimited: boolean; cap: number | null }>(
       `SELECT bool_or(max_members IS NULL) AS unlimited, MAX(max_members) AS cap
-       FROM subscriptions WHERE group_id = $1 AND status = 'active'`,
+       FROM subscriptions WHERE group_id = $1 AND ${CURRENT_SUBSCRIPTION_SQL}`,
       [ctx.groupId],
     );
     // No active subscription at all → aggregate over zero rows gives

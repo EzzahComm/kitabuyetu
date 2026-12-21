@@ -54,7 +54,7 @@ function StatusRow({ label, value, color }: { label: string; value: string | num
 export default function AdminDashboardPage() {
   const router = useRouter();
   const { data: stats, isLoading, isError, isFetching, refetch } = useAdminDashboard();
-  const { data: trend } = useAdminRevenueTrend();
+  const { data: trend } = useAdminRevenueTrend(stats?.revenue !== undefined);
 
   const g = stats?.groups ?? {};
   const o = stats?.organizations ?? {};
@@ -208,7 +208,11 @@ export default function AdminDashboardPage() {
             <CardTitle className="text-sm font-semibold text-foreground">Revenue Trend (6 months)</CardTitle>
           </CardHeader>
           <CardContent>
-            {!trend || trend.length === 0 ? (
+            {!hasFinanceAccess ? (
+              <p className="text-sm text-muted-foreground">
+                {isLoading ? 'Loading…' : 'Revenue trends require finance access.'}
+              </p>
+            ) : !trend || trend.length === 0 ? (
               <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">
                 No revenue data yet
               </div>

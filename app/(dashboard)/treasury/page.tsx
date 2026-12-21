@@ -1,6 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { isValidKenyanPhone } from '@/lib/utils/phone';
+import { useSearchParams } from 'next/navigation';
+import { useHasPermission } from '@/lib/auth/use-permission';
+import { Suspense, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet, Landmark, Receipt, RefreshCw, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -217,11 +220,27 @@ const txColumns = [
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function TreasuryPage() {
+  return (
+    <Suspense fallback={<p role="status">Loading Treasury…</p>}>
+      <TreasuryRoute />
+    </Suspense>
+  );
+}
+
+function TreasuryRoute() {
+  const params = useSearchParams();
+  const canSend = useHasPermission('treasury.manage');
+  const send = canSend && params.get('send') === '1';
+  return <Treasury key={String(send)} send={send} canSend={canSend} />;
+}
+
+function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
+  const [paymentOpen, setPaymentOpen] = useState(send);
   const [tab, setTab] = useState<
     'transactions' | 'reconciliation' | 'reversals' | 'funding' | 'bank-accounts' | 'settlements' | 'vendor-payments'
-  >('transactions');
+  >(send ? 'vendor-payments' : 'transactions');
   const [reconcileMsg, setReconcileMsg] = useState<string | null>(null);
 
   const balanceQ = useQuery({ queryKey: ['mpesa-balance'], queryFn: fetchBalance, staleTime: 60_000 });
@@ -302,14 +321,14 @@ export default function TreasuryPage() {
 
       {/* Tabs */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList>
+        <TabsList className="flex h-auto flex-wrap justify-start gap-1 [&>button]:min-h-11">
           <TabsTrigger value="transactions">Transactions</TabsTrigger>
           <TabsTrigger value="reconciliation">Reconciliation</TabsTrigger>
           <TabsTrigger value="reversals">Reversals</TabsTrigger>
           <TabsTrigger value="funding">External funding</TabsTrigger>
           <TabsTrigger value="bank-accounts">Bank Accounts</TabsTrigger>
           <TabsTrigger value="settlements">Settlements</TabsTrigger>
-          <TabsTrigger value="vendor-payments">Vendor Payments</TabsTrigger>
+          {canSend && <TabsTrigger value="vendor-payments">Send money</TabsTrigger>}
         </TabsList>
 
         {/* Transactions */}
@@ -554,7 +573,7 @@ export default function TreasuryPage() {
         </TabsContent>
 
         <TabsContent value="vendor-payments">
-          <VendorPaymentsTab />
+          {canSend && <VendorPaymentsTab createOpen={paymentOpen} setCreateOpen={setPaymentOpen} />}
         </TabsContent>
       </Tabs>
     </div>
@@ -1035,10 +1054,17 @@ function SettlementsTab() {
 
 // ─── Vendor Payments tab ───────────────────────────────────────────────────
 
-function VendorPaymentsTab() {
+function VendorPaymentsTab({
+  createOpen,
+  setCreateOpen,
+}: {
+  createOpen: boolean;
+  setCreateOpen: (open: boolean) => void;
+}) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [review, setReview] = useState(false);
+  const [attempt, setAttempt] = useState<{ key: string; details: string } | null>(null);
   const [channel, setChannel] = useState<'b2c' | 'b2b'>('b2c');
   const [payeeName, setPayeeName] = useState('');
   const [payeePhone, setPayeePhone] = useState('');
@@ -1060,7 +1086,7 @@ function VendorPaymentsTab() {
   const invalidate = () => qc.invalidateQueries({ queryKey: ['treasury-vendor-payments'] });
 
   const createMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (key: string) =>
       api.post(
         '/treasury/vendor-payments',
         channel === 'b2c'
@@ -1074,9 +1100,11 @@ function VendorPaymentsTab() {
               amount: Number(amount),
               description: description || undefined,
             },
-        { headers: { 'Idempotency-Key': newIdempotencyKey() } },
+        { headers: { 'Idempotency-Key': key } },
       ),
     onSuccess: () => {
+      setReview(false);
+      setAttempt(null);
       setCreateOpen(false);
       setPayeeName('');
       setPayeePhone('');
@@ -1108,17 +1136,56 @@ function VendorPaymentsTab() {
   const destination = (r: VendorPaymentRow) =>
     r.channel === 'b2c' ? (r.payee_phone ?? '—') : `${r.payee_shortcode ?? '—'} / ${r.payee_account ?? '—'}`;
 
-  const canSubmit =
-    payeeName &&
+  const phoneError =
+    channel === 'b2c' && payeePhone && !isValidKenyanPhone(payeePhone)
+      ? 'Enter a Kenyan mobile number, for example 0712345678.'
+      : undefined;
+  const codeError =
+    channel === 'b2b' && payeeShortcode && !/^\d{3,10}$/.test(payeeShortcode)
+      ? 'Enter a shortcode with 3 to 10 digits.'
+      : undefined;
+  const amountError =
     amount &&
-    Number(amount) > 0 &&
-    (channel === 'b2c' ? !!payeePhone : !!payeeShortcode && !!payeeAccount);
+    (!Number.isFinite(Number(amount)) ||
+      Number(amount) <= 0 ||
+      (channel === 'b2b' && !Number.isSafeInteger(Number(amount))))
+      ? channel === 'b2b'
+        ? 'Enter a positive amount in whole shillings.'
+        : 'Enter an amount above zero.'
+      : undefined;
+  const canReview =
+    payeeName.trim() &&
+    amount &&
+    !amountError &&
+    !phoneError &&
+    !codeError &&
+    (channel === 'b2c' ? !!payeePhone : !!payeeShortcode && !!payeeAccount.trim());
+  const openReview = () => {
+    const details = JSON.stringify([
+      channel,
+      payeeName,
+      payeePhone,
+      b2bCommand,
+      payeeShortcode,
+      payeeAccount,
+      amount,
+      description,
+    ]);
+    if (attempt?.details !== details) setAttempt({ key: newIdempotencyKey(), details });
+    createMut.reset();
+    setReview(true);
+  };
+  const closePayment = () => {
+    if (createMut.isPending) return;
+    setReview(false);
+    setCreateOpen(false);
+  };
 
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus size={15} /> New vendor payment
+          <Plus size={15} /> Send money
         </Button>
       </div>
 
@@ -1200,92 +1267,175 @@ function VendorPaymentsTab() {
         </CardContent>
       </Card>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!open) closePayment();
+        }}
+      >
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>New vendor payment</DialogTitle>
+            <DialogTitle>{review ? 'Review payment' : 'Send money'}</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Submitting reserves group funds. M-Pesa sends the payment after the required approvals.
+            </p>
           </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <Label>Channel</Label>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="flex-1"
-                  variant={channel === 'b2c' ? 'default' : 'outline'}
-                  onClick={() => setChannel('b2c')}
-                >
-                  Phone (B2C)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="flex-1"
-                  variant={channel === 'b2b' ? 'default' : 'outline'}
-                  onClick={() => setChannel('b2b')}
-                >
-                  Paybill / Till (B2B)
-                </Button>
+          {review && attempt ? (
+            <>
+              <div role="status" className="space-y-2 rounded-lg bg-muted p-4 [overflow-wrap:anywhere]">
+                <p className="text-xl font-semibold">{formatKES(Number(amount))}</p>
+                <p>{payeeName}</p>
+                <p>
+                  {channel === 'b2c'
+                    ? 'Phone'
+                    : b2bCommand === 'BusinessBuyGoods'
+                      ? 'Till'
+                      : b2bCommand === 'BusinessPayBill'
+                        ? 'PayBill'
+                        : 'B2C top-up'}{' '}
+                  · {channel === 'b2c' ? payeePhone : payeeShortcode}
+                </p>
+                {channel === 'b2b' && <p>Reference · {payeeAccount}</p>}
+                {description && <p>{description}</p>}
               </div>
-            </div>
-            <div className="space-y-1">
-              <Label>Payee name</Label>
-              <Input value={payeeName} onChange={(e) => setPayeeName(e.target.value)} />
-            </div>
-            {channel === 'b2c' ? (
-              <div className="space-y-1">
-                <Label>Payee phone</Label>
-                <Input value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} placeholder="0712345678" />
+              {createMut.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {getErrorMessage(createMut.error)}
+                </p>
+              )}
+              <DialogFooter>
+                <Button variant="outline" disabled={createMut.isPending} onClick={() => setReview(false)}>
+                  Edit details
+                </Button>
+                <Button onClick={() => createMut.mutate(attempt.key)} loading={createMut.isPending}>
+                  Submit for approval
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">Channel</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-11"
+                      variant={channel === 'b2c' ? 'default' : 'outline'}
+                      aria-pressed={channel === 'b2c'}
+                      onClick={() => setChannel('b2c')}
+                    >
+                      Phone
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-11"
+                      variant={channel === 'b2b' ? 'default' : 'outline'}
+                      aria-pressed={channel === 'b2b'}
+                      onClick={() => setChannel('b2b')}
+                    >
+                      PayBill or till
+                    </Button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="send-name">Payee name</Label>
+                  <Input
+                    id="send-name"
+                    maxLength={200}
+                    value={payeeName}
+                    onChange={(e) => setPayeeName(e.target.value)}
+                  />
+                </div>
+                {channel === 'b2c' ? (
+                  <div className="space-y-1">
+                    <Label htmlFor="send-phone">Payee phone</Label>
+                    <Input
+                      id="send-phone"
+                      error={phoneError}
+                      type="tel"
+                      value={payeePhone}
+                      onChange={(e) => setPayeePhone(e.target.value)}
+                      placeholder="0712345678"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <Label htmlFor="business-method">Business payment method</Label>
+                      <select
+                        id="business-method"
+                        className="w-full rounded-md border bg-background p-2 text-sm"
+                        value={b2bCommand}
+                        onChange={(e) => setB2bCommand(e.target.value)}
+                      >
+                        <option value="BusinessPayBill">PayBill</option>
+                        <option value="BusinessBuyGoods">Buy Goods (till)</option>
+                        <option value="B2CAccountTopUp">Top up a verified B2C account</option>
+                      </select>
+                      {b2bCommand === 'B2CAccountTopUp' && (
+                        <p className="text-sm text-muted-foreground">
+                          Use the shortcode and reference registered for your group’s B2C account. Both officers must
+                          confirm in WhatsApp.
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="send-code">Business shortcode</Label>
+                      <Input
+                        id="send-code"
+                        error={codeError}
+                        inputMode="numeric"
+                        maxLength={20}
+                        value={payeeShortcode}
+                        onChange={(e) => setPayeeShortcode(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="send-reference">Account number or payment reference</Label>
+                      <Input
+                        id="send-reference"
+                        maxLength={20}
+                        value={payeeAccount}
+                        onChange={(e) => setPayeeAccount(e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
+                <div className="space-y-1">
+                  <Label htmlFor="send-amount">Amount (KES)</Label>
+                  <Input
+                    id="send-amount"
+                    error={amountError}
+                    inputMode="decimal"
+                    type="number"
+                    min={1}
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="send-description">Description (optional)</Label>
+                  <Input
+                    id="send-description"
+                    maxLength={1000}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </div>
               </div>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <Label htmlFor="business-method">B2B payment method</Label>
-                  <select
-                    id="business-method"
-                    className="w-full rounded-md border bg-background p-2 text-sm"
-                    value={b2bCommand}
-                    onChange={(e) => setB2bCommand(e.target.value)}
-                  >
-                    <option value="BusinessPayBill">PayBill</option>
-                    <option value="BusinessBuyGoods">Buy Goods (till)</option>
-                    <option value="B2CAccountTopUp">Top up a verified B2C account</option>
-                  </select>
-                  {b2bCommand === 'B2CAccountTopUp' && (
-                    <p className="text-sm text-muted-foreground">
-                      Use the shortcode and reference registered for your group’s B2C account. Both officers must
-                      confirm in WhatsApp.
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label>Business shortcode</Label>
-                  <Input value={payeeShortcode} onChange={(e) => setPayeeShortcode(e.target.value)} />
-                </div>
-                <div className="space-y-1">
-                  <Label>Account number or payment reference</Label>
-                  <Input maxLength={20} value={payeeAccount} onChange={(e) => setPayeeAccount(e.target.value)} />
-                </div>
-              </>
-            )}
-            <div className="space-y-1">
-              <Label>Amount (KES)</Label>
-              <Input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <Label>Description (optional)</Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={() => createMut.mutate()} loading={createMut.isPending} disabled={!canSubmit}>
-              Request
-            </Button>
-          </DialogFooter>
+              <DialogFooter>
+                <Button variant="outline" onClick={closePayment}>
+                  Cancel
+                </Button>
+                <Button onClick={openReview} disabled={!canReview}>
+                  Review payment
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

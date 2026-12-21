@@ -44,6 +44,7 @@ export default function AuditTrailPage() {
             setSearch(e.target.value);
             setPage(1);
           }}
+          aria-label="Search by resource type"
           placeholder="Search by resource type…"
           className="pl-8"
         />

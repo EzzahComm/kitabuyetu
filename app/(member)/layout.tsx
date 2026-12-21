@@ -29,8 +29,12 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500" />
+      <div className="min-h-dvh flex items-center justify-center">
+        <div
+          role="status"
+          aria-label="Loading workspace"
+          className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500"
+        />
       </div>
     );
   }
@@ -38,8 +42,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   if (!user || isBackoffice || !isTenantUser(user)) return null;
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <div className="mx-auto flex min-h-screen max-w-md flex-col bg-background shadow-sm">
+    <div className="min-h-dvh bg-muted/30">
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-background shadow-sm">
         {/* Top bar */}
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-blue-600 text-sm font-bold text-white">
@@ -60,7 +64,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           }
           <Link
             href="/dashboard"
-            className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted"
+            className="rounded-full p-3 text-muted-foreground transition-colors hover:bg-muted"
             aria-label="Switch to full dashboard"
             title="Full dashboard"
           >
@@ -68,7 +72,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           </Link>
           <Link
             href="/me/notifications"
-            className="relative rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted"
+            className="relative rounded-full p-3 text-muted-foreground transition-colors hover:bg-muted"
             aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
           >
             <Bell size={20} />
@@ -81,7 +85,13 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
         </header>
 
         {/* Scrollable content — bottom padding clears the fixed tab bar */}
-        <main className="flex-1 px-4 pb-24 pt-4">{children}</main>
+        <main
+          id="workspace-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4"
+        >
+          {children}
+        </main>
 
         <MemberBottomNav />
       </div>

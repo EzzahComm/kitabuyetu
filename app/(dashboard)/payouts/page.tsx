@@ -36,6 +36,7 @@ import { WhatsAppPaymentApprovals } from '@/components/shared/whatsapp-payment-a
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { useHasPermission } from '@/lib/auth/use-permission';
+import { activeMemberOptions } from '@/lib/api/active-members';
 import { api, ApiError } from '@/lib/api/client';
 import { formatKES, formatDate } from '@/lib/utils';
 import type { Tone } from '@/lib/ui/tokens';
@@ -238,9 +239,9 @@ export default function DisbursementsPage() {
     queryFn: () => api.get<Reconciliation>('/member-payouts/reconciliation'),
     enabled: canAccess,
   });
-  const membersQ = useQuery<PaginatedResult<MemberRow>>({
+  const membersQ = useQuery<{ items: MemberRow[] }>({
     queryKey: ['payouts', 'members'],
-    queryFn: () => api.get<PaginatedResult<MemberRow>>('/members?status=active&limit=200'),
+    queryFn: () => activeMemberOptions<MemberRow>(),
     enabled: canAccess,
   });
   const eligibilityQ = useQuery<Eligibility>({
@@ -626,6 +627,7 @@ export default function DisbursementsPage() {
                     <Input
                       id="payout-search"
                       className="pl-9 h-11"
+                      aria-label="Search name, member number or phone"
                       placeholder="Search name, member number or phone"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -639,6 +641,10 @@ export default function DisbursementsPage() {
                   >
                     {membersQ.isLoading ? (
                       <Skeleton className="h-12 w-full" />
+                    ) : membersQ.isError ? (
+                      <Button type="button" variant="outline" onClick={() => membersQ.refetch()}>
+                        Retry loading members
+                      </Button>
                     ) : matches.length === 0 ? (
                       <p className="p-3 text-sm text-muted-foreground">No active member matches.</p>
                     ) : (

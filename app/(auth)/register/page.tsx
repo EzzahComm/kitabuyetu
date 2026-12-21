@@ -328,19 +328,29 @@ function RegisterForm() {
           <p className={sectionTitle}>Group</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Group name</Label>
-              <Input placeholder="Umoja Savings Group" {...register('groupName')} />
-              {errors.groupName && <p className="text-xs text-destructive">{errors.groupName.message}</p>}
+              <Label htmlFor="groupName">Group name</Label>
+              <Input
+                id="groupName"
+                aria-invalid={errors.groupName ? true : undefined}
+                aria-describedby={errors.groupName ? 'groupName-error' : undefined}
+                placeholder="Umoja Savings Group"
+                {...register('groupName')}
+              />
+              {errors.groupName && (
+                <p role="alert" id="groupName-error" className="text-xs text-destructive">
+                  {errors.groupName.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label>Group type</Label>
+              <Label htmlFor="groupType">Group type</Label>
               {/* Rendered from GROUP_TYPE_LABELS, not hand-written <option>s.
                   The values were corrected to real enum members once already
                   (PR #95, after "organization_group" 500'd every signup) but
                   the labels were left behind in two separate copies of this
                   list — so "Organization" stayed on screen long after the bug
                   behind it was fixed. One map now feeds both dropdowns. */}
-              <select {...register('groupType')} className={selectCls}>
+              <select id="groupType" {...register('groupType')} className={selectCls}>
                 {GROUP_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {GROUP_TYPE_LABELS[t]}
@@ -349,8 +359,8 @@ function RegisterForm() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label>Primary objective</Label>
-              <select {...register('primaryObjective')} className={selectCls} defaultValue="">
+              <Label htmlFor="primaryObjective">Primary objective</Label>
+              <select id="primaryObjective" {...register('primaryObjective')} className={selectCls} defaultValue="">
                 <option value="">— Optional —</option>
                 {OBJECTIVES.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -375,8 +385,15 @@ function RegisterForm() {
           <p className={sectionTitle}>Location</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>County</Label>
-              <select {...register('countyId')} className={selectCls} defaultValue="">
+              <Label htmlFor="countyId">County</Label>
+              <select
+                id="countyId"
+                aria-invalid={errors.countyId ? true : undefined}
+                aria-describedby={errors.countyId ? 'countyId-error' : undefined}
+                {...register('countyId')}
+                className={selectCls}
+                defaultValue=""
+              >
                 <option value="" disabled>
                   {counties.length === 0 ? 'Loading counties…' : 'Select a county'}
                 </option>
@@ -387,25 +404,29 @@ function RegisterForm() {
                   </option>
                 ))}
               </select>
-              {errors.countyId && <p className="text-xs text-destructive">{errors.countyId.message}</p>}
+              {errors.countyId && (
+                <p role="alert" id="countyId-error" className="text-xs text-destructive">
+                  {errors.countyId.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label>
+              <Label htmlFor="subCountyText">
                 Sub-county <span className="text-muted-foreground">(optional)</span>
               </Label>
-              <Input placeholder="e.g. Bungoma West" {...register('subCountyText')} />
+              <Input id="subCountyText" placeholder="e.g. Bungoma West" {...register('subCountyText')} />
             </div>
             <div className="space-y-1.5">
-              <Label>
+              <Label htmlFor="wardText">
                 Ward <span className="text-muted-foreground">(optional)</span>
               </Label>
-              <Input placeholder="e.g. Township" {...register('wardText')} />
+              <Input id="wardText" placeholder="e.g. Township" {...register('wardText')} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>
+              <Label htmlFor="villageEstate">
                 Village / estate <span className="text-muted-foreground">(optional)</span>
               </Label>
-              <Input placeholder="e.g. Sang'alo Plot 24" {...register('villageEstate')} />
+              <Input id="villageEstate" placeholder="e.g. Sang'alo Plot 24" {...register('villageEstate')} />
             </div>
           </div>
 
@@ -415,8 +436,8 @@ function RegisterForm() {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label>Frequency</Label>
-              <select {...register('meetingFrequency')} className={selectCls} defaultValue="">
+              <Label htmlFor="meetingFrequency">Frequency</Label>
+              <select id="meetingFrequency" {...register('meetingFrequency')} className={selectCls} defaultValue="">
                 <option value="">—</option>
                 <option value="weekly">Weekly</option>
                 <option value="biweekly">Biweekly</option>
@@ -424,8 +445,8 @@ function RegisterForm() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label>Day</Label>
-              <select {...register('meetingDay')} className={selectCls} defaultValue="">
+              <Label htmlFor="meetingDay">Day</Label>
+              <select id="meetingDay" {...register('meetingDay')} className={selectCls} defaultValue="">
                 <option value="">—</option>
                 {DAYS.map((d) => (
                   <option key={d.value} value={d.value}>
@@ -435,9 +456,19 @@ function RegisterForm() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label>Time</Label>
-              <Input type="time" {...register('meetingTime')} />
-              {errors.meetingTime && <p className="text-xs text-destructive">{errors.meetingTime.message}</p>}
+              <Label htmlFor="meetingTime">Time</Label>
+              <Input
+                id="meetingTime"
+                aria-invalid={errors.meetingTime ? true : undefined}
+                aria-describedby={errors.meetingTime ? 'meetingTime-error' : undefined}
+                type="time"
+                {...register('meetingTime')}
+              />
+              {errors.meetingTime && (
+                <p role="alert" id="meetingTime-error" className="text-xs text-destructive">
+                  {errors.meetingTime.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -459,35 +490,91 @@ function RegisterForm() {
           <p className={sectionTitle}>About you</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>First name</Label>
-              <Input placeholder="Jane" {...register('firstName')} />
-              {errors.firstName && <p className="text-xs text-destructive">{errors.firstName.message}</p>}
+              <Label htmlFor="firstName">First name</Label>
+              <Input
+                id="firstName"
+                aria-invalid={errors.firstName ? true : undefined}
+                aria-describedby={errors.firstName ? 'firstName-error' : undefined}
+                autoComplete="given-name"
+                placeholder="Jane"
+                {...register('firstName')}
+              />
+              {errors.firstName && (
+                <p role="alert" id="firstName-error" className="text-xs text-destructive">
+                  {errors.firstName.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label>Last name</Label>
-              <Input placeholder="Doe" {...register('lastName')} />
-              {errors.lastName && <p className="text-xs text-destructive">{errors.lastName.message}</p>}
+              <Label htmlFor="lastName">Last name</Label>
+              <Input
+                id="lastName"
+                aria-invalid={errors.lastName ? true : undefined}
+                aria-describedby={errors.lastName ? 'lastName-error' : undefined}
+                autoComplete="family-name"
+                placeholder="Doe"
+                {...register('lastName')}
+              />
+              {errors.lastName && (
+                <p role="alert" id="lastName-error" className="text-xs text-destructive">
+                  {errors.lastName.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label>Phone number</Label>
-              <Input placeholder="0712345678" {...register('phone')} />
-              {errors.phone && <p className="text-xs text-destructive">{errors.phone.message}</p>}
+              <Label htmlFor="phone">Phone number</Label>
+              <Input
+                id="phone"
+                aria-invalid={errors.phone ? true : undefined}
+                aria-describedby={errors.phone ? 'phone-error' : undefined}
+                autoComplete="tel"
+                type="tel"
+                placeholder="0712345678"
+                {...register('phone')}
+              />
+              {errors.phone && (
+                <p role="alert" id="phone-error" className="text-xs text-destructive">
+                  {errors.phone.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label>
+              <Label htmlFor="email">
                 Email <span className="text-muted-foreground">(optional)</span>
               </Label>
-              <Input type="email" placeholder="jane@example.com" {...register('email')} />
-              {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              <Input
+                id="email"
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? 'email-error' : undefined}
+                autoComplete="email"
+                type="email"
+                placeholder="jane@example.com"
+                {...register('email')}
+              />
+              {errors.email && (
+                <p role="alert" id="email-error" className="text-xs text-destructive">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Your role in the group</Label>
-              <select {...register('creatorRole')} className={selectCls}>
+              <Label htmlFor="creatorRole">Your role in the group</Label>
+              <select
+                id="creatorRole"
+                aria-invalid={errors.creatorRole ? true : undefined}
+                aria-describedby={errors.creatorRole ? 'creatorRole-error' : undefined}
+                {...register('creatorRole')}
+                className={selectCls}
+              >
                 <option value="chairperson">Chairperson</option>
                 <option value="secretary">Secretary</option>
                 <option value="treasurer">Treasurer</option>
               </select>
-              {errors.creatorRole && <p className="text-xs text-destructive">{errors.creatorRole.message}</p>}
+              {errors.creatorRole && (
+                <p role="alert" id="creatorRole-error" className="text-xs text-destructive">
+                  {errors.creatorRole.message}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 The person creating the group must hold one of the three mandatory officer positions.
               </p>
@@ -498,14 +585,36 @@ function RegisterForm() {
           <p className={sectionTitle}>Credentials</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Password</Label>
-              <Input type="password" {...register('password')} />
-              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? 'password-error' : undefined}
+                autoComplete="new-password"
+                type="password"
+                {...register('password')}
+              />
+              {errors.password && (
+                <p role="alert" id="password-error" className="text-xs text-destructive">
+                  {errors.password.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label>Confirm password</Label>
-              <Input type="password" {...register('confirm')} />
-              {errors.confirm && <p className="text-xs text-destructive">{errors.confirm.message}</p>}
+              <Label htmlFor="confirm">Confirm password</Label>
+              <Input
+                id="confirm"
+                aria-invalid={errors.confirm ? true : undefined}
+                aria-describedby={errors.confirm ? 'confirm-error' : undefined}
+                autoComplete="new-password"
+                type="password"
+                {...register('confirm')}
+              />
+              {errors.confirm && (
+                <p role="alert" id="confirm-error" className="text-xs text-destructive">
+                  {errors.confirm.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -520,14 +629,14 @@ function RegisterForm() {
               />
               <span className="text-sm text-foreground leading-relaxed">
                 I agree to the{' '}
-                <Link href="/legal#terms" target="_blank" className="text-brand-600 hover:underline font-medium">
+                <Link href="/legal#terms" target="_blank" className="text-brand-700 hover:underline font-medium">
                   Terms & Conditions
                 </Link>
                 {' and '}
                 <Link
                   href="/legal#data-protection"
                   target="_blank"
-                  className="text-brand-600 hover:underline font-medium"
+                  className="text-brand-700 hover:underline font-medium"
                 >
                   Data Protection Policy
                 </Link>
@@ -543,7 +652,7 @@ function RegisterForm() {
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{' '}
-          <Link href="/login" className="text-brand-600 hover:underline font-medium">
+          <Link href="/login" className="text-brand-700 hover:underline font-medium">
             Sign in
           </Link>
         </p>

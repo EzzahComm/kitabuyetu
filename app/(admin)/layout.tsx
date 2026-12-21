@@ -74,7 +74,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950">
+      <div className="min-h-dvh flex items-center justify-center bg-slate-950">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-sm text-slate-400">Verifying backoffice access…</p>
@@ -84,7 +84,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-muted">
+    <div className="flex h-dvh overflow-hidden bg-muted">
       <CommandPalette />
       <AdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
@@ -92,7 +92,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {/* Backoffice indicator strip — always visible so staff don't
             confuse this surface with the consumer dashboard. */}
         <div className="h-1 w-full bg-red-600" aria-hidden />
-        <div className="flex items-center gap-2 bg-red-50 border-b border-red-200 px-4 py-1.5 text-xs text-red-900">
+        <div className="flex flex-wrap items-center gap-2 bg-red-50 border-b border-red-200 px-4 py-1.5 text-xs text-red-900">
           <Shield className="h-3.5 w-3.5" />
           <span className="font-medium uppercase tracking-wide">Backoffice</span>
           <span className="text-red-700/70">·</span>
@@ -102,8 +102,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         <AdminTopbar onMenuClick={() => setSidebarOpen(true)} />
 
-        <main className="flex-1 overflow-y-auto">
-          <div className="p-6 max-w-[1600px] mx-auto">{children}</div>
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
+          <div className="p-4 sm:p-6 max-w-[1600px] mx-auto">{children}</div>
         </main>
       </div>
     </div>

@@ -37,34 +37,45 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // (migration 140), so this shell would render a page of 402s. Wait for
   // entitlements rather than guessing — a wrong bounce here would eject a
   // legitimate Kitabu Yetu user.
-  const { user, isLoading, isBackoffice } = useTenantShellGuard(
-    !entitlementsLoading && reminderOnly ? '/reminder' : null,
-  );
+  const billing = pathname === '/billing' || pathname.startsWith('/billing/');
+  const redirect =
+    !entitlements.isSuccess || billing || entitlements.has('kitabu_yetu')
+      ? null
+      : reminderOnly
+        ? '/reminder'
+        : entitlements.awaitingReminderPayment
+          ? '/reminder/subscription'
+          : '/billing';
+  const { user, isLoading, isBackoffice } = useTenantShellGuard(redirect);
 
   if (isLoading || (user && !isBackoffice && entitlementsLoading)) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500" />
+      <div className="min-h-dvh flex items-center justify-center">
+        <div
+          role="status"
+          aria-label="Loading workspace"
+          className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500"
+        />
       </div>
     );
   }
 
-  if (!user || isBackoffice) return null;
+  if (!user || isBackoffice || redirect) return null;
 
   const { workspaceModules } = entitlements;
-  const workspaceUnavailable = entitlements.isError && !entitlements.data;
+  const workspaceUnavailable = !billing && !entitlements.isSuccess;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-dvh overflow-hidden bg-background">
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         workspaceModules={workspaceModules}
         templateId={templateId}
       />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto p-4 lg:p-6">
           {workspaceUnavailable ? (
             <div role="alert" className="space-y-3">
               <p>Could not load this group’s workspace.</p>
@@ -72,7 +83,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 Retry
               </Button>
             </div>
-          ) : !canUseWorkspacePage(workspaceModules, pathname) ? (
+          ) : !billing && !canUseWorkspacePage(workspaceModules, pathname) ? (
             <div className="space-y-3">
               <h1 className="text-xl font-semibold">This module is unavailable for your group</h1>
               <Button asChild variant="outline">

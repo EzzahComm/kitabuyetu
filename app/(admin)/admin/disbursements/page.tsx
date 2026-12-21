@@ -6,6 +6,7 @@
  * approved it. Sign-off queues an M-Pesa payout. Declining releases the hold.
  */
 import { useState } from 'react';
+import { useAuth } from '@/lib/auth/context';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -33,7 +34,9 @@ const METHOD_LABEL: Record<PlatformPayoutRow['payment_method'], string> = {
 export default function AdminDisbursementsPage() {
   const { toast } = useToast();
   const { data: rows, isLoading } = useAwaitingMemberPayouts();
-  const monitor = usePendingPilotPayouts();
+  const { user } = useAuth();
+  const canApprove = user?.platformRole === 'super_admin';
+  const monitor = usePendingPilotPayouts(canApprove);
   const status = useQueryPayoutStatus();
   const approve = useApproveMemberPayout();
   const reject = useRejectMemberPayout();
@@ -106,7 +109,11 @@ export default function AdminDisbursementsPage() {
                   <Button variant="outline" onClick={() => setDecliningId(r.id)}>
                     Decline
                   </Button>
-                  <Button onClick={() => setApproving(r)} disabled={r.payment_method !== 'mpesa'}>
+                  <Button
+                    onClick={() => setApproving(r)}
+                    disabled={!canApprove || r.payment_method !== 'mpesa'}
+                    title={canApprove ? undefined : 'Only a super admin can approve disbursements'}
+                  >
                     {r.payment_method === 'mpesa' ? 'Sign off' : 'Legacy method — blocked'}
                   </Button>
                 </div>
@@ -121,7 +128,7 @@ export default function AdminDisbursementsPage() {
           Unable to load M-Pesa follow-up. A current super-admin session is required.
         </p>
       )}
-      {!!monitor.data?.length && (
+      {canApprove && !!monitor.data?.length && (
         <section aria-label="M-Pesa follow-up" className="space-y-3">
           <h2 className="text-lg font-semibold">M-Pesa follow-up</h2>
           {monitor.data.map((item) => (

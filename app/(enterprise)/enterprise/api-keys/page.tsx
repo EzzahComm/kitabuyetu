@@ -10,7 +10,7 @@ export default function EnterpriseIntegrationPage() {
         <CardHeader>
           <CardTitle>Managed integration pilot</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4 text-sm">
+        <CardContent className="space-y-4 text-sm [overflow-wrap:anywhere]">
           <p>
             Request a scoped pilot connection for plan reporting, linked-group product access and subscription updates.
           </p>

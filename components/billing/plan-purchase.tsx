@@ -46,7 +46,7 @@ const PRODUCT_REFERENCE: Record<SubscriptionProduct, string> = {
  */
 export function PlanPurchase({ product }: { product: SubscriptionProduct }) {
   const { toast } = useToast();
-  const { data: billingData, isLoading } = useBillingPlans(product);
+  const { data: billingData, isLoading, isError } = useBillingPlans(product);
   const upgradePlan = useUpgradePlan(product);
 
   const planCopy = PLAN_COPY[product];
@@ -176,7 +176,7 @@ export function PlanPurchase({ product }: { product: SubscriptionProduct }) {
                 <Button
                   className="w-full"
                   variant={isCurrent || negotiated ? 'outline' : 'default'}
-                  disabled={isCurrent || isLoading || negotiated || price == null}
+                  disabled={isCurrent || isLoading || isError || negotiated || price == null}
                   onClick={() => handleSelectPlan(plan.type)}
                 >
                   {isCurrent ? 'Current plan' : negotiated ? 'Contact sales' : 'Pay via M-Pesa'}
@@ -194,10 +194,13 @@ export function PlanPurchase({ product }: { product: SubscriptionProduct }) {
 
 /** The current plan line the page header shows above the grid. */
 export function useCurrentPlanSummary(product: SubscriptionProduct): string {
-  const { data } = useBillingPlans(product);
+  const { data, isLoading, isError } = useBillingPlans(product);
+  if (isLoading) return 'Checking your plan…';
+  if (isError) return 'Could not verify your plan. Refresh before making a payment.';
   const current = data?.current;
   if (!current?.planType) return 'No active plan — choose one below to restore access.';
   const label = `${current.planType.charAt(0).toUpperCase()}${current.planType.slice(1)}`;
   const expiry = current.expiresAt ? ` · expires ${new Date(current.expiresAt).toLocaleDateString()}` : '';
-  return `Current plan: ${label}${expiry}`;
+  const renewal = current.nextBillingDate ? ` · renewal due ${current.nextBillingDate.slice(0, 10)}` : '';
+  return `Current plan: ${label}${expiry}${renewal}`;
 }

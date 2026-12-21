@@ -22,7 +22,7 @@ export interface QuickAction {
  */
 export function QuickActions({ actions }: { actions: QuickAction[] }) {
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
       {actions.map((a) => {
         const Icon = a.icon;
         const Inner = (
@@ -35,7 +35,7 @@ export function QuickActions({ actions }: { actions: QuickAction[] }) {
             >
               <Icon size={22} />
             </span>
-            <span className="text-[11px] font-medium leading-tight text-foreground">{a.label}</span>
+            <span className="text-xs font-medium leading-tight text-foreground">{a.label}</span>
           </>
         );
         const cls = 'flex flex-col items-center gap-1.5 rounded-xl py-2 text-center transition-colors active:bg-muted';
