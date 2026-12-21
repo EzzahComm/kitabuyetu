@@ -65,3 +65,11 @@ Supersedes the mounted-form limitation above when browser session storage and We
 Chromium passed at 1280px and 390px with intercepted APIs. Checks covered reload, tab changes, edits, returning to unresolved details, new requests after success, separate officers and groups, cleanup and blocked storage. All 19 focused unit tests, TypeScript, scoped ESLint and formatting passed. No database or provider changes.
 
 Independent browser sessions and devices do not share this protection. When session storage or Web Crypto is unavailable, the form warns after an error and keeps keys in memory only. Check settlement history before retrying outside the original browser session.
+
+## Concurrent settlement requests
+
+Before the fix, three of four simultaneous submissions failed on the existing unique index. A changed amount using the original key incorrectly returned success. The index prevented duplicate rows. A transaction-scoped PostgreSQL advisory lock now serializes each group and key before lookup. Only matching officer, bank account, amount at stored precision and notes can replay the result. Other uses within the group raise HTTP 409. No migration or approval changes.
+
+In fresh local PostgreSQL with app_tenant routing and mocked payment providers, all 18 WhatsApp payment and settlement integration tests passed. Four concurrent calls returned one ID, increased reserved funds once by KES 215 and produced one initiation audit record. Changed details and a different officer were rejected. Two groups independently used the same key. Six fixture settlements across two groups had zero duplicate group/key pairs. Jest reported delayed shutdown and exited. The 19 focused unit tests, TypeScript, scoped lint and formatting passed.
+
+This covers retries that supply the same key. Independent sessions generating different keys still require settlement history review. No provider dispatch or hosted changes occurred.
