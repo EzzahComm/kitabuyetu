@@ -83,3 +83,7 @@ Production preflight now shows 272 applied of 278, zero gaps and zero unexpected
 Replayed the recorded prefix in isolated PostgreSQL, provisioned app_tenant, then applied the six pending files. All 12 offline checks, 31 restricted-role tests and 80 integration tests passed. A local logical dump restored to a separate empty database matched the recovery utility's schema fingerprint and row counts and fingerprints for all 253 application tables. This excludes hosted managed schemas, remote roles and Storage files.
 
 Production read-only checks confirmed both FIN-20261216-01 fingerprints and zero unbalanced posted journals. The pending finance decisions, subscription exceptions, unmatched callbacks and product fulfilment review remain open. Storage metadata showed private buckets with no orphaned object rows. Actual file recovery and hosted authentication still need evidence.
+
+## Dependency review
+
+Pinned already-used glob 14.0.9 across the archive and test dependency trees, patched semver 6 to 6.3.2 and aligned test-exclude with minimatch 11.0.12. No runtime package or service added. PR #336 retained the vulnerable archive dependency and was not merged. An isolated install passed npm ci with lifecycle scripts disabled, both production and full npm audits with zero findings, both archive wildcard checks, the XLSX round trip and 1,442 unit tests across 162 suites. Recheck the regular installation, full build and integration jobs on the new PR head.
