@@ -130,6 +130,12 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     {},
     { priority: 5, dedup_key: 'enterprise_outreach_inbox_sync' },
   );
+  if (process.env.ENTERPRISE_OUTREACH_SEND_ENABLED === 'true') {
+    const { hasQueuedOutreach } = await import('@/lib/services/enterprise-outreach-delivery.service');
+    queued.enterprise_outreach_delivery = (await hasQueuedOutreach())
+      ? await safe('enterprise_outreach_delivery', {}, { priority: 5, dedup_key: 'enterprise_outreach_delivery' })
+      : null;
+  }
 
   // Replaces the old lib/queue-based per-recipient campaign fan-out — claims a
   // batch of 'pending' email_campaign_recipients rows for in-flight

@@ -105,3 +105,67 @@ it('audits CEO assignment and blocks the CEO from modifying the Super Admin role
     ),
   ).toEqual([{ actor_id: administratorId }]);
 });
+
+it('queues an eligible draft only once through the explicit final approval', async () => {
+  const { officerId: authorId } = await createTestGroup('chairperson');
+  const { officerId: reviewerId } = await createTestGroup('chairperson');
+  await rawQuery("UPDATE members SET platform_role = 'super_admin' WHERE id = ANY($1::uuid[])", [
+    [authorId, reviewerId],
+  ]);
+  const author = backofficeHeaders({ userId: authorId, platformRole: 'super_admin' });
+  const reviewer = backofficeHeaders({ userId: reviewerId, platformRole: 'super_admin' });
+  const { data } = await (
+    await POST(
+      buildRequest(route, {
+        method: 'POST',
+        headers: author,
+        body: {
+          prospects: [
+            {
+              organization: 'Outreach verification',
+              email: 'outreach-verification@example.org',
+              source_url: 'https://example.org',
+              source_checked_on: '2026-12-05',
+              focus: 'savings_groups',
+            },
+          ],
+        },
+      }),
+    )
+  ).json();
+  const draft: OutreachDraft = data.drafts[0];
+  const act = (headers: Record<string, string>, body: Record<string, unknown>) =>
+    PATCH(buildRequest(route, { method: 'PATCH', headers, body: { id: draft.id, revision: draft.revision, ...body } }));
+  const sendAction = { action: 'approve_and_send' };
+  const previousFlag = process.env.ENTERPRISE_OUTREACH_SEND_ENABLED;
+  const previousPassword = process.env.ENTERPRISE_SMTP_PASSWORD;
+  try {
+    process.env.ENTERPRISE_OUTREACH_SEND_ENABLED = 'false';
+    expect((await act(reviewer, sendAction)).status).toBe(409);
+    process.env.ENTERPRISE_OUTREACH_SEND_ENABLED = 'true';
+    process.env.ENTERPRISE_SMTP_PASSWORD = 'integration-test-placeholder';
+    expect((await act(reviewer, sendAction)).status).toBe(409);
+    const eligibility = await act(reviewer, {
+      action: 'eligibility',
+      eligibility: 'eligible',
+      reason: 'Synthetic fixture for approval gate verification',
+    });
+    const { revision } = (await eligibility.json()).data;
+    expect((await act(author, { ...sendAction, revision })).status).toBe(409);
+    const approved = await act(reviewer, { ...sendAction, revision });
+    expect(approved.status).toBe(200);
+    expect((await approved.json()).data).toMatchObject({ status: 'approved', delivery_status: 'queued' });
+    expect((await act(reviewer, { ...sendAction, revision })).status).toBe(409);
+    expect(
+      await rawQuery(
+        "SELECT actor_id FROM enterprise_outreach_review_events WHERE draft_id = $1 AND action = 'approve'",
+        [draft.id],
+      ),
+    ).toEqual([{ actor_id: reviewerId }]);
+  } finally {
+    if (previousFlag === undefined) delete process.env.ENTERPRISE_OUTREACH_SEND_ENABLED;
+    else process.env.ENTERPRISE_OUTREACH_SEND_ENABLED = previousFlag;
+    if (previousPassword === undefined) delete process.env.ENTERPRISE_SMTP_PASSWORD;
+    else process.env.ENTERPRISE_SMTP_PASSWORD = previousPassword;
+  }
+});
