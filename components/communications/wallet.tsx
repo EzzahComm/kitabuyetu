@@ -84,6 +84,9 @@ const pending = (s: string) => ['initiated', 'processing', 'pending', 'confirmed
 export function WalletPage({ organization = false }: { organization?: boolean }) {
   const { user } = useAuth();
   const scope = user?.id + ':' + (isTenantUser(user) ? user.groupId : user?.organizationId);
+  if (organization && (isTenantUser(user) || !user?.organizationId)) {
+    return <p role="status">Select an organization before opening its communications wallet.</p>;
+  }
   return <Account key={scope} scope={scope} organization={organization} />;
 }
 function Account({ organization, scope }: { organization: boolean; scope: string }) {

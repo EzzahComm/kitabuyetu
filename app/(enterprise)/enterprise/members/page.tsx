@@ -44,6 +44,7 @@ export default function MembersPage() {
             setSearch(e.target.value);
             setPage(1);
           }}
+          aria-label="Search by name or phone"
           placeholder="Search by name or phone…"
           className="pl-8"
         />

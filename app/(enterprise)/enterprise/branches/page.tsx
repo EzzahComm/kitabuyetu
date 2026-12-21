@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadTable } from '@/lib/utils/download-table';
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Network, Download } from 'lucide-react';
@@ -21,7 +22,12 @@ export default function BranchesPage() {
   const [query, setQuery] = React.useState('');
   const [region, setRegion] = React.useState<string>('all');
 
-  const { data: groupsPage, isLoading } = useQuery<PaginatedResult<OrganizationGroupSummary>>({
+  const {
+    data: groupsPage,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery<PaginatedResult<OrganizationGroupSummary>>({
     queryKey: enterpriseKeys.groups(),
     queryFn: () => organizationApi.groups(),
   });
@@ -55,8 +61,25 @@ export default function BranchesPage() {
         description="Multi-branch financial visibility and comparative performance"
         breadcrumbs={[{ label: 'Portfolio', href: '/enterprise' }, { label: 'Branches' }]}
         actions={
-          <Button variant="outline" size="sm">
-            <Download className="h-4 w-4" /> Export CSV
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isError || !filtered.length}
+            onClick={() =>
+              downloadTable(
+                'visible-branches',
+                filtered.map((g) => ({
+                  Branch: g.groupName,
+                  County: g.county ?? '',
+                  Members: g.activeMemberCount,
+                  'Savings (KES)': g.totalContributions,
+                  'Loans out (KES)': g.activeLoanPortfolio,
+                  'Defaulted loans': g.defaultedLoanCount,
+                })),
+              )
+            }
+          >
+            <Download className="h-4 w-4" /> Export visible rows
           </Button>
         }
       />
@@ -68,6 +91,7 @@ export default function BranchesPage() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search branches"
             placeholder="Search branches…"
             className="pl-8"
           />
@@ -77,9 +101,10 @@ export default function BranchesPage() {
             <button
               key={r}
               type="button"
+              aria-pressed={region === r}
               onClick={() => setRegion(r)}
               className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors',
+                'rounded-full min-h-11 px-3 py-1 text-xs font-medium capitalize transition-colors',
                 region === r ? 'bg-brand-600 text-white' : 'bg-muted text-muted-foreground hover:bg-muted/70',
               )}
             >
@@ -96,6 +121,13 @@ export default function BranchesPage() {
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-10 w-full" />
               ))}
+            </div>
+          ) : isError ? (
+            <div role="alert" className="space-y-3 p-4">
+              <p>Could not load branches.</p>
+              <Button variant="outline" onClick={() => void refetch()}>
+                Retry
+              </Button>
             </div>
           ) : filtered.length === 0 ? (
             <EmptyState

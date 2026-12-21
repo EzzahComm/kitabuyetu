@@ -30,7 +30,7 @@ const DELIVERY_STYLE: Record<string, string> = {
   CANCELLED: 'text-muted-foreground',
 };
 
-const selectClass = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
+const selectClass = 'min-w-0 max-w-full h-9 rounded-md border border-input bg-background px-2 text-sm';
 
 export default function AdminActivityPage() {
   const { toast } = useToast();
@@ -128,6 +128,7 @@ export default function AdminActivityPage() {
           </select>
           <Input
             className="h-9 w-44"
+            aria-label="Transaction or reference"
             placeholder="Transaction / reference"
             value={transaction}
             onChange={(e) => (setTransaction(e.target.value), reset())}

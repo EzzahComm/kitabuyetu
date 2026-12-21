@@ -16,7 +16,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const inputId = id ?? generatedId;
 
     return (
-      <div className="w-full">
+      <div className="min-w-0 w-full">
         {label ? (
           <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-foreground">
             {label}
@@ -47,7 +47,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         </div>
 
         {error ? (
-          <p id={`${inputId}-error`} className="mt-1.5 text-sm text-destructive">
+          <p role="alert" id={`${inputId}-error`} className="mt-1.5 text-sm text-destructive">
             {error}
           </p>
         ) : helperText ? (

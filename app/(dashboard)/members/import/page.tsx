@@ -162,7 +162,11 @@ export default function MembersImportPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
-        <Link href="/members" className="text-muted-foreground hover:text-foreground mt-1">
+        <Link
+          href="/members"
+          aria-label="Back to members"
+          className="inline-grid size-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground mt-1"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <PageHeader className="flex-1" title="Import Members" />
@@ -268,7 +272,7 @@ function IdleView({ onUpload, canPreview }: { onUpload: (file: File) => void; ca
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                canPreview && inputEl.current?.click();
+                if (canPreview) inputEl.current?.click();
               }
             }}
             role="button"

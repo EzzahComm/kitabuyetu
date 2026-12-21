@@ -1,5 +1,6 @@
 'use client';
 
+import { useHasPermission } from '@/lib/auth/use-permission';
 import { Cake } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PaginatedTable, singlePage, type PaginatedTableColumn } from '@/components/shared/paginated-table';
@@ -74,6 +75,7 @@ const historyColumns: PaginatedTableColumn<BirthdayDispatch>[] = [
  * the product.
  */
 export default function ReminderBirthdaysPage() {
+  const canManage = useHasPermission('messaging.manage');
   const { toast } = useToast();
   const { data: settings, isLoading: settingsLoading } = useSmsSettings();
   const updateSettings = useUpdateSmsSettings();
@@ -113,21 +115,29 @@ export default function ReminderBirthdaysPage() {
         <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div>
             <p className="text-sm font-semibold text-foreground">
-              Automatic birthday messages {enabled ? 'are on' : 'are off'}
+              {settingsLoading
+                ? 'Checking automatic birthday messages…'
+                : !settings
+                  ? 'Birthday settings unavailable'
+                  : enabled
+                    ? 'Automatic birthday messages are on'
+                    : 'Automatic birthday messages are off'}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Sent once a year per member, each morning, using your Birthday template. Members without a date of birth
               are skipped.
             </p>
           </div>
-          <Button
-            onClick={toggle}
-            variant={enabled ? 'outline' : 'default'}
-            loading={updateSettings.isPending}
-            disabled={settingsLoading}
-          >
-            {enabled ? 'Turn off' : 'Turn on'}
-          </Button>
+          {canManage && (
+            <Button
+              onClick={toggle}
+              variant={enabled ? 'outline' : 'default'}
+              loading={updateSettings.isPending}
+              disabled={settingsLoading || !settings}
+            >
+              {enabled ? 'Turn off' : 'Turn on'}
+            </Button>
+          )}
         </CardContent>
       </Card>
 

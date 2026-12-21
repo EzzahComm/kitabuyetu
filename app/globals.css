@@ -79,15 +79,15 @@
     --card-foreground: 217 85% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 217 85% 11%;
-    --primary: 158 80% 35%; /* #12A06B — brandGreen[500] */
+    --primary: 158 80% 25%; /* Accessible green with white button text */
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 98%;
     --secondary-foreground: 217 85% 29%;
     --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted-foreground: 215 17% 39%;
     --accent: 150 50% 95%; /* #EAF8F1 — brandGreen[50] */
     --accent-foreground: 217 85% 29%;
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 74% 42%;
     --destructive-foreground: 0 0% 100%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
@@ -104,6 +104,15 @@
 
   body {
     @apply antialiased;
+  }
+
+  @media (max-width: 639px) {
+    input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='range'], [type='file']),
+    textarea,
+    select {
+      font-size: max(1rem, 16px) !important;
+      min-height: 44px;
+    }
   }
 
   ::selection {

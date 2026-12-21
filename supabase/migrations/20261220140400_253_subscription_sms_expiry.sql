@@ -77,8 +77,13 @@ BEGIN
     FROM subscriptions s
     WHERE s.group_id = p_group_id
       AND s.status = 'active' AND s.started_at <= now()
-      AND COALESCE(s.expires_at, s.next_billing_date::timestamp AT TIME ZONE 'Africa/Nairobi',
-                   'infinity'::timestamptz) + greatest(s.grace_period_days, 0) * interval '24 hours' > now()
+      AND COALESCE(LEAST(s.expires_at,
+            s.next_billing_date::timestamp AT TIME ZONE 'Africa/Nairobi'),
+            ((s.started_at AT TIME ZONE 'Africa/Nairobi') + CASE s.billing_cycle
+              WHEN 'annual' THEN interval '12 months'
+              WHEN 'biannual' THEN interval '6 months'
+              WHEN 'quarterly' THEN interval '3 months'
+              ELSE interval '1 month' END) AT TIME ZONE 'Africa/Nairobi') > now()
     HAVING count(*) > 0;
 
     IF NOT FOUND THEN

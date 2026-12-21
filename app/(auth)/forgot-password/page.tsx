@@ -98,7 +98,7 @@ export default function ForgotPasswordPage() {
             </Button>
 
             <p className="text-center text-sm text-muted-foreground">
-              <Link href="/login" className="text-brand-600 hover:underline">
+              <Link href="/login" className="text-brand-700 hover:underline">
                 Back to sign in
               </Link>
             </p>
@@ -127,9 +127,8 @@ export default function ForgotPasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-0 flex size-11 items-center justify-center top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -144,7 +143,7 @@ export default function ForgotPasswordPage() {
             </Button>
 
             <div className="flex items-center justify-between text-sm">
-              <button type="button" onClick={resendCode} className="text-brand-600 hover:underline">
+              <button type="button" onClick={resendCode} className="text-brand-700 hover:underline">
                 Resend code
               </button>
               <button

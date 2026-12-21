@@ -72,6 +72,7 @@ export default function AuditLogsPage() {
             <div className="relative flex-1 min-w-[180px] max-w-xs">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Search table name"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -82,6 +83,7 @@ export default function AuditLogsPage() {
               />
             </div>
             <select
+              aria-label="Filter by action"
               value={action}
               onChange={(e) => {
                 setAction(e.target.value);
@@ -95,6 +97,7 @@ export default function AuditLogsPage() {
               <option value="DELETE">DELETE</option>
             </select>
             <select
+              aria-label="Filter by group"
               value={groupId}
               onChange={(e) => {
                 setGroupId(e.target.value);
@@ -109,9 +112,10 @@ export default function AuditLogsPage() {
                 </option>
               ))}
             </select>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
               <Input
                 type="date"
+                aria-label="Start date"
                 value={from}
                 onChange={(e) => {
                   setFrom(e.target.value);
@@ -122,6 +126,7 @@ export default function AuditLogsPage() {
               <span className="text-xs text-muted-foreground">to</span>
               <Input
                 type="date"
+                aria-label="End date"
                 value={to}
                 onChange={(e) => {
                   setTo(e.target.value);

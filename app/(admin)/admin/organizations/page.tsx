@@ -218,6 +218,7 @@ export default function OrganizationsPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
+                aria-label="Search by name or registration"
                 placeholder="Search by name or registration…"
                 className="pl-8 h-8 text-sm"
               />

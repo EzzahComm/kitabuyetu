@@ -46,7 +46,7 @@ const THEME = {
     labelUpper: 'text-brand-blue-900/80',
     input: 'bg-white border-brand-blue-900/15 text-brand-blue-900 placeholder:text-brand-blue-900/30',
     error: 'text-red-600',
-    button: 'bg-brand-600 hover:bg-brand-700',
+    button: 'bg-brand-700 hover:bg-brand-800',
     buttonGhost: 'text-brand-blue-900/70 hover:bg-brand-50',
     link: 'text-brand-blue-900/60 hover:text-brand-700',
     eyeIcon: 'text-brand-blue-900/40 hover:text-brand-blue-900/70',
@@ -92,13 +92,19 @@ export function PasswordForm({
         </Label>
         <Input
           id="email"
+          aria-invalid={errors.email ? true : undefined}
+          aria-describedby={errors.email ? 'email-error' : undefined}
           type="email"
           autoComplete="email"
           placeholder="you@kitabuyetu.co.ke"
           className={t.input}
           {...register('email')}
         />
-        {errors.email && <p className={cn('text-xs', t.error)}>{errors.email.message}</p>}
+        {errors.email && (
+          <p role="alert" id="email-error" className={cn('text-xs', t.error)}>
+            {errors.email.message}
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5">
@@ -108,6 +114,8 @@ export function PasswordForm({
         <div className="relative">
           <Input
             id="password"
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={errors.password ? 'password-error' : undefined}
             type={showPassword ? 'text' : 'password'}
             autoComplete="current-password"
             className={cn(t.input, 'pr-10')}
@@ -116,14 +124,20 @@ export function PasswordForm({
           <button
             type="button"
             onClick={() => setShowPassword((s) => !s)}
-            className={cn('absolute right-3 top-1/2 -translate-y-1/2', t.eyeIcon)}
+            className={cn(
+              'absolute right-0 flex size-11 items-center justify-center top-1/2 -translate-y-1/2',
+              t.eyeIcon,
+            )}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            tabIndex={-1}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
-        {errors.password && <p className={cn('text-xs', t.error)}>{errors.password.message}</p>}
+        {errors.password && (
+          <p role="alert" id="password-error" className={cn('text-xs', t.error)}>
+            {errors.password.message}
+          </p>
+        )}
       </div>
 
       {chooseOtpChannel && (
@@ -238,6 +252,8 @@ export function EnrollForm({
         </Label>
         <Input
           id="code"
+          aria-invalid={errors.code ? true : undefined}
+          aria-describedby={errors.code ? 'code-error' : undefined}
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
@@ -245,7 +261,11 @@ export function EnrollForm({
           className={cn(t.input, 'text-center font-mono text-lg tracking-widest')}
           {...register('code')}
         />
-        {errors.code && <p className={cn('text-xs', t.error)}>{errors.code.message}</p>}
+        {errors.code && (
+          <p role="alert" id="code-error" className={cn('text-xs', t.error)}>
+            {errors.code.message}
+          </p>
+        )}
       </div>
 
       <div className="flex gap-2">
@@ -291,6 +311,8 @@ export function VerifyForm({
         </Label>
         <Input
           id="code"
+          aria-invalid={errors.code ? true : undefined}
+          aria-describedby={errors.code ? 'code-error' : undefined}
           inputMode={method ? 'numeric' : 'text'}
           autoComplete="one-time-code"
           autoFocus
@@ -299,7 +321,11 @@ export function VerifyForm({
           className={cn(t.input, 'text-center font-mono text-lg tracking-widest')}
           {...register('code')}
         />
-        {errors.code && <p className={cn('text-xs', t.error)}>{errors.code.message}</p>}
+        {errors.code && (
+          <p role="alert" id="code-error" className={cn('text-xs', t.error)}>
+            {errors.code.message}
+          </p>
+        )}
       </div>
 
       <div className="flex gap-2">

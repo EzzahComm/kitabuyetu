@@ -34,13 +34,14 @@ export default function ReminderMessagesPage() {
     <div className="space-y-6">
       <PageHeader title="Messages" description="Write a message now, or set one to go out on a schedule" />
 
-      <div className="flex gap-1 border-b">
+      <div className="flex flex-wrap gap-1 border-b">
         {SUB_TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             type="button"
+            aria-pressed={tab === key}
             onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+            className={`inline-flex min-h-11 items-center gap-1.5 px-2 sm:px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
               tab === key
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-muted-foreground hover:text-foreground'

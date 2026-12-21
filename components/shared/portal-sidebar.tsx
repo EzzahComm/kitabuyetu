@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ChevronDown, Search, LogOut, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -166,6 +166,30 @@ export function PortalSidebar({
   const [query, setQuery] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const v = V[variant];
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    const close = closeButton.current;
+    if (!close || !close.getClientRects().length) return;
+    const media = window.matchMedia('(min-width: 1024px)');
+    const background = document.getElementById('workspace-content')?.parentElement;
+    const sync = () => {
+      if (background) background.inert = !media.matches;
+    };
+    sync();
+    media.addEventListener('change', sync);
+    // Let the browser finish dropping focus from the now inert workspace.
+    const focusFrame = requestAnimationFrame(() => {
+      if (!media.matches) close.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      media.removeEventListener('change', sync);
+      if (background) background.inert = false;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open]);
 
   const handleLogout = async () => {
     try {
@@ -219,14 +243,24 @@ export function PortalSidebar({
 
   return (
     <>
+      <a
+        href="#workspace-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:bg-background focus:p-3"
+      >
+        Skip to content
+      </a>
       {open && <div className={cn('fixed inset-0 z-40 lg:hidden', v.overlay)} onClick={onClose} />}
 
       <aside
+        aria-label="Workspace navigation"
+        onKeyDown={(event) => {
+          if (open && event.key === 'Escape' && !event.defaultPrevented) onClose();
+        }}
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex flex-col lg:static lg:z-auto',
+          'fixed inset-y-0 left-0 z-50 flex flex-col shrink-0 max-lg:[&_a]:min-h-11 max-lg:[&_button]:min-h-11 lg:static lg:z-auto',
           v.aside,
           collapsed && widthCollapsed ? widthCollapsed : widthExpanded,
-          open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+          open ? 'translate-x-0' : 'hidden lg:flex lg:translate-x-0',
         )}
       >
         {/* Header */}
@@ -235,10 +269,11 @@ export function PortalSidebar({
           <div className={cn('flex items-center gap-1')}>
             <button
               type="button"
+              ref={closeButton}
               onClick={onClose}
               aria-label="Close sidebar"
               title="Close sidebar"
-              className={v.closeBtn}
+              className={cn(v.closeBtn, 'flex min-w-11 items-center justify-center')}
             >
               <X size={v.closeIcon} />
             </button>
@@ -262,6 +297,7 @@ export function PortalSidebar({
             <div className="relative">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Search navigation"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search navigation…"
@@ -274,7 +310,12 @@ export function PortalSidebar({
         {preNav}
 
         {/* Nav */}
-        <nav className={v.nav}>
+        <nav aria-label="Workspace" className={v.nav}>
+          {query && filtered.length === 0 && (
+            <p role="status" className="p-2 text-sm">
+              No matching pages. Try another name.
+            </p>
+          )}
           {filtered.map((section, si) => (
             <div key={section.title ?? si} className={cn(section.title && v.sectionWrap)}>
               {section.title && !collapsed && <p className={v.sectionTitle}>{section.title}</p>}
@@ -311,7 +352,10 @@ export function PortalSidebar({
                       <div key={item.label}>
                         <button
                           type="button"
-                          onClick={() => toggleGroup(item.label)}
+                          onClick={() => {
+                            if (collapsed) setCollapsed(false);
+                            if (!collapsed || !expanded) toggleGroup(item.label);
+                          }}
                           title={collapsed ? item.label : undefined}
                           aria-expanded={expanded}
                           className={cn(
@@ -339,6 +383,7 @@ export function PortalSidebar({
                                 <Link
                                   key={child.href}
                                   href={child.href}
+                                  aria-current={childActive ? 'page' : undefined}
                                   onClick={onClose}
                                   className={cn(v.link, childActive ? v.linkActive : v.linkInactive)}
                                 >
@@ -361,6 +406,8 @@ export function PortalSidebar({
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={collapsed ? item.label : undefined}
                       onClick={onClose}
                       title={collapsed ? item.label : undefined}
                       className={cn(v.link, active ? v.linkActive : v.linkInactive, collapsed && 'justify-center')}

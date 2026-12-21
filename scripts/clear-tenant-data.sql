@@ -148,7 +148,7 @@ FROM (VALUES
   (NULL::uuid, 'secretary', 'Secretary', 'Manages members and meetings', 'secretary'::member_role, 40, true, ARRAY[
     'dashboard.view','meetings.view',
     'members.view','members.manage','analytics.view','meetings.manage',
-    'messaging.send','data.import',
+    'messaging.send','messaging.view','data.import',
     'welfare.request','welfare.view','investments.view',
     'import.preview','import.commit','import.cancel',
     'messaging.templates.view','messaging.schedules.view',
@@ -157,7 +157,7 @@ FROM (VALUES
   (NULL::uuid, 'treasurer', 'Treasurer', 'Manages group finances', 'treasurer'::member_role, 60, true, ARRAY[
     'dashboard.view','meetings.view',
     'members.view','members.manage','analytics.view','meetings.manage',
-    'messaging.send','data.import',
+    'messaging.send','messaging.view','data.import',
     'contributions.view','contributions.record','loans.view','loans.approve',
     'mpesa.view','payments.request','payments.approve','expenses.approve',
     'cashbook.view','accounting.manage','reports.view','governance.view',
@@ -173,7 +173,7 @@ FROM (VALUES
   (NULL::uuid, 'chairperson', 'Chairperson', 'Group administrator', 'chairperson'::member_role, 80, true, ARRAY[
     'dashboard.view','meetings.view',
     'members.view','members.manage','analytics.view','meetings.manage',
-    'messaging.send','data.import',
+    'messaging.send','messaging.view','data.import',
     'contributions.view','contributions.record','loans.view','loans.approve',
     'mpesa.view','payments.request','payments.approve','expenses.approve',
     'cashbook.view','accounting.manage','reports.view','governance.view',

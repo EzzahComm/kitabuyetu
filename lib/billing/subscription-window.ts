@@ -2,16 +2,21 @@
 // Nairobi calendar days regardless of the database session time zone.
 export const billingToday = "(now() AT TIME ZONE 'Africa/Nairobi')::date";
 
-// An explicit expiry is authoritative. Older paid rows only recorded the
-// renewal date. Undated administrative grants retain their existing access.
-export const paidUntil = `COALESCE(s.expires_at,
+// PostgreSQL LEAST ignores a missing boundary. Neither a later renewal nor
+// a later expiry can extend access past the first recorded cutoff.
+export const paidUntil = `LEAST(s.expires_at,
   s.next_billing_date::timestamp AT TIME ZONE 'Africa/Nairobi')`;
 
-export const accessUntil = `(${paidUntil} +
-  CASE WHEN s.status = 'active' THEN greatest(s.grace_period_days, 0) ELSE 0 END * interval '24 hours')`;
+// Match main's single-cycle limit on undated records. Grace is retained on
+// renewals for finance review but does not grant access to paid features.
+export const accessUntil = `COALESCE(${paidUntil},
+  ((s.started_at AT TIME ZONE 'Africa/Nairobi') + CASE s.billing_cycle
+    WHEN 'annual' THEN interval '12 months'
+    WHEN 'biannual' THEN interval '6 months'
+    WHEN 'quarterly' THEN interval '3 months'
+    ELSE interval '1 month' END) AT TIME ZONE 'Africa/Nairobi')`;
 
-export const inSubscriptionWindow = `s.started_at <= now()
-  AND COALESCE(${accessUntil}, 'infinity'::timestamptz) > now()`;
+export const inSubscriptionWindow = `s.started_at <= now() AND ${accessUntil} > now()`;
 
 // Advance from the paid boundary, restoring the original anniversary day
 // after a short month (Jan 31 -> Feb 28 -> Mar 31).

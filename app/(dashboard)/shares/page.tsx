@@ -29,6 +29,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PaginatedTable, singlePage } from '@/components/shared/paginated-table';
 import { StatCard } from '@/components/shared/stat-card';
 import { useToast } from '@/hooks/use-toast';
+import { activeMemberOptions } from '@/lib/api/active-members';
 import { api, ApiError } from '@/lib/api/client';
 import { downloadAuthenticated } from '@/lib/utils/download';
 import type { PaginatedResult } from '@/types/db.types';
@@ -529,10 +530,9 @@ function NewTransactionDialog({
   });
   const type = useWatch({ control, name: 'type' });
 
-  // Member list for picker. Cap at 200 active members — typeahead is a P2 feature.
   const membersQ = useQuery<{ items: MemberRow[] }>({
     queryKey: ['shares', 'member-picker'],
-    queryFn: () => api.get<{ items: MemberRow[] }>('/members?status=active&limit=200'),
+    queryFn: () => activeMemberOptions<MemberRow>(),
     enabled: open,
   });
   const members = membersQ.data?.items ?? [];
@@ -607,6 +607,12 @@ function NewTransactionDialog({
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="memberId">{type === 'transfer' ? 'From member' : 'Member'}</Label>
+              {membersQ.isError && (
+                <Button type="button" variant="outline" onClick={() => membersQ.refetch()}>
+                  Retry loading members
+                </Button>
+              )}
+              {membersQ.isLoading && <p role="status">Loading members…</p>}
               <select
                 id="memberId"
                 {...register('memberId')}

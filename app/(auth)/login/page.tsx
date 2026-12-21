@@ -159,23 +159,31 @@ export default function LoginPage() {
             <Label htmlFor="identifier">Phone or email</Label>
             <Input
               id="identifier"
+              aria-invalid={errors.identifier ? true : undefined}
+              aria-describedby={errors.identifier ? 'identifier-error' : undefined}
               placeholder="0712345678 or you@example.com"
               autoComplete="username"
               {...register('identifier')}
             />
-            {errors.identifier && <p className="text-xs text-destructive">{errors.identifier.message}</p>}
+            {errors.identifier && (
+              <p role="alert" id="identifier-error" className="text-xs text-destructive">
+                {errors.identifier.message}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="password">Password</Label>
-              <Link href="/forgot-password" className="text-xs text-brand-600 hover:underline">
+              <Link href="/forgot-password" className="text-xs text-brand-700 hover:underline">
                 Forgot password?
               </Link>
             </div>
             <div className="relative">
               <Input
                 id="password"
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 className="pr-10"
@@ -184,14 +192,17 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0 flex size-11 items-center justify-center top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+            {errors.password && (
+              <p role="alert" id="password-error" className="text-xs text-destructive">
+                {errors.password.message}
+              </p>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -211,17 +222,17 @@ export default function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="text-brand-600 hover:underline font-medium">
+          <Link href="/register" className="text-brand-700 hover:underline font-medium">
             Register your group
           </Link>
         </p>
         <p className="mt-2 text-center text-sm text-muted-foreground">
           Organization staff?{' '}
-          <Link href="/enterprise/login" className="text-brand-600 hover:underline font-medium">
+          <Link href="/enterprise/login" className="text-brand-700 hover:underline font-medium">
             Sign in here
           </Link>{' '}
           · Kitabu Yetu team?{' '}
-          <Link href="/admin-login" className="text-brand-600 hover:underline font-medium">
+          <Link href="/admin-login" className="text-brand-700 hover:underline font-medium">
             Sign in here
           </Link>
         </p>

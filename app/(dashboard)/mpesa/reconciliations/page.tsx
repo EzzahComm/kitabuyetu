@@ -64,11 +64,11 @@ export default function ReconciliationsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
-        <Link href="/mpesa" className="mt-1">
-          <Button variant="ghost" size="icon" aria-label="Back to M-Pesa">
+        <Button asChild variant="ghost" size="icon" aria-label="Back to M-Pesa">
+          <Link href="/mpesa" className="mt-1">
             <ArrowLeft size={16} />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <PageHeader
           className="flex-1"
           title="Reconciliation runs"

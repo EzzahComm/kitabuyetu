@@ -207,7 +207,11 @@ export default function DataImportPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Link href="/dashboard" className="text-muted-foreground hover:text-foreground">
+        <Link
+          href="/dashboard"
+          aria-label="Back to dashboard"
+          className="inline-grid size-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <PageHeader className="flex-1" title="Data Import" />

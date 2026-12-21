@@ -85,7 +85,7 @@ function PlanGrid({ product }: { product: SubscriptionProduct }) {
                   >
                     KES {fee.toLocaleString()}
                   </span>
-                  <span className={cn('ml-1.5 text-sm', featured ? 'text-white/80' : 'text-finanza-text')}>/month</span>
+                  <span className={cn('ml-1.5 text-sm', featured ? 'text-white' : 'text-finanza-text')}>/month</span>
                 </>
               ) : (
                 <span className="font-display text-3xl font-bold text-finanza-dark">By agreement</span>
@@ -98,7 +98,7 @@ function PlanGrid({ product }: { product: SubscriptionProduct }) {
                     aria-hidden="true"
                     className={cn('mt-0.5 h-4 w-4 shrink-0', featured ? 'text-white' : 'text-brand-500')}
                   />
-                  <span className={featured ? 'text-white/90' : 'text-finanza-text'}>{item}</span>
+                  <span className={featured ? 'text-white' : 'text-finanza-text'}>{item}</span>
                 </li>
               ))}
             </ul>

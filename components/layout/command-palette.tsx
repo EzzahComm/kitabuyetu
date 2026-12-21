@@ -31,6 +31,8 @@ import { canUseWorkspacePage } from '@/lib/groups/workspace';
 import { workspaceNavLabel } from '@/lib/groups/workspace-templates';
 import { useEntitlements } from '@/hooks/use-entitlements';
 import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
+import { useHasPermission } from '@/lib/auth/use-permission';
+import { usePermissionMap } from './sidebar';
 import { useAuth } from '@/lib/auth/context';
 import { authApi } from '@/lib/api/endpoints';
 import { createCommandPalette, type CommandPaletteGroup } from '@/components/shared/command-palette';
@@ -44,6 +46,11 @@ import { createCommandPalette, type CommandPaletteGroup } from '@/components/sha
  */
 function useDashboardCommandGroups(): CommandPaletteGroup[] {
   const router = useRouter();
+  const grants = usePermissionMap();
+  const mpesa = grants['mpesa.view'];
+  const accounting = grants['accounting.manage'];
+  const investments = grants['investments.view'];
+  const canSend = useHasPermission('treasury.manage');
   const { logout, refreshToken } = useAuth();
   const { workspaceModules } = useEntitlements();
   const templateId = useWorkspaceTemplate()?.templateId ?? null;
@@ -144,6 +151,17 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
     const actions: CommandPaletteGroup = {
       heading: 'Actions',
       commands: [
+        ...(canSend
+          ? [
+              {
+                id: 'send-money',
+                label: 'Send money',
+                icon: Vault,
+                keywords: 'phone paybill till vendor',
+                run: go('/treasury?send=1'),
+              },
+            ]
+          : []),
         {
           id: 'unrouted',
           label: 'View unrouted M-Pesa payments',
@@ -175,7 +193,17 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
       ],
     };
 
+    const visible: Record<string, boolean> = {
+      mpesa,
+      treasury: mpesa,
+      accounting,
+      investments,
+      unrouted: mpesa,
+      reconcile: accounting,
+    };
+    actions.commands = actions.commands.filter(({ id }) => visible[id] !== false);
     const commands = goTo.commands
+      .filter(({ id }) => visible[id] !== false)
       .filter(({ id }) => canUseWorkspacePage(workspaceModules, `/${id}`))
       .map((command) => {
         const label = workspaceNavLabel(templateId, `/${command.id}`, command.label);
@@ -185,7 +213,7 @@ function useDashboardCommandGroups(): CommandPaletteGroup[] {
           : { ...command, label, keywords: `${command.label} ${command.keywords ?? ''}` };
       });
     return [{ ...goTo, commands }, actions];
-  }, [go, logout, refreshToken, workspaceModules, templateId]);
+  }, [mpesa, accounting, investments, canSend, go, logout, refreshToken, workspaceModules, templateId]);
 }
 
 export const { CommandPalette, openCommandPalette } = createCommandPalette(

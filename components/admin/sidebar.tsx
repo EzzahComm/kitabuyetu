@@ -131,9 +131,18 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                 if (item.href === '/admin/communications' || item.href === '/admin/approvals') return false;
                 return (
                   user?.platformRole === 'ceo' ||
-                  !['/admin/operations', '/admin/billing-admin', '/admin/marketing/enterprise-outreach'].includes(
-                    item.href,
-                  )
+                  (!item.href.startsWith('/admin/ecosystem/') &&
+                    ![
+                      '/admin/activity',
+                      '/admin/sms-pricing',
+                      '/admin/campaigns',
+                      '/admin/organization-group-links',
+                      '/admin/disbursements',
+                      '/admin/newsletter',
+                      '/admin/operations',
+                      '/admin/billing-admin',
+                      '/admin/marketing/enterprise-outreach',
+                    ].includes(item.href))
                 );
               }),
             }))

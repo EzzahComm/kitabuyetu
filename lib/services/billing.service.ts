@@ -258,16 +258,6 @@ function actorId(userId: string | undefined): string | null {
   return userId && UUID_RE.test(userId) ? userId : null;
 }
 
-/**
- * Whether this group has a general ledger at all. Only a Chama-Reminder-only
- * group does not (migration 140), so this is true for every group that predates
- * that migration.
- */
-async function hasChartOfAccounts(client: PoolClient, groupId: string): Promise<boolean> {
-  const { rows } = await client.query(`SELECT 1 FROM accounts WHERE group_id = $1 LIMIT 1`, [groupId]);
-  return rows.length > 0;
-}
-
 function invoiceDates(row: Invoice) {
   return { ...row, invoice_date: calendarDate(row.invoice_date), due_date: calendarDate(row.due_date) };
 }
@@ -606,7 +596,7 @@ export const billingService = {
   async assertMemberCap(ctx: TenantContext, client: PoolClient): Promise<void> {
     const { rows: sub } = await client.query<{ unlimited: boolean; cap: number | null }>(
       `SELECT bool_or(max_members IS NULL) AS unlimited, MAX(max_members) AS cap
-       FROM subscriptions s WHERE group_id = $1 AND status = 'active' AND ${inSubscriptionWindow}`,
+       FROM subscriptions s WHERE group_id = $1 AND status IN ('active','trial') AND ${inSubscriptionWindow}`,
       [ctx.groupId],
     );
     // No active subscription at all → aggregate over zero rows gives

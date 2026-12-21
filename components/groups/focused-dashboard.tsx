@@ -17,6 +17,7 @@ export function FocusedDashboard({
 }) {
   const template = workspaceTemplate(templateId);
   const { user } = useAuth();
+  const canSend = useHasPermission('treasury.manage');
   const canViewReports = useHasPermission('reports.view');
   const canNominate = useHasPermission('welfare.request');
   const links = modules.map((module) => ({
@@ -35,6 +36,7 @@ export function FocusedDashboard({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {[
           ...links,
+          ...(canSend ? [{ label: 'Send money', href: '/treasury?send=1' }] : []),
           { label: template?.members ?? 'Members', href: '/members' },
           ...(canViewReports ? [{ label: 'Reports', href: '/reports' }] : []),
         ].map(({ label, href }) => (

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { Search, Wallet, XCircle } from 'lucide-react';
+import { Search, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
@@ -171,6 +171,7 @@ export default function MpesaUnroutedPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
+                aria-label="Search by receipt or account ref"
                 placeholder="Search by receipt or account ref…"
                 className="pl-8 h-8 text-sm"
               />
@@ -295,6 +296,7 @@ export default function MpesaUnroutedPage() {
                       <Input
                         value={groupSearch}
                         onChange={(e) => setGroupSearch(e.target.value)}
+                        aria-label="Search group by name"
                         placeholder="Search group by name…"
                         className="h-9 text-sm"
                       />

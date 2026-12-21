@@ -237,8 +237,9 @@ export function useAdminDashboard() {
   });
 }
 
-export function useAdminRevenueTrend() {
+export function useAdminRevenueTrend(enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: ['admin', 'revenue-trend'],
     queryFn: () => adminFetch<RevenueTrend>('/api/admin/dashboard?widget=revenue_trend'),
     staleTime: 300_000,

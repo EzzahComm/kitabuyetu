@@ -18,7 +18,7 @@ const PREVIEW_COUNT = 5;
 export default function ReminderDashboardPage() {
   const { data: members } = useMembers({ page: 1, limit: 1 });
   const { data: smsBalance } = useSmsCreditBalance();
-  const { data: birthdays } = useBirthdays();
+  const { data: birthdays, isError: birthdayError, refetch: refreshBirthdays } = useBirthdays();
   const { data: settings } = useSmsSettings();
 
   const credits = smsBalance ? Math.floor(Number(smsBalance.credits)) : null;
@@ -41,12 +41,12 @@ export default function ReminderDashboardPage() {
     },
     {
       label: 'Birthdays (30d)',
-      value: upcoming.length,
+      value: birthdays ? upcoming.length : '—',
       tone: 'text-foreground',
     },
     {
       label: 'Auto-greetings',
-      value: settings?.autoSendBirthday ? 'On' : 'Off',
+      value: !settings ? '—' : settings.autoSendBirthday ? 'On' : 'Off',
       tone: settings?.autoSendBirthday ? 'text-emerald-600' : 'text-muted-foreground',
     },
   ];
@@ -74,7 +74,16 @@ export default function ReminderDashboardPage() {
         <Card>
           <CardContent className="space-y-3 py-5">
             <SectionHeader title="Coming up" subtitle="Birthdays in the next 30 days" />
-            {upcoming.length === 0 ? (
+            {birthdayError ? (
+              <div role="alert">
+                <p>Could not load birthdays.</p>
+                <Button variant="outline" onClick={() => void refreshBirthdays()}>
+                  Retry
+                </Button>
+              </div>
+            ) : !birthdays ? (
+              <p role="status">Checking birthdays…</p>
+            ) : upcoming.length === 0 ? (
               <p className="py-4 text-sm text-muted-foreground">No birthdays in the next 30 days.</p>
             ) : (
               <ul className="divide-y">

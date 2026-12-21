@@ -68,7 +68,9 @@ export const ENTITLEMENT_RULES: ReadonlyArray<readonly [string, RouteEntitlement
   ['/api/v1/website', 'open'],
   // Send the STK prompt, poll its status, and receive Safaricom's callback —
   // the actual act of paying.
-  ['/api/v1/mpesa', 'open'],
+  ['/api/v1/mpesa/stk-push', 'open'],
+  ['/api/v1/mpesa/status', 'open'],
+  ['/api/v1/mpesa/callback', 'open'],
   // The member's own self-service surface (goals, notifications, passbook,
   // wallet). Note there is no route at /api/v1/me itself.
   ['/api/v1/me', 'open'],
@@ -155,7 +157,10 @@ async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProd
  * which is why it hangs off withAuth instead.
  */
 export async function assertSubscriptionActive(req: NextRequest, auth: AuthContext): Promise<void> {
-  const required = requiredEntitlement(req.nextUrl.pathname);
+  return assertEntitlement(auth, requiredEntitlement(req.nextUrl.pathname));
+}
+
+export async function assertEntitlement(auth: AuthContext, required: RouteEntitlement): Promise<void> {
   if (required === 'open') return;
   if (EXEMPT_ROLES.includes(auth.role)) return;
 

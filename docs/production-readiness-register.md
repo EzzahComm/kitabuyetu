@@ -33,3 +33,13 @@ Full Jest unit run passed 1,433 tests in 160 suites. TypeScript passed. Another 
 ## Remaining release evidence
 
 Match the approved register, pending inventory and dependency order. Verify combined CI and CodeQL, canonical preview financial acceptance, recovery and Storage, provider evidence for proposed corrections, commercial terms and pilot ownership. Local synthetic data does not establish any of those outcomes.
+
+## Main reconciliation at 37fabbcd
+
+This supersedes the earlier #341 conflict inventory. GitHub merged #341 into main. Reused its Send Money review, separate collection flow, member pagination and scoped M-Pesa access checks. Reconciled seven local conflicts with #328, including the overlapping subscription regression test. Kept the purchased website permission check and the working notifications link.
+
+Main's paid-access policy takes precedence over the older candidate. Stored grace remains available for finance review. It no longer extends product or group SMS access. The earlier of explicit expiry and the Nairobi renewal date ends access. Undated subscriptions get one cycle. The pending 253 SMS function uses the same limits. Payment activation retains verification and anniversary calculations. The offline past-grace report remains a finance triage tool, not a list of all locked accounts. Validate exceptions and legacy data before rollout.
+
+Local evidence includes 277 migrations on fresh PostgreSQL, 12 preflight tests, 1,440 Jest unit tests, 31 restricted-role tests and TypeScript. No hosted actions. Existing-role replay, ledger reconciliation, hosted acceptance, production load and commercial exceptions remain open.
+
+All 56 Nairobi-time integration checks passed across eight suites covering payment gating, lockout, WhatsApp approvals, tenant-scoped disbursements, concurrent and replayed STK callbacks, authenticated bookkeeping and reconciliation. Integration Jest processes reported delayed shutdown and exited.
