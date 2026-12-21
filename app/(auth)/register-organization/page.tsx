@@ -121,13 +121,24 @@ export default function RegisterOrganizationPage() {
             <h3 className="text-sm font-semibold text-muted-foreground">Organization</h3>
             <div className="space-y-1.5">
               <Label htmlFor="organizationName">Organization name</Label>
-              <Input id="organizationName" {...register('organizationName')} />
-              {errors.organizationName && <p className="text-sm text-destructive">{errors.organizationName.message}</p>}
+              <Input
+                id="organizationName"
+                aria-invalid={errors.organizationName ? true : undefined}
+                aria-describedby={errors.organizationName ? 'organizationName-error' : undefined}
+                {...register('organizationName')}
+              />
+              {errors.organizationName && (
+                <p role="alert" id="organizationName-error" className="text-sm text-destructive">
+                  {errors.organizationName.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="organizationType">Type</Label>
               <select
                 id="organizationType"
+                aria-invalid={errors.organizationType ? true : undefined}
+                aria-describedby={errors.organizationType ? 'organizationType-error' : undefined}
                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
                 {...register('organizationType')}
               >
@@ -138,7 +149,11 @@ export default function RegisterOrganizationPage() {
                   </option>
                 ))}
               </select>
-              {errors.organizationType && <p className="text-sm text-destructive">{errors.organizationType.message}</p>}
+              {errors.organizationType && (
+                <p role="alert" id="organizationType-error" className="text-sm text-destructive">
+                  {errors.organizationType.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="registrationNumber">Registration number (optional)</Label>
@@ -166,19 +181,49 @@ export default function RegisterOrganizationPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="firstName">First name</Label>
-                <Input id="firstName" {...register('firstName')} />
-                {errors.firstName && <p className="text-sm text-destructive">{errors.firstName.message}</p>}
+                <Input
+                  id="firstName"
+                  aria-invalid={errors.firstName ? true : undefined}
+                  aria-describedby={errors.firstName ? 'firstName-error' : undefined}
+                  {...register('firstName')}
+                />
+                {errors.firstName && (
+                  <p role="alert" id="firstName-error" className="text-sm text-destructive">
+                    {errors.firstName.message}
+                  </p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="lastName">Last name</Label>
-                <Input id="lastName" {...register('lastName')} />
-                {errors.lastName && <p className="text-sm text-destructive">{errors.lastName.message}</p>}
+                <Input
+                  id="lastName"
+                  aria-invalid={errors.lastName ? true : undefined}
+                  aria-describedby={errors.lastName ? 'lastName-error' : undefined}
+                  {...register('lastName')}
+                />
+                {errors.lastName && (
+                  <p role="alert" id="lastName-error" className="text-sm text-destructive">
+                    {errors.lastName.message}
+                  </p>
+                )}
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="phone">Phone</Label>
-              <Input id="phone" type="tel" autoComplete="tel" {...register('phone')} placeholder="07XXXXXXXX" />
-              {errors.phone && <p className="text-sm text-destructive">{errors.phone.message}</p>}
+              <Input
+                id="phone"
+                aria-invalid={errors.phone ? true : undefined}
+                aria-describedby={errors.phone ? 'phone-error' : undefined}
+                type="tel"
+                autoComplete="tel"
+                {...register('phone')}
+                placeholder="07XXXXXXXX"
+              />
+              {errors.phone && (
+                <p role="alert" id="phone-error" className="text-sm text-destructive">
+                  {errors.phone.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="email">Work email</Label>
@@ -223,13 +268,35 @@ export default function RegisterOrganizationPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
-                <Input id="password" type="password" autoComplete="new-password" {...register('password')} />
-                {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
+                <Input
+                  id="password"
+                  aria-invalid={errors.password ? true : undefined}
+                  aria-describedby={errors.password ? 'password-error' : undefined}
+                  type="password"
+                  autoComplete="new-password"
+                  {...register('password')}
+                />
+                {errors.password && (
+                  <p role="alert" id="password-error" className="text-sm text-destructive">
+                    {errors.password.message}
+                  </p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="confirm">Confirm password</Label>
-                <Input id="confirm" type="password" autoComplete="new-password" {...register('confirm')} />
-                {errors.confirm && <p className="text-sm text-destructive">{errors.confirm.message}</p>}
+                <Input
+                  id="confirm"
+                  aria-invalid={errors.confirm ? true : undefined}
+                  aria-describedby={errors.confirm ? 'confirm-error' : undefined}
+                  type="password"
+                  autoComplete="new-password"
+                  {...register('confirm')}
+                />
+                {errors.confirm && (
+                  <p role="alert" id="confirm-error" className="text-sm text-destructive">
+                    {errors.confirm.message}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -240,7 +307,7 @@ export default function RegisterOrganizationPage() {
 
           <p className="text-center text-sm text-muted-foreground">
             Already have an Enterprise account?{' '}
-            <Link href="/enterprise/login" className="font-medium text-brand-600 hover:underline">
+            <Link href="/enterprise/login" className="font-medium text-brand-700 hover:underline">
               Sign in
             </Link>
           </p>

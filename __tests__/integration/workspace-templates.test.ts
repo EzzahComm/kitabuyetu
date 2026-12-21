@@ -1,5 +1,4 @@
 import { GET, PATCH } from '@/app/api/v1/settings/workspace/route';
-import { __resetSubscriptionCache } from '@/lib/auth/subscription-gate';
 import { authHeaders, buildRequest } from './helpers/request';
 import { createTestGroup } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
@@ -24,7 +23,6 @@ async function modules(group: Group) {
 }
 beforeEach(async () => {
   await resetDatabase();
-  __resetSubscriptionCache();
 });
 afterEach(async () => {
   await rollout([]);

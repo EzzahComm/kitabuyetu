@@ -129,6 +129,7 @@ export default function ReminderMembersPage() {
       />
 
       <Input
+        aria-label="Search by name or phone"
         placeholder="Search by name or phone…"
         value={search}
         onChange={(e) => {

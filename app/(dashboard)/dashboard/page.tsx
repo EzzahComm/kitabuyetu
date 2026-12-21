@@ -14,7 +14,6 @@ import {
   UserX,
   Wallet,
   Smartphone,
-  Plus,
   PiggyBank,
   TrendingDown,
   CalendarClock,
@@ -99,11 +98,12 @@ function TaskRow({ icon: Icon, tone, count, label, preview, href, cta, onAction,
       size="sm"
       variant="outline"
       className={`h-7 text-xs ${c.btn} shrink-0`}
+      asChild={!!href && !loading}
       onClick={onAction}
       loading={loading}
       disabled={loading}
     >
-      {cta}
+      {href && !loading ? <Link href={href}>{cta}</Link> : cta}
     </Button>
   );
   return (
@@ -115,7 +115,7 @@ function TaskRow({ icon: Icon, tone, count, label, preview, href, cta, onAction,
             <span className="font-bold">{count}</span> {label}
           </p>
         </div>
-        {href ? <Link href={href}>{button}</Link> : button}
+        {button}
       </div>
       {preview && preview.length > 0 && (
         <div className="mt-2 space-y-0.5">
@@ -144,6 +144,10 @@ export default function DashboardPage() {
   // used to surface as a scary "data couldn't load" banner leaking a raw
   // permission string (e.g. "Missing permission 'mpesa.view'") for a
   // perfectly normal, permanent state that a retry will never fix.
+  const canRecord = useHasPermission('contributions.record');
+  const canManageMembers = useHasPermission('members.manage');
+  const canViewLoans = useHasPermission('loans.view');
+  const canSend = useHasPermission('treasury.manage');
   const canViewMpesa = useHasPermission('mpesa.view');
   const canViewAnalytics = useHasPermission('analytics.view');
   const canViewReports = useHasPermission('reports.view');
@@ -295,6 +299,7 @@ export default function DashboardPage() {
   // (income-type, so the trial balance already presents it as a positive).
   const externalFunding = Number((trialBalance ?? []).find((l) => l.accountCode === '4005')?.netBalance ?? 0);
 
+  const taskError = errPendingLoans || errWelfare || errUnrouted || errNonContrib;
   const taskCount = unroutedList.length + pendingLoanList.length + pendingWelfareList.length + (nonContrib?.count ?? 0);
 
   const totalSavings = Number(execSummary?.contributions.totalAmount ?? 0);
@@ -305,11 +310,18 @@ export default function DashboardPage() {
   const upcomingRepaymentList = upcomingRepayments ?? [];
 
   const quickActions: QuickAction[] = [
-    { label: 'Record contribution', icon: ReceiptText, href: '/contributions', tint: 'bg-green-50 text-green-600' },
-    { label: 'Disburse loan', icon: Landmark, href: '/loans', tint: 'bg-blue-50 text-blue-600' },
-    { label: 'Receive repayment', icon: HandCoins, href: '/loans', tint: 'bg-blue-50 text-blue-600' },
-    { label: 'Send money', icon: Smartphone, onClick: () => setStkOpen(true), tint: 'bg-purple-50 text-purple-600' },
-    { label: 'Add member', icon: UserPlus, href: '/members', tint: 'bg-amber-50 text-amber-600' },
+    ...(canViewContributions
+      ? [{ label: 'Contributions', icon: ReceiptText, href: '/contributions', tint: 'bg-green-50 text-green-600' }]
+      : []),
+    ...(canViewLoans
+      ? [{ label: 'Loans & repayments', icon: Landmark, href: '/loans', tint: 'bg-blue-50 text-blue-600' }]
+      : []),
+    ...(canSend
+      ? [{ label: 'Send money', icon: HandCoins, href: '/treasury?send=1', tint: 'bg-purple-50 text-purple-600' }]
+      : []),
+    ...(canManageMembers
+      ? [{ label: 'Manage members', icon: UserPlus, href: '/members', tint: 'bg-amber-50 text-amber-600' }]
+      : []),
     ...(canViewWelfare ? [{ label: 'Welfare', icon: Heart, href: '/welfare', tint: 'bg-red-50 text-red-600' }] : []),
   ];
 
@@ -335,17 +347,11 @@ export default function DashboardPage() {
         title={user ? `Welcome back, ${user.firstName}` : 'Dashboard'}
         description={isTenantUser(user) ? user.groupName : 'Financial overview'}
         actions={
-          <>
-            {/* Opens the in-dashboard STK Push flow — no page navigation. */}
-            <Button size="sm" className="gap-1.5 h-9" onClick={() => setStkOpen(true)}>
-              <Smartphone size={15} /> Request payment
+          canRecord && (
+            <Button size="sm" className="gap-1.5" onClick={() => setStkOpen(true)}>
+              <Smartphone size={15} /> Collect via M-Pesa
             </Button>
-            <Link href="/contributions">
-              <Button size="sm" variant="outline" className="gap-1.5 h-9">
-                <Plus size={15} /> Record
-              </Button>
-            </Link>
-          </>
+          )
         }
       />
 
@@ -400,7 +406,7 @@ export default function DashboardPage() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
-            <AlertCircle size={16} className={taskCount > 0 ? 'text-orange-500' : 'text-green-500'} />
+            <AlertCircle size={16} className={taskError || taskCount > 0 ? 'text-orange-500' : 'text-green-500'} />
             Needs you now
             {taskCount > 0 && (
               <Badge variant="warning" className="ml-1">
@@ -410,7 +416,11 @@ export default function DashboardPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {taskCount === 0 ? (
+          {taskCount === 0 && taskError ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Some tasks could not be checked. Refresh to try again.
+            </p>
+          ) : taskCount === 0 ? (
             <div className="flex flex-col items-center py-8 gap-2 text-center">
               <CheckCircle2 size={28} className="text-green-500" />
               <p className="text-sm text-muted-foreground">All clear — nothing needs your attention</p>
@@ -496,7 +506,7 @@ export default function DashboardPage() {
           <Link href="/accounting" className="block group">
             <StatCard
               title="Cash / M-Pesa"
-              value={formatKES(cashBalance)}
+              value={errTrialBalance ? '—' : formatKES(cashBalance)}
               icon={Wallet}
               className="transition-colors group-hover:border-primary/40"
             />
@@ -506,8 +516,12 @@ export default function DashboardPage() {
           <Link href="/welfare" className="block group">
             <StatCard
               title="Welfare fund"
-              value={formatKES(welfareBalance)}
-              description={`${pendingWelfareList.length} pending request${pendingWelfareList.length !== 1 ? 's' : ''}`}
+              value={errPool ? '—' : formatKES(welfareBalance)}
+              description={
+                errWelfare
+                  ? 'Requests unavailable'
+                  : `${pendingWelfareList.length} pending request${pendingWelfareList.length !== 1 ? 's' : ''}`
+              }
               icon={Heart}
               className="transition-colors group-hover:border-primary/40"
             />
@@ -517,7 +531,7 @@ export default function DashboardPage() {
           <Link href="/treasury" className="block group">
             <StatCard
               title="External funding"
-              value={formatKES(externalFunding)}
+              value={errTrialBalance ? '—' : formatKES(externalFunding)}
               description="From partner organizations"
               icon={Landmark}
               className="transition-colors group-hover:border-primary/40"
@@ -527,7 +541,7 @@ export default function DashboardPage() {
         <Link href="/members" className="block group">
           <StatCard
             title="Members"
-            value={String(totalMembers)}
+            value={errMembers ? '—' : String(totalMembers)}
             icon={Users}
             className="transition-colors group-hover:border-primary/40"
           />
@@ -537,7 +551,7 @@ export default function DashboardPage() {
             <Link href="/contributions" className="block group">
               <StatCard
                 title="Total savings"
-                value={formatKES(totalSavings)}
+                value={errExecSummary ? '—' : formatKES(totalSavings)}
                 description="All-time contributions"
                 icon={PiggyBank}
                 className="transition-colors group-hover:border-primary/40"
@@ -546,7 +560,7 @@ export default function DashboardPage() {
             <Link href="/loans" className="block group">
               <StatCard
                 title="Outstanding loans"
-                value={formatKES(outstandingLoans)}
+                value={errExecSummary ? '—' : formatKES(outstandingLoans)}
                 icon={TrendingDown}
                 className="transition-colors group-hover:border-primary/40"
               />
@@ -554,7 +568,7 @@ export default function DashboardPage() {
             <Link href="/contributions" className="block group">
               <StatCard
                 title="This month's contributions"
-                value={formatKES(thisMonthContribs)}
+                value={errExecSummary ? '—' : formatKES(thisMonthContribs)}
                 icon={ReceiptText}
                 className="transition-colors group-hover:border-primary/40"
               />
@@ -572,7 +586,9 @@ export default function DashboardPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {upcomingRepaymentList.length === 0 ? (
+          {errUpcoming ? (
+            <p role="status">Repayments are unavailable.</p>
+          ) : upcomingRepaymentList.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">No repayments due</p>
           ) : (
             <div className="space-y-3">
@@ -597,15 +613,17 @@ export default function DashboardPage() {
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">Recent Contributions</CardTitle>
-            <Link href="/contributions">
-              <Button variant="ghost" size="sm" className="text-xs h-7 gap-1">
+            <Button asChild variant="ghost" size="sm" className="text-xs h-7 gap-1">
+              <Link href="/contributions">
                 View all <ArrowRight size={12} />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
-          {recentContribs.length === 0 ? (
+          {errContribs ? (
+            <p role="status">Contributions are unavailable.</p>
+          ) : recentContribs.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">No contributions yet</p>
           ) : (
             <div className="space-y-3">

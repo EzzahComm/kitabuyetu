@@ -128,6 +128,7 @@ export default function AdminActivityPage() {
           </select>
           <Input
             className="h-9 w-44"
+            aria-label="Transaction or reference"
             placeholder="Transaction / reference"
             value={transaction}
             onChange={(e) => (setTransaction(e.target.value), reset())}

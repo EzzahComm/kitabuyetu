@@ -34,8 +34,8 @@ interface SearchTriggerProps {
 export function SearchTrigger({ onOpen, placeholder, variant, className }: SearchTriggerProps) {
   const v = V[variant];
   return (
-    <div className={cn('max-w-md flex-1', className)}>
-      <button type="button" onClick={onOpen} className={v.btn}>
+    <div className={cn('max-w-md min-w-0 flex-1', className)}>
+      <button type="button" onClick={onOpen} aria-label={placeholder} className={cn(v.btn, 'max-sm:min-h-11')}>
         <Search size={14} className={v.icon} />
         <span className={v.text}>{placeholder}</span>
         <kbd className={v.kbd}>⌘K</kbd>

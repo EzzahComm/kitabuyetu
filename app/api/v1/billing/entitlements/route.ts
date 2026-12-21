@@ -1,3 +1,4 @@
+import { CURRENT_SUBSCRIPTION_SQL } from '@/lib/auth/subscription-period';
 import type { WorkspaceModules } from '@/lib/groups/workspace';
 export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       const [subs, group] = await Promise.all([
         db.query<{ product: SubscriptionProduct }>(
           `SELECT DISTINCT product FROM subscriptions
-           WHERE group_id = $1 AND status IN ('active', 'trial')
+           WHERE group_id = $1 AND ${CURRENT_SUBSCRIPTION_SQL}
            ORDER BY product`,
           [auth.groupId],
         ),

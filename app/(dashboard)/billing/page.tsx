@@ -2,6 +2,7 @@
 import { DocumentHistory } from '@/components/billing/document-history';
 
 import { useState, useCallback } from 'react';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import { useHasPermission } from '@/lib/auth/use-permission';
 import Link from 'next/link';
 import { MessageSquare } from 'lucide-react';
@@ -22,10 +23,12 @@ const SMS_TOPUP_PRESETS = [500, 1000, 2500, 5000];
 const LOW_SMS_CREDITS_THRESHOLD = 50;
 
 export default function BillingPage() {
+  const { has } = useEntitlements();
+  const subscribed = has('kitabu_yetu');
   const canManageBilling = useHasPermission('billing.manage');
   const { toast } = useToast();
   const qc = useQueryClient();
-  const { data: smsBalance, isLoading: smsBalanceLoading } = useSmsCreditBalance();
+  const { data: smsBalance, isLoading: smsBalanceLoading } = useSmsCreditBalance(subscribed);
 
   const [topupAmount, setTopupAmount] = useState<number>(SMS_TOPUP_PRESETS[0]);
 
@@ -65,9 +68,6 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <Button asChild variant="outline">
-        <a href="/communications">Communications wallet</a>
-      </Button>
       <PageHeader
         title="Billing"
         description={useCurrentPlanSummary('kitabu_yetu')}
@@ -82,84 +82,92 @@ export default function BillingPage() {
 
       <PlanPurchase product="kitabu_yetu" />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Changi$ha fundraising</CardTitle>
-          <CardDescription>
-            Run public fundraising campaigns for your group. A Changi$ha plan is needed to create or launch a campaign.
-          </CardDescription>
-        </CardHeader>
-        <CardFooter>
+      {subscribed && (
+        <>
           <Button asChild variant="outline">
-            <Link href="/billing/changisha">View Changi$ha plans</Link>
+            <a href="/communications">Communications wallet</a>
           </Button>
-        </CardFooter>
-      </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Changi$ha fundraising</CardTitle>
+              <CardDescription>
+                Run public fundraising campaigns for your group. A Changi$ha plan is needed to create or launch a
+                campaign.
+              </CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button asChild variant="outline">
+                <Link href="/billing/changisha">View Changi$ha plans</Link>
+              </Button>
+            </CardFooter>
+          </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <MessageSquare size={16} className="text-brand-500" />
-              SMS Credits
-            </CardTitle>
-            <CardDescription>Used for member notifications, reminders, and bulk campaigns.</CardDescription>
-          </div>
-          {smsLow && <Badge variant="warning">Low balance</Badge>}
-        </CardHeader>
-        <CardContent>
-          {smsBalanceLoading ? (
-            <div className="h-8 w-40 bg-muted rounded animate-pulse" />
-          ) : (
-            <>
-              <p className="text-2xl font-bold text-foreground">
-                KES {smsKesValue != null ? smsKesValue.toFixed(2) : '0.00'}
-                <span className="text-sm font-normal text-muted-foreground ml-2">
-                  ({smsCredits != null ? smsCredits.toFixed(0) : '0'} purchased
-                  {smsRate != null ? ` · KES ${smsRate.toFixed(2)}/credit` : ''})
-                </span>
-              </p>
-              {/* The plan's BUNDLED messages, a separate pool from purchased
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <MessageSquare size={16} className="text-brand-500" />
+                  SMS Credits
+                </CardTitle>
+                <CardDescription>Used for member notifications, reminders, and bulk campaigns.</CardDescription>
+              </div>
+              {smsLow && <Badge variant="warning">Low balance</Badge>}
+            </CardHeader>
+            <CardContent>
+              {smsBalanceLoading ? (
+                <div className="h-8 w-40 bg-muted rounded animate-pulse" />
+              ) : (
+                <>
+                  <p className="text-2xl font-bold text-foreground">
+                    KES {smsKesValue != null ? smsKesValue.toFixed(2) : '0.00'}
+                    <span className="text-sm font-normal text-muted-foreground ml-2">
+                      ({smsCredits != null ? smsCredits.toFixed(0) : '0'} purchased
+                      {smsRate != null ? ` · KES ${smsRate.toFixed(2)}/credit` : ''})
+                    </span>
+                  </p>
+                  {/* The plan's BUNDLED messages, a separate pool from purchased
                   top-ups and drawn from first. Showing only the purchased
                   balance made a group that had just paid for a plan including
                   50 SMS believe its package came with none. */}
-              {smsBalance && smsBalance.allowanceIncluded > 0 && (
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Plan allowance:{' '}
-                  <span className="font-medium text-foreground">
-                    {smsBalance.allowanceRemaining} of {smsBalance.allowanceIncluded}
-                  </span>{' '}
-                  messages left this month
-                </p>
+                  {smsBalance && smsBalance.allowanceIncluded > 0 && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Plan allowance:{' '}
+                      <span className="font-medium text-foreground">
+                        {smsBalance.allowanceRemaining} of {smsBalance.allowanceIncluded}
+                      </span>{' '}
+                      messages left this month
+                    </p>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </CardContent>
-        <CardFooter className="flex flex-wrap items-center gap-2">
-          {SMS_TOPUP_PRESETS.map((amt) => (
-            <Button
-              key={amt}
-              type="button"
-              size="sm"
-              variant={topupAmount === amt ? 'default' : 'outline'}
-              onClick={() => setTopupAmount(amt)}
-            >
-              KES {amt.toLocaleString()}
-            </Button>
-          ))}
-          <Input
-            type="number"
-            min={1}
-            value={topupAmount}
-            onChange={(e) => setTopupAmount(Number(e.target.value))}
-            className="w-28 h-9"
-          />
-          <Button className="ml-auto" onClick={handleBuySmsCredits}>
-            Buy via M-Pesa
-          </Button>
-        </CardFooter>
-      </Card>
-
+            </CardContent>
+            <CardFooter className="flex flex-wrap items-center gap-2">
+              {SMS_TOPUP_PRESETS.map((amt) => (
+                <Button
+                  key={amt}
+                  type="button"
+                  size="sm"
+                  variant={topupAmount === amt ? 'default' : 'outline'}
+                  onClick={() => setTopupAmount(amt)}
+                >
+                  KES {amt.toLocaleString()}
+                </Button>
+              ))}
+              <Input
+                type="number"
+                aria-label="SMS credits to buy"
+                min={1}
+                value={topupAmount}
+                onChange={(e) => setTopupAmount(Number(e.target.value))}
+                className="w-28 h-9"
+              />
+              <Button className="ml-auto" onClick={handleBuySmsCredits}>
+                Buy via M-Pesa
+              </Button>
+            </CardFooter>
+          </Card>
+        </>
+      )}
       <DocumentHistory portal="group" />
       <MpesaPayDialog checkout={topupCheckout} />
     </div>

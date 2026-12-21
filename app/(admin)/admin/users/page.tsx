@@ -159,6 +159,7 @@ export default function UsersPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
+                aria-label="Search by name, email, or phone"
                 placeholder="Search by name, email, or phone…"
                 className="pl-8 h-8 text-sm"
               />

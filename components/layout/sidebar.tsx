@@ -40,9 +40,7 @@ import { BrandLockup } from '@/components/branding/BrandLockup';
 import { PortalSidebar, type PortalNavItem, type PortalNavSection } from '@/components/shared/portal-sidebar';
 import { GroupSwitcher } from './group-switcher';
 
-/** Local-only field: a nav item with `requires` is rendered disabled (same
- *  treatment as `soon`, minus the badge) for anyone lacking that permission —
- *  it never reaches PortalSidebar, which has no permission concept. */
+/** Filter restricted links at every depth before rendering the navigation. */
 type ConfigNavItem = Omit<PortalNavItem, 'children'> & {
   requires?: string;
   children?: ConfigNavItem[];
@@ -143,7 +141,7 @@ interface SidebarProps {
 
 // Every `requires` value used in NAV above needs its own hook call (rules of
 // hooks forbid calling useHasPermission in a loop), resolved into this map.
-function usePermissionMap(): Record<string, boolean> {
+export function usePermissionMap(): Record<string, boolean> {
   return {
     'mpesa.view': useHasPermission('mpesa.view'),
     'accounting.manage': useHasPermission('accounting.manage'),
@@ -158,11 +156,12 @@ function resolveNav(
   modules: WorkspaceModules,
   templateId: WorkspaceTemplateId | null,
 ): PortalNavSection[] {
-  const allowed = (item: ConfigNavItem) => canUseWorkspacePage(modules, item.href);
+  const allowed = (item: ConfigNavItem) =>
+    canUseWorkspacePage(modules, item.href) && (!item.requires || granted[item.requires]);
   const resolveItem = (item: ConfigNavItem): PortalNavItem => ({
     ...item,
     label: workspaceNavLabel(templateId, item.href, item.label),
-    disabled: item.disabled || (item.requires ? !granted[item.requires] : false),
+
     children: item.children?.filter(allowed).map(resolveItem),
   });
   return sections.map((s) => ({

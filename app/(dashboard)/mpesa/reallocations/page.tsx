@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
+import { activeMemberOptions } from '@/lib/api/active-members';
 import { api, ApiError } from '@/lib/api/client';
 import { formatKES, formatDate } from '@/lib/utils';
 import type { PaginatedResult } from '@/types/db.types';
@@ -93,9 +94,9 @@ export default function ReallocationsPage() {
     queryFn: () => api.get<PaginatedResult<ContributionRow>>('/contributions?limit=100'),
     enabled: creating,
   });
-  const { data: membersData } = useQuery<PaginatedResult<MemberRow>>({
+  const membersQ = useQuery<{ items: MemberRow[] }>({
     queryKey: ['mpesa', 'reallocations', 'members'],
-    queryFn: () => api.get<PaginatedResult<MemberRow>>('/members?status=active&limit=200'),
+    queryFn: () => activeMemberOptions<MemberRow>(),
     enabled: creating,
   });
 
@@ -106,7 +107,7 @@ export default function ReallocationsPage() {
   const correctable = (contribData?.items ?? []).filter(
     (c) => c.status === 'completed' && c.payment_method === 'mpesa' && c.mpesa_receipt_number && c.payment_id,
   );
-  const members = membersData?.items ?? [];
+  const members = membersQ.data?.items ?? [];
   const chosen = correctable.find((c) => c.id === contributionId);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['mpesa', 'reallocations'] });
@@ -186,11 +187,11 @@ export default function ReallocationsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
-        <Link href="/mpesa" className="mt-1">
-          <Button variant="ghost" size="icon" aria-label="Back to M-Pesa">
+        <Button asChild variant="ghost" size="icon" aria-label="Back to M-Pesa">
+          <Link href="/mpesa" className="mt-1">
             <ArrowLeft size={16} />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <PageHeader
           className="flex-1"
           title="Payment corrections"
@@ -292,8 +293,15 @@ export default function ReallocationsPage() {
               </select>
             </div>
             <div className="space-y-1">
-              <Label>Move to member</Label>
+              <Label htmlFor="target-member">Move to member</Label>
+              {membersQ.isError && (
+                <Button type="button" variant="outline" onClick={() => membersQ.refetch()}>
+                  Retry loading members
+                </Button>
+              )}
+              {membersQ.isLoading && <p role="status">Loading members…</p>}
               <select
+                id="target-member"
                 value={toMemberId}
                 onChange={(e) => setToMemberId(e.target.value)}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"

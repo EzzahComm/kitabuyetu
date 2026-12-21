@@ -23,6 +23,7 @@
  * environment whose seeds predate the flag. A row that exists is honored
  * exactly. Opt-in pilots can explicitly disable the missing-key fallback.
  */
+import { CURRENT_SUBSCRIPTION_SQL } from '@/lib/auth/subscription-period';
 import { createHash } from 'crypto';
 import type { PoolClient } from 'pg';
 import { withDb, type TenantContext } from '@/lib/db';
@@ -83,7 +84,7 @@ export async function isFeatureEnabled(
         // need the same gate, and nothing here is product-specific.
         const { rows: subs } = await client.query<{ plan_type: string }>(
           `SELECT plan_type FROM subscriptions
-           WHERE group_id = $1 AND status IN ('active', 'trial')`,
+           WHERE group_id = $1 AND ${CURRENT_SUBSCRIPTION_SQL}`,
           [scope.groupId],
         );
         const bestRank = subs.reduce((best, s) => Math.max(best, PLAN_RANK[s.plan_type] ?? -1), -1);

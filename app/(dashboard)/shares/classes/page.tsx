@@ -128,7 +128,11 @@ export default function ShareClassesPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Link href="/shares" className="text-muted-foreground hover:text-foreground">
+        <Link
+          href="/shares"
+          aria-label="Back to shares"
+          className="inline-grid size-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <PageHeader

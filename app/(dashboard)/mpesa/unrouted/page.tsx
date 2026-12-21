@@ -81,11 +81,11 @@ export default function UnroutedPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Link href="/mpesa">
-          <Button variant="ghost" size="icon" aria-label="Back to M-Pesa">
+        <Button asChild variant="ghost" size="icon" aria-label="Back to M-Pesa">
+          <Link href="/mpesa">
             <ArrowLeft size={16} />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <PageHeader
           title="Unrouted receipts"
           description="Provider-confirmed receipts that could not be matched automatically. They cannot be manually posted as contributions."

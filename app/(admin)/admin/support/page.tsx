@@ -163,6 +163,7 @@ export default function SupportPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
+                aria-label="Search by subject or ticket #"
                 placeholder="Search by subject or ticket #…"
                 className="pl-8 h-8 text-sm"
               />

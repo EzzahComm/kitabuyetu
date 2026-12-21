@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu, Bell } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import Link from 'next/link';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useAuth } from '@/lib/auth/context';
 import { openCommandPalette } from '@/components/layout/command-palette';
@@ -19,8 +19,9 @@ export function TopBar({ onMenuClick }: TopBarProps) {
   return (
     <header className="h-16 border-b bg-background flex items-center gap-4 px-4 lg:px-6">
       <button
+        aria-label="Open menu"
         onClick={onMenuClick}
-        className="lg:hidden p-2 -ml-2 rounded-md text-muted-foreground hover:text-foreground"
+        className="lg:hidden min-h-11 min-w-11 p-2 -ml-2 rounded-md text-muted-foreground hover:text-foreground"
       >
         <Menu size={20} />
       </button>
@@ -29,9 +30,13 @@ export function TopBar({ onMenuClick }: TopBarProps) {
       <SearchTrigger variant="dashboard" onOpen={openCommandPalette} placeholder="Search or jump to…" />
 
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" className="relative">
+        <Link
+          href="/me/notifications"
+          aria-label="Notifications"
+          className="grid size-11 place-items-center rounded-md hover:bg-accent"
+        >
           <Bell size={18} />
-        </Button>
+        </Link>
         <Avatar className="h-8 w-8">
           <AvatarFallback className="bg-brand-500 text-white text-xs font-semibold">{initials}</AvatarFallback>
         </Avatar>

@@ -106,22 +106,28 @@ export default function MpesaPage() {
         description={`${data?.total ?? 0} records`}
         actions={
           <>
-            <Link href="/mpesa/unrouted">
-              <Button variant="outline" size="sm">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/mpesa/unrouted">
                 <Inbox size={15} className="mr-2" /> Unrouted
-              </Button>
-            </Link>
-            <Link href="/mpesa/reallocations">
-              <Button variant="outline" size="sm">
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/mpesa/reallocations">
                 <ArrowRightLeft size={15} className="mr-2" /> Corrections
-              </Button>
-            </Link>
-            <Link href="/mpesa/reconciliations">
-              <Button variant="outline" size="sm">
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/mpesa/reconciliations">
                 <AlertTriangle size={15} className="mr-2" /> Reconciliations
-              </Button>
-            </Link>
-            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Refresh M-Pesa transactions"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
               <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} />
             </Button>
           </>

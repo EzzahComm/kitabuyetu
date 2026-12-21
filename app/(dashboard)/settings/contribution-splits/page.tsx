@@ -113,11 +113,11 @@ export default function ContributionSplitsPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="flex items-center gap-3">
-        <Link href="/settings">
-          <Button variant="ghost" size="icon" aria-label="Back to settings">
+        <Button asChild variant="ghost" size="icon" aria-label="Back to settings">
+          <Link href="/settings">
             <ArrowLeft size={16} />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <PageHeader
           title="Contribution splits"
           description="Auto-allocate incoming M-Pesa contributions across ledger accounts."

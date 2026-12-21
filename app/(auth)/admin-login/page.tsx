@@ -32,7 +32,7 @@ export default function AdminLoginPage() {
     useBackofficeLogin('platform', '/admin');
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4">
+    <div className="rounded-xl bg-slate-950 p-4 sm:p-6">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-between text-sm text-slate-400">
           <Link href="/login" className="inline-flex items-center gap-1 hover:text-slate-200">
@@ -125,7 +125,7 @@ export default function AdminLoginPage() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-center text-xs text-slate-400">
           Activity in this portal is logged. Unauthorised access is prosecutable.
         </p>
       </div>

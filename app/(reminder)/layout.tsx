@@ -162,7 +162,7 @@ export default function ReminderLayout({ children }: { children: React.ReactNode
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+      <div className="flex min-h-dvh items-center justify-center bg-muted/30">
         <div className="text-center">
           <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
           <p className="text-sm text-muted-foreground">Loading Chama Reminder…</p>
@@ -176,7 +176,7 @@ export default function ReminderLayout({ children }: { children: React.ReactNode
     : '?';
 
   return (
-    <div className="flex h-screen overflow-hidden bg-muted/30">
+    <div className="flex h-dvh overflow-hidden bg-muted/30">
       <PortalSidebar
         open={open}
         onClose={() => setOpen(false)}
@@ -221,7 +221,7 @@ export default function ReminderLayout({ children }: { children: React.ReactNode
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[1200px] p-4 lg:p-6">{children}</div>
         </main>
       </div>

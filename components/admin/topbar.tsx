@@ -3,8 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
-import { Bell, Menu, ChevronDown, CircleCheck, CircleAlert, Activity, LogOut, Settings, Sun, Moon } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Menu, ChevronDown, Activity, LogOut, Settings, Sun, Moon } from 'lucide-react';
+
 import { useAuth } from '@/lib/auth/context';
 import { authApi } from '@/lib/api/endpoints';
 import { openCommandPalette } from '@/components/admin/command-palette';
@@ -17,8 +17,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-
-const STATUS = { label: 'All systems operational', ok: true };
 
 interface AdminTopbarProps {
   onMenuClick: () => void;
@@ -47,10 +45,11 @@ export function AdminTopbar({ onMenuClick }: AdminTopbarProps) {
   };
 
   return (
-    <header className="h-14 border-b border-border bg-background flex items-center px-4 gap-4 shrink-0">
+    <header className="h-14 border-b border-border bg-background flex items-center px-2 gap-1 sm:px-4 sm:gap-4 shrink-0 [&_button]:min-h-11 [&_button]:min-w-11">
       {/* Mobile hamburger */}
       <button
         type="button"
+        aria-label="Open menu"
         onClick={onMenuClick}
         className="lg:hidden p-1.5 rounded-md text-muted-foreground hover:bg-accent"
       >
@@ -58,23 +57,16 @@ export function AdminTopbar({ onMenuClick }: AdminTopbarProps) {
       </button>
 
       {/* Global search — opens the ⌘K command palette */}
-      <SearchTrigger variant="admin" onOpen={openCommandPalette} placeholder="Search organizations, users, tickets…" />
+      <SearchTrigger variant="admin" onOpen={openCommandPalette} placeholder="Search admin pages…" />
 
-      <div className="flex items-center gap-2 ml-auto">
-        {/* System status pill */}
-        <div
-          className={cn(
-            'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border',
-            STATUS.ok ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200',
-          )}
+      <div className="flex items-center gap-0 sm:gap-2 ml-auto">
+        <button
+          type="button"
+          onClick={() => router.push('/admin/monitoring')}
+          className="hidden lg:flex min-h-10 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent"
         >
-          {STATUS.ok ? (
-            <CircleCheck size={12} className="text-green-500" />
-          ) : (
-            <CircleAlert size={12} className="text-red-500" />
-          )}
-          {STATUS.label}
-        </div>
+          <Activity size={16} /> System monitoring
+        </button>
 
         {/* Theme toggle */}
         <button
@@ -84,12 +76,6 @@ export function AdminTopbar({ onMenuClick }: AdminTopbarProps) {
           title={mounted && resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {mounted && resolvedTheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
-
-        {/* Notifications */}
-        <button type="button" className="relative p-1.5 rounded-md text-muted-foreground hover:bg-accent">
-          <Bell size={17} />
-          <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-red-500 rounded-full" />
         </button>
 
         {/* Activity */}
@@ -107,6 +93,7 @@ export function AdminTopbar({ onMenuClick }: AdminTopbarProps) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              aria-label="Account menu"
               className="flex items-center gap-2 px-2 py-1 rounded-md hover:bg-accent transition-colors"
             >
               <div className="w-7 h-7 rounded-full bg-blue-600 flex items-center justify-center">

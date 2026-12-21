@@ -79,7 +79,7 @@ export function PaginatedTable<T extends { id: string }>({
 }: PaginatedTableProps<T>) {
   if (isLoading) {
     return (
-      <div className="space-y-2">
+      <div role="status" aria-label="Loading records" className="space-y-2">
         {Array.from({ length: 5 }).map((_, i) => (
           <Skeleton key={i} className="h-12 w-full" />
         ))}
@@ -89,7 +89,7 @@ export function PaginatedTable<T extends { id: string }>({
 
   if (isError) {
     return (
-      <div className="rounded-md border">
+      <div role="alert" className="rounded-md border">
         <EmptyState
           variant="error"
           icon={AlertTriangle}
@@ -111,6 +111,7 @@ export function PaginatedTable<T extends { id: string }>({
             <tr>
               {columns.map((col) => (
                 <th
+                  scope="col"
                   key={col.key}
                   className={`px-4 py-3 text-left font-medium text-muted-foreground ${col.hideBelow ? HIDE_BELOW[col.hideBelow] : ''} ${col.className ?? ''}`}
                 >
@@ -131,6 +132,17 @@ export function PaginatedTable<T extends { id: string }>({
                 <tr
                   key={row.id}
                   className={`border-t hover:bg-muted/30 transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (event) => {
+                          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                            event.preventDefault();
+                            onRowClick(row);
+                          }
+                        }
+                      : undefined
+                  }
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                 >
                   {columns.map((col) => (
@@ -151,8 +163,8 @@ export function PaginatedTable<T extends { id: string }>({
       </div>
 
       {data && data.totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
+        <div className="flex flex-wrap gap-2 items-center justify-between text-sm text-muted-foreground">
+          <span aria-live="polite">
             Showing {(data.page - 1) * data.pageSize + 1}–{Math.min(data.page * data.pageSize, data.total)} of{' '}
             {data.total}
           </span>

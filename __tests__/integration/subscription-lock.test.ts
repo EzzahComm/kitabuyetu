@@ -21,8 +21,6 @@ import { createTestGroup, subscribeTestGroup } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
 
-import { __resetSubscriptionCache } from '@/lib/auth/subscription-gate';
-
 function headersFor(groupId: string, officerId: string, role = 'chairperson') {
   return authHeaders({
     userId: officerId,
@@ -38,10 +36,6 @@ describe('paid-subscription lock', () => {
 
   beforeEach(async () => {
     await resetDatabase();
-    // The gate caches positive results for 60s in-process, which outlives a
-    // test. Clearing keeps each case reading live subscription state rather
-    // than an entitlement an earlier test warmed.
-    __resetSubscriptionCache();
     // Genuinely unpaid, exactly as register_group now leaves a new group.
     ({ groupId, officerId } = await createTestGroup('chairperson', { subscribed: false }));
   });
@@ -80,13 +74,21 @@ describe('paid-subscription lock', () => {
 
     await subscribeTestGroup(groupId);
 
-    // No cache invalidation step: only positive results are cached, so paying
-    // takes effect immediately rather than after a TTL. A group that pays and
-    // stays locked reads as "I paid and it's still broken".
     const unlocked = await contributionsGet(
       buildRequest('/api/v1/contributions', { headers: headersFor(groupId, officerId) }),
     );
     expect(unlocked.status).toBe(200);
+  });
+
+  it('locks a still-active row on its renewal date and restores paid coverage immediately', async () => {
+    await subscribeTestGroup(groupId);
+    const read = () =>
+      contributionsGet(buildRequest('/api/v1/contributions', { headers: headersFor(groupId, officerId) }));
+    expect((await read()).status).toBe(200);
+    await rawQuery('UPDATE subscriptions SET next_billing_date = CURRENT_DATE WHERE group_id = $1', [groupId]);
+    expect((await read()).status).toBe(402);
+    await rawQuery('UPDATE subscriptions SET next_billing_date = CURRENT_DATE + 90 WHERE group_id = $1', [groupId]);
+    expect((await read()).status).toBe(200);
   });
 
   it('re-locks when the only subscription is expired', async () => {
@@ -98,14 +100,6 @@ describe('paid-subscription lock', () => {
 
     // Exactly what migration 139 does to the legacy free plans.
     await rawQuery(`UPDATE subscriptions SET status = 'expired' WHERE group_id = $1`, [groupId]);
-
-    // Losing entitlement is NOT instant, by design: a positive is cached for
-    // up to 60s, so the group keeps working until it lapses. That tradeoff is
-    // deliberate — staleness costs at most a minute of access for a group that
-    // just stopped paying, whereas caching negatives would leave a group that
-    // just PAID locked out. Clearing here asserts the post-expiry behaviour
-    // rather than waiting out the TTL.
-    __resetSubscriptionCache();
 
     expect(
       (await contributionsGet(buildRequest('/api/v1/contributions', { headers: headersFor(groupId, officerId) })))

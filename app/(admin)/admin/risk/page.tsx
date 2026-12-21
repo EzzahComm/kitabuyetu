@@ -1,18 +1,8 @@
 'use client';
 
+import { downloadTable } from '@/lib/utils/download-table';
 import * as React from 'react';
-import {
-  ShieldCheck,
-  UserCheck,
-  AlertTriangle,
-  Banknote,
-  Activity,
-  ArrowRight,
-  Check,
-  X,
-  Eye,
-  Info,
-} from 'lucide-react';
+import { ShieldCheck, UserCheck, AlertTriangle, Banknote, Activity, Download, Check, X, Eye, Info } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -65,14 +55,19 @@ function ago(min: number): string {
 }
 
 export default function RiskDashboardPage() {
-  const { data, isLoading, error } = useQuery<RiskDashboardPayload>({
+  const { data, isLoading, error, refetch } = useQuery<RiskDashboardPayload>({
     queryKey: ['admin', 'risk-dashboard'],
     queryFn: () => adminFetch<RiskDashboardPayload>('/api/admin/dashboard?widget=risk_dashboard'),
     staleTime: 60_000,
     refetchInterval: 120_000,
   });
 
-  const { data: govAlerts, isLoading: govLoading } = useGovernanceAlerts({ limit: 10 });
+  const {
+    data: govAlerts,
+    isLoading: govLoading,
+    isError: govError,
+    refetch: reloadAlerts,
+  } = useGovernanceAlerts({ limit: 10 });
   const acknowledgeAlert = useAcknowledgeGovernanceAlert();
   const resolveAlert = useResolveGovernanceAlert();
   const [resolvingId, setResolvingId] = React.useState<string | null>(null);
@@ -96,46 +91,68 @@ export default function RiskDashboardPage() {
         title="Risk & Fraud"
         description="Platform-wide risk posture, live fraud signals, and the KYC verification queue"
         actions={
-          <Button variant="outline" size="sm" className="text-xs">
-            Export report <ArrowRight size={12} className="ml-1" />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!data || !!error}
+            onClick={() =>
+              downloadTable('risk-summary', [
+                {
+                  'Open alerts in feed': openAlerts,
+                  'Flagged amount in feed (KES)': flaggedVolume,
+                  'Pending KYC': pendingKyc,
+                  'Platform risk': data?.summary.platformRisk ?? '',
+                },
+              ])
+            }
+          >
+            <Download size={16} /> Export summary CSV
           </Button>
         }
       />
 
       {/* KPIs */}
+      {error && (
+        <div role="alert" className="space-y-2">
+          <p>Could not refresh the risk report.</p>
+          <Button variant="outline" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Open fraud alerts"
-          value={isLoading ? '—' : openAlerts}
-          description={isLoading ? 'Loading…' : `${alerts.length} in feed`}
+          value={!data ? '—' : openAlerts}
+          description={!data ? (error ? 'Unavailable' : 'Loading…') : `${alerts.length} in feed`}
           icon={AlertTriangle}
           accent="red"
         />
         <StatCard
           title="Flagged volume"
-          value={isLoading ? '—' : formatKES(flaggedVolume)}
-          description={isLoading ? 'Loading…' : 'Under review'}
+          value={!data ? '—' : formatKES(flaggedVolume)}
+          description={!data ? (error ? 'Unavailable' : 'Loading…') : 'Under review'}
           icon={Banknote}
           accent="orange"
         />
         <StatCard
           title="KYC pending"
-          value={isLoading ? '—' : pendingKyc}
-          description={isLoading ? 'Loading…' : `${highRiskKyc} high-risk`}
+          value={!data ? '—' : pendingKyc}
+          description={!data ? (error ? 'Unavailable' : 'Loading…') : `${highRiskKyc} high-risk`}
           icon={UserCheck}
           accent="blue"
         />
         <StatCard
           title="Platform risk"
-          value={isLoading ? '—' : (data?.summary.platformRisk ?? 'Moderate')}
-          description={isLoading ? 'Loading…' : 'Composite signal'}
+          value={!data ? '—' : (data?.summary.platformRisk ?? '—')}
+          description={!data ? (error ? 'Unavailable' : 'Loading…') : 'Composite signal'}
           icon={ShieldCheck}
           accent="green"
         />
       </div>
 
       {/* Heatmap + trend */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Risk heatmap */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-3">
@@ -174,7 +191,7 @@ export default function RiskDashboardPage() {
                 ))}
               </tbody>
             </table>
-            <div className="mt-3 flex items-center gap-4 text-[11px] text-muted-foreground">
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
               {[
                 { label: 'Low', c: '#DCFCE7' },
                 { label: 'Moderate', c: '#FEF9C3' },
@@ -212,7 +229,7 @@ export default function RiskDashboardPage() {
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Activity size={14} className="text-brand-600" /> Governance alerts
             </CardTitle>
-            <span className="text-xs text-muted-foreground">{govAlerts?.total ?? 0} total</span>
+            <span className="text-xs text-muted-foreground">{govAlerts ? govAlerts.total + ' total' : ''}</span>
           </div>
           <p className="text-xs text-muted-foreground">
             Raised automatically when a group&apos;s financial metrics land in amber or red
@@ -222,6 +239,11 @@ export default function RiskDashboardPage() {
           {govLoading ? (
             <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
               Loading governance alerts…
+            </div>
+          ) : govError ? (
+            <div role="alert">
+              <p>Could not load governance alerts.</p>
+              <Button onClick={() => void reloadAlerts()}>Retry</Button>
             </div>
           ) : !govAlerts?.items.length ? (
             <EmptyState
@@ -346,13 +368,7 @@ export default function RiskDashboardPage() {
                     <MoneyDisplay amount={a.amount} size="sm" color="red" className="shrink-0" />
                   </div>
                   <div className="mt-2 flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      disabled
-                      title="Not yet wired to a backend action — coming with the governance/health-monitoring engine (SUPER_ADMIN_PLATFORM_AUDIT.md §2.11)"
-                    >
+                    <Button size="sm" variant="outline" className="h-7 text-xs" disabled title="Read-only fraud feed">
                       <Eye size={12} className="mr-1" /> Escalate
                     </Button>
                     <Button
@@ -360,7 +376,7 @@ export default function RiskDashboardPage() {
                       variant="ghost"
                       className="h-7 text-xs text-muted-foreground"
                       disabled
-                      title="Not yet wired to a backend action — coming with the governance/health-monitoring engine (SUPER_ADMIN_PLATFORM_AUDIT.md §2.11)"
+                      title="Read-only fraud feed"
                     >
                       Dismiss
                     </Button>
@@ -426,7 +442,7 @@ export default function RiskDashboardPage() {
                       variant="outline"
                       className="h-9 w-9 text-green-600 hover:bg-green-50"
                       disabled
-                      title={`Not yet wired to a backend action for ${k.name} — coming with the governance/health-monitoring engine`}
+                      title={`Read-only verification record for ${k.name}`}
                       aria-label={`Approve ${k.name} (not yet available)`}
                     >
                       <Check size={14} />
@@ -436,7 +452,7 @@ export default function RiskDashboardPage() {
                       variant="outline"
                       className="h-9 w-9 text-red-600 hover:bg-red-50"
                       disabled
-                      title={`Not yet wired to a backend action for ${k.name} — coming with the governance/health-monitoring engine`}
+                      title={`Read-only verification record for ${k.name}`}
                       aria-label={`Reject ${k.name} (not yet available)`}
                     >
                       <X size={14} />
@@ -452,9 +468,8 @@ export default function RiskDashboardPage() {
       <div className="flex items-start gap-2 rounded-lg border border-dashed bg-muted/40 p-3 text-xs text-muted-foreground">
         <Info size={14} className="mt-0.5 shrink-0" />
         <span>
-          The risk feed renders real data from the platform dashboard endpoint, but the Escalate/Dismiss/Approve/Reject
-          actions above are not yet wired to a backend mutation — they&apos;re disabled until the
-          governance/health-monitoring engine (SUPER_ADMIN_PLATFORM_AUDIT.md §2.10) provides real alert rows to act on.
+          The fraud feed and identity verification queue are read-only. You can acknowledge or resolve governance alerts
+          above.
         </span>
       </div>
     </div>

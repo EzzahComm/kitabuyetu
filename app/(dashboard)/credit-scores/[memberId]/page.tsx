@@ -155,7 +155,11 @@ export default function CreditScoreDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
-        <Link href="/credit-scores" className="text-muted-foreground hover:text-foreground mt-1">
+        <Link
+          href="/credit-scores"
+          aria-label="Back to credit scores"
+          className="inline-grid size-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground mt-1"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <PageHeader

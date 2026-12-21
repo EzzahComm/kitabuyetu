@@ -19,7 +19,6 @@ import { buildRequest, authHeaders } from './helpers/request';
 import { createTestGroup, addGroupOfficer } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
-import { __resetSubscriptionCache } from '@/lib/auth/subscription-gate';
 
 // There is no Redis in the integration environment, so the real limiter has to
 // let its fetch fail before every send. It fails open (that is its production
@@ -65,7 +64,6 @@ describe('POST /sms/bulk recipient resolution', () => {
   // reads membership or restores what it changed in afterEach.
   beforeAll(async () => {
     await resetDatabase();
-    __resetSubscriptionCache();
 
     ({ groupId, officerId } = await createTestGroup('chairperson'));
     // register_group creates the officer as member #1.

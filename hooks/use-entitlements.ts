@@ -28,6 +28,7 @@ export function useEntitlements() {
     enabled: Boolean(groupId),
     queryFn: billingApi.entitlements,
     staleTime: 30_000,
+    refetchInterval: 60_000,
   });
 
   const products = query.data?.products ?? [];

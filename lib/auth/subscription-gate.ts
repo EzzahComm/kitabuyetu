@@ -1,3 +1,4 @@
+import { CURRENT_SUBSCRIPTION_SQL } from '@/lib/auth/subscription-period';
 import type { NextRequest } from 'next/server';
 import { withAdminDb } from '@/lib/db';
 import { PaymentRequiredError, ProductNotEntitledError } from '@/lib/utils/errors';
@@ -65,7 +66,9 @@ export const ENTITLEMENT_RULES: ReadonlyArray<readonly [string, RouteEntitlement
   ['/api/v1/billing', 'open'],
   // Send the STK prompt, poll its status, and receive Safaricom's callback —
   // the actual act of paying.
-  ['/api/v1/mpesa', 'open'],
+  ['/api/v1/mpesa/stk-push', 'open'],
+  ['/api/v1/mpesa/status', 'open'],
+  ['/api/v1/mpesa/callback', 'open'],
   // The member's own self-service surface (goals, notifications, passbook,
   // wallet). Note there is no route at /api/v1/me itself.
   ['/api/v1/me', 'open'],
@@ -91,8 +94,6 @@ export const ENTITLEMENT_RULES: ReadonlyArray<readonly [string, RouteEntitlement
 
 /** Roles that are never subject to a tenant's billing state. */
 const EXEMPT_ROLES: readonly string[] = ['super_admin', 'support'];
-
-const CACHE_TTL_MS = 60_000;
 
 /**
  * Segment-aware prefix match. `startsWith` alone is wrong here and was wrong in
@@ -124,77 +125,12 @@ export function requiredEntitlement(path: string): RouteEntitlement {
   return best;
 }
 
-interface CacheEntry {
-  products: ReadonlySet<SubscriptionProduct>;
-  expiresAt: number;
-}
-
-/**
- * In-process, deliberately NOT Redis.
- *
- * This runs on every authenticated request, so anything here is on the hot
- * path for the entire tenant API. A Redis round trip was the first attempt and
- * was wrong twice over: it added a network hop per request, and when Upstash
- * is unreachable the client retries with backoff, so an outage would slow down
- * every request in the product rather than just the features that cache. CI
- * proved the point immediately — it points REDIS_URL at a nonexistent host,
- * and every authenticated test blew its 5s budget on retries.
- *
- * A per-group product set needs no sharing between instances, so a Map is a
- * better fit than a shared cache anyway: each instance independently re-checks
- * at most once a minute per group.
- */
-const entitlements = new Map<string, CacheEntry>();
-
-/**
- * Bounded so a long-lived instance serving many groups cannot grow this
- * without limit. Entries are worthless once expired, so a full sweep on
- * overflow is both cheap and sufficient.
- */
-const MAX_CACHE_ENTRIES = 10_000;
-
-/**
- * A negative (deny-path) cache was tried here and reverted. It seemed safe
- * at an 8s TTL — an order of magnitude below CACHE_TTL_MS — but
- * subscription-lock.test.ts's "unlocks the moment a subscription becomes
- * active" test proved it wasn't: that test calls subscribeTestGroup()
- * synchronously right after a 402 and expects the very next request to
- * succeed, with ZERO staleness tolerance on the deny→grant transition. ANY
- * positive TTL on a deny reintroduces exactly the "I paid and it's still
- * broken" bug this file's whole design exists to prevent — there is no
- * window short enough to be both "some real caching" and "compatible with
- * an immediate re-check after paying." Every deny re-reads the database,
- * on purpose, still (docs/audits/optimization-2026-09 finding #13's
- * negative-cache recommendation does not hold for this codebase's actual
- * correctness contract).
- */
-
-function remember(groupId: string, products: ReadonlySet<SubscriptionProduct>): void {
-  if (entitlements.size >= MAX_CACHE_ENTRIES) {
-    const now = Date.now();
-    for (const [key, entry] of entitlements) {
-      if (entry.expiresAt <= now) entitlements.delete(key);
-    }
-    // Still full — every entry is live. Drop the oldest insertion (Map
-    // preserves insertion order) rather than refuse to cache anything.
-    if (entitlements.size >= MAX_CACHE_ENTRIES) {
-      const oldest = entitlements.keys().next();
-      if (!oldest.done) entitlements.delete(oldest.value);
-    }
-  }
-  entitlements.set(groupId, { products, expiresAt: Date.now() + CACHE_TTL_MS });
-}
-
-/** Test-only: drop cached entitlements so a suite can flip state mid-test. */
-export function __resetSubscriptionCache(): void {
-  entitlements.clear();
-}
-
+// Read live on every decision so expiration and renewal apply across instances.
 async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProduct>> {
   return withAdminDb(async (db) => {
     const { rows } = await db.query<{ product: SubscriptionProduct }>(
       `SELECT DISTINCT product FROM subscriptions
-       WHERE group_id = $1 AND status IN ('active', 'trial')`,
+       WHERE group_id = $1 AND ${CURRENT_SUBSCRIPTION_SQL}`,
       [groupId],
     );
     return new Set(rows.map((r) => r.product));
@@ -212,18 +148,6 @@ async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProd
  * 403 would be wrong: it collides with requirePermission's ForbiddenError and
  * would read as an RBAC bug in triage.
  *
- * THE CACHE IS AN ALLOW-LIST: a cached entry may only ever GRANT. Any decision
- * that would DENY re-reads the database first. That generalises the old
- * positives-only rule, and it is not optional — caching a product SET naively
- * would re-break the exact case the old rule protected: a group holding
- * kitabu_yetu that buys chama_reminder would have a stale {kitabu_yetu} cached
- * for up to a minute, so the portal it just paid for would 402. "I paid and
- * it's still broken", one product later.
- *
- * The cost is that a group hitting a route it is NOT entitled to re-queries
- * every request. That is the same profile as the old locked-group path, which
- * this file already accepts as a query on a path that is by definition rare.
- *
  * Does NOT fail open on a database error: that path throws, and a request that
  * cannot establish entitlement must not be served as though it had one.
  *
@@ -231,7 +155,10 @@ async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProd
  * which is why it hangs off withAuth instead.
  */
 export async function assertSubscriptionActive(req: NextRequest, auth: AuthContext): Promise<void> {
-  const required = requiredEntitlement(req.nextUrl.pathname);
+  return assertEntitlement(auth, requiredEntitlement(req.nextUrl.pathname));
+}
+
+export async function assertEntitlement(auth: AuthContext, required: RouteEntitlement): Promise<void> {
   if (required === 'open') return;
   if (EXEMPT_ROLES.includes(auth.role)) return;
 
@@ -242,13 +169,7 @@ export async function assertSubscriptionActive(req: NextRequest, auth: AuthConte
   const satisfies = (products: ReadonlySet<SubscriptionProduct>): boolean =>
     products.size > 0 && (required === 'any' ? holdsCore(products) : products.has(required));
 
-  const cached = entitlements.get(auth.groupId);
-  if (cached && cached.expiresAt > Date.now() && satisfies(cached.products)) return;
-
-  // Nothing cached, expired, or cached but insufficient for THIS route.
-  // Never deny on cached state — re-read.
   const products = await loadActiveProducts(auth.groupId);
-  if (products.size > 0) remember(auth.groupId, products);
 
   if (products.size === 0 || (required === 'any' && !holdsCore(products))) {
     throw new PaymentRequiredError('This group has no active subscription. Choose a plan and pay to restore access.');
