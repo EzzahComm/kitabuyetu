@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { OpportunityReview } from '@/components/ecosystem/opportunity-review';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -56,6 +58,27 @@ const EMPTY_FORM = {
 };
 
 export default function AdminEcosystemOpportunitiesPage() {
+  return (
+    <Tabs defaultValue="partners" className="space-y-5">
+      <TabsList aria-label="Marketplace opportunities">
+        <TabsTrigger value="partners">Partner offers</TabsTrigger>
+        <TabsTrigger value="imports">Review queue</TabsTrigger>
+        <TabsTrigger value="sources">Sources</TabsTrigger>
+      </TabsList>
+      <TabsContent value="partners">
+        <PartnerOffers />
+      </TabsContent>
+      <TabsContent value="imports">
+        <OpportunityReview tab="imports" />
+      </TabsContent>
+      <TabsContent value="sources">
+        <OpportunityReview tab="sources" />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function PartnerOffers() {
   const { toast } = useToast();
   const { data: opportunities, isLoading } = useOpportunities();
   const { data: partners } = usePartners();
