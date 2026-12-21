@@ -32,8 +32,8 @@ async function bundle() {
             contents: `
           export const useSearchParams = () => new URLSearchParams();
           export const useHasPermission = () => true;
-          export const useAuth = () => ({user: null});
-          export const isTenantUser = () => false;
+          export const useAuth = () => ({user: window.fixtureUser});
+          export const isTenantUser = user => !!user?.groupId;
         `,
           }));
         },
@@ -81,7 +81,7 @@ async function run(browser, script, width) {
           errors.push('Invalid key or conflicting payload');
         accepted.set(key, body);
         // Accept the request, then lose its response before the browser sees it.
-        if ([1, 4, 6].includes(attempts.length)) return route.abort('connectionreset');
+        if ([1, 4, 6, 11, 13].includes(attempts.length)) return route.abort('connectionreset');
         return route.fulfill({ status: 201, json: { success: true, data: { id: key } } });
       }
     }
@@ -90,8 +90,18 @@ async function run(browser, script, width) {
   });
   try {
     await page.goto('https://treasury.invalid/');
-    await page.addScriptTag({ content: script });
-    await page.getByRole('tab', { name: 'Settlements' }).click();
+    async function mount(groupId = 'group1', id = 'user1') {
+      await page.reload();
+      await page.evaluate(
+        (user) => {
+          window.fixtureUser = user;
+        },
+        { groupId, id },
+      );
+      await page.addScriptTag({ content: script });
+      await page.getByRole('tab', { name: 'Settlements' }).click();
+    }
+    await mount();
     const dialog = page.getByRole('dialog');
     const request = dialog.getByRole('button', { name: 'Request', exact: true });
     async function open() {
@@ -107,6 +117,9 @@ async function run(browser, script, width) {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Request settlement' }).click();
     await warning.waitFor();
+    await mount();
+    await open();
+    assert.equal(attempts.length, 1, 'reloading must not submit automatically');
     await request.click();
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(attempts.length, 2);
@@ -134,9 +147,53 @@ async function run(browser, script, width) {
       );
     }
     assert.equal(attempts.length, 7);
-    assert.equal(accepted.size, 6);
+    // Editing the request did not resolve the original pending amount.
+    assert.equal(accepted.size, 5);
+    assert.equal(attempts[3].key, attempts[5].key);
+    for (const identity of [
+      ['group2', 'user1'],
+      ['group1', 'user2'],
+      ['group1', 'user1'],
+    ]) {
+      await mount(...identity);
+      await open();
+      await request.click();
+      await dialog.waitFor({ state: 'hidden' });
+    }
+    assert.equal(new Set(attempts.slice(7).map((a) => a.key)).size, 3);
+    assert.equal(attempts[9].key, attempts[3].key);
+    assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+    await open();
+    await request.click();
+    await warning.waitFor();
+    const stored = await page.evaluate(() => Object.entries(sessionStorage));
+    assert.equal(stored.length, 1);
+    assert.match(stored[0][0], /^ky:settlement:[0-9a-f]{64}$/);
+    assert.equal(stored[0][1], attempts[10].key);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('tab', { name: 'Transactions' }).click();
+    await page.getByRole('tab', { name: 'Settlements' }).click();
+    await open();
+    await request.click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(attempts[10].key, attempts[11].key);
+    await page.evaluate(
+      () =>
+        Object.defineProperty(window, 'sessionStorage', {
+          get() {
+            throw new Error('Storage blocked');
+          },
+        }) && true,
+    );
+    await open();
+    await request.click();
+    await warning.waitFor();
+    assert.match(await warning.innerText(), /limited to this form/);
+    await request.click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(attempts[12].key, attempts[13].key);
     assert.deepEqual(errors, []);
-    console.log(width + 'px passed: lost response, reopen, retry, fresh request, edited destination and amount');
+    console.log(width + 'px passed: reload, tab remount, edits, officer and group isolation, storage fallback');
   } catch (error) {
     console.error(errors, (await page.locator('body').innerText()).slice(-380));
     throw error;
