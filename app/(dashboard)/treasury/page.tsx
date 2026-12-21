@@ -1,4 +1,5 @@
 'use client';
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { useSearchParams } from 'next/navigation';
@@ -980,8 +981,13 @@ function SettlementsTab() {
               </select>
             </div>
             <div className="space-y-1">
-              <Label>Amount (KES)</Label>
-              <Input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Label>Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
+              <Input
+                type="number"
+                min={DEFAULT_MIN_WITHDRAWAL_KES}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             </div>
             <p className="text-xs text-muted-foreground">
               Funds are reserved on request. The sweep only reaches M-Pesa after a second officer approves.
@@ -994,7 +1000,7 @@ function SettlementsTab() {
             <Button
               onClick={() => createMut.mutate()}
               loading={createMut.isPending}
-              disabled={!bankAccountId || !amount || Number(amount) <= 0}
+              disabled={!bankAccountId || !amount || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES}
             >
               Request
             </Button>
@@ -1147,11 +1153,11 @@ function VendorPaymentsTab({
   const amountError =
     amount &&
     (!Number.isFinite(Number(amount)) ||
-      Number(amount) <= 0 ||
+      Number(amount) < (channel === 'b2c' ? DEFAULT_MIN_WITHDRAWAL_KES : 1) ||
       (channel === 'b2b' && !Number.isSafeInteger(Number(amount))))
       ? channel === 'b2b'
         ? 'Enter a positive amount in whole shillings.'
-        : 'Enter an amount above zero.'
+        : `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES}.`
       : undefined;
   const canReview =
     payeeName.trim() &&
@@ -1405,13 +1411,15 @@ function VendorPaymentsTab({
                   </>
                 )}
                 <div className="space-y-1">
-                  <Label htmlFor="send-amount">Amount (KES)</Label>
+                  <Label htmlFor="send-amount">
+                    Amount (KES{channel === 'b2c' && `, minimum ${DEFAULT_MIN_WITHDRAWAL_KES}`})
+                  </Label>
                   <Input
                     id="send-amount"
                     error={amountError}
                     inputMode="decimal"
                     type="number"
-                    min={1}
+                    min={channel === 'b2c' ? DEFAULT_MIN_WITHDRAWAL_KES : 1}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                   />

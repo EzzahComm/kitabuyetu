@@ -42,7 +42,7 @@ export type StkPushInput = z.infer<typeof StkPushSchema>;
  *  payload type here: callers may legitimately omit it. */
 export const B2CSchema = z.object({
   phone: z.string().refine(isValidKenyanPhone, 'Invalid Kenyan phone number'),
-  amount: z.number().int().positive(),
+  amount: z.number().int().min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
   occasion: z.string().min(1).max(100),
   commandId: z.enum(['BusinessPayment', 'SalaryPayment', 'PromotionPayment']).default('BusinessPayment'),
   loanId: z.string().uuid().optional(),

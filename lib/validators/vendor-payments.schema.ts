@@ -1,3 +1,4 @@
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { z } from 'zod/v3';
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 
@@ -12,7 +13,7 @@ export const CreateVendorPaymentSchema = z.discriminatedUnion('channel', [
     channel: z.literal('b2c'),
     payeeName: z.string().min(1).max(200),
     payeePhone: z.string().refine(isValidKenyanPhone, 'Invalid Kenyan phone number'),
-    amount: z.number().positive(),
+    amount: z.number().min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
     expenseAccountCode: z
       .string()
       .regex(/^\d{4}$/)

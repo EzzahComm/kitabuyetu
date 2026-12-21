@@ -1,7 +1,8 @@
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { z } from 'zod/v3';
 
 export const RequestWithdrawalSchema = z.object({
-  grossAmount: z.number().positive(),
+  grossAmount: z.number().min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
 });
 export type RequestWithdrawalPayload = z.input<typeof RequestWithdrawalSchema>;
 
