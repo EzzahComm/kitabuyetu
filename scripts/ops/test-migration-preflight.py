@@ -10,7 +10,7 @@ preflight = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(preflight)
 
 FIRST = "20261217020705"
-SECOND = "20261220140000"
+SECOND = "20261220140030"
 THIRD = "20261220140100"
 FILES = [f"{FIRST}_238_member_dues.sql", f"{SECOND}_249_club_service.sql",
          f"{THIRD}_250_enterprise_sites.sql"]
@@ -21,6 +21,10 @@ def ledger(*versions):
 
 
 class MigrationPreflightTests(unittest.TestCase):
+    def test_checked_out_migration_versions(self):
+        directory = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
+        preflight.repository_versions(path.name for path in directory.glob("*.sql"))
+
     def test_aligned(self):
         result = preflight.reconcile(FILES, ledger(THIRD, FIRST, SECOND))
         self.assertEqual(result["status"], "aligned")

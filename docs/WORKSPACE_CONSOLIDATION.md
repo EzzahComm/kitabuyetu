@@ -6,7 +6,7 @@ Continue on `integration/2026-12-16-workspace-consolidation` in EzzahComm/kitabu
 
 The production ledger already includes member dues at version `20261217020705`. Its SQL matches the release branch exactly. Preserve that version and all Enterprise migrations through `20261220090000`. The two historical labels 238 have distinct timestamps. Do not reapply or rename them. Labels 245–248 are reserved for the separate payments pilot. Apply only the missing migrations in timestamp order after preflight.
 
-- `20261220140000_249_club_service.sql`
+- `20261220140030_249_club_service.sql`
 - `20261220140100_250_enterprise_sites.sql`
 - `20261220140200_251_group_websites.sql`
 - `20261220140300_252_platform_knowledge_hub.sql`
