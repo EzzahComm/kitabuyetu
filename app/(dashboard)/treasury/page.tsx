@@ -23,7 +23,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { ConfirmDialog, MoneyActionDialog } from '@/components/shared/confirm-dialog';
 import { WhatsAppPaymentApprovals } from '@/components/shared/whatsapp-payment-approvals';
 import { useToast } from '@/hooks/use-toast';
-import { api } from '@/lib/api/client';
+import { api, ApiError } from '@/lib/api/client';
 import { formatKES, formatDate, formatDateTime, getErrorMessage } from '@/lib/utils';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -850,8 +850,11 @@ function SettlementsTab() {
       invalidate();
       toast({ title: 'Settlement requested', description: 'Funds reserved. Check Treasury for required approvals.' });
     },
-    onError: (err) =>
-      toast({ variant: 'destructive', title: 'Failed to request settlement', description: getErrorMessage(err) }),
+    // A lost response can follow a committed reservation. Refresh the list
+    // without clearing the original attempt or claiming the request failed.
+    onError: () => {
+      void invalidate();
+    },
   });
 
   const actionMut = useMutation({
@@ -989,6 +992,13 @@ function SettlementsTab() {
                 onChange={(e) => setAmount(e.target.value)}
               />
             </div>
+            {createMut.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {createMut.error instanceof ApiError && createMut.error.status < 500
+                  ? getErrorMessage(createMut.error)
+                  : 'We could not confirm the settlement. Funds may already be reserved. Retry with the same details here, or check Settlements before starting a new request. Changing the account or amount starts a new request.'}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               Funds are reserved on request. The sweep only reaches M-Pesa after a second officer approves.
             </p>

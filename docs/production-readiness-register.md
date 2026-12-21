@@ -49,3 +49,11 @@ All 56 Nairobi-time integration checks passed across eight suites covering payme
 A fresh key on every settlement submission could reserve funds twice after an ambiguous response. Treasury now keeps the same key and payload for unchanged retries within a mounted form. Edits to the destination or amount start another request. API success clears the attempt. The vendor form shares the key helper. The database and approval flow are unchanged. Reloading or leaving the form loses this local identity. Verify the request history before starting over after an uncertain result.
 
 The new PostgreSQL regression repeats a mocked-provider KES 200 request and checks the same settlement ID, one KES 200 reserve increase and zero B2B calls. All 24 tenant-routed integration tests across WhatsApp payments, group websites, journals and dues passed, as did 19 focused unit tests, TypeScript and scoped lint. The WhatsApp suite overlaps the previous batch. Browser-level lost-response simulation remains open.
+
+## Browser verification of lost settlement responses
+
+The earlier browser simulation gap is closed for the mounted Treasury form. A dropped response initially produced no persistent warning in the dialog. The form now warns that a reservation may already exist and refreshes the settlement list. It preserves the request key across closing and reopening the dialog within the same mounted tab.
+
+Run `node scripts/browser/settlement-retry.cjs` from the repository root with Playwright, Chromium and esbuild available. The test bundles the actual Treasury page and API client, substitutes navigation and session fixtures and intercepts all network requests. Chromium passed at 1280px and 390px. An accepted request followed by a simulated connection reset and unchanged retry produced one distinct key. A new request after success and edits to account or amount each used fresh keys. The two focused unit suites passed all 19 tests. TypeScript, scoped ESLint and formatting passed.
+
+This verifies client behavior. The preceding PostgreSQL test separately verifies the reserve amount. The browser did not contact a bank, database or payment provider. A full page reload or tab unmount still loses the in-memory key. Check settlement history before resubmitting after navigation.
