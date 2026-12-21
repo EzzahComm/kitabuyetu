@@ -87,3 +87,9 @@ Production read-only checks confirmed both FIN-20261216-01 fingerprints and zero
 ## Dependency review
 
 Pinned already-used glob 14.0.9 across the archive and test dependency trees, patched semver 6 to 6.3.2 and aligned test-exclude with minimatch 11.0.12. No runtime package or service added. PR #336 retained the vulnerable archive dependency and was not merged. An isolated install passed npm ci with lifecycle scripts disabled, both production and full npm audits with zero findings, both archive wildcard checks, the XLSX round trip and 1,442 unit tests across 162 suites. Recheck the regular installation, full build and integration jobs on the new PR head.
+
+## Monthly contribution statement regression
+
+CI at 7bf1c3f8 passed the quality gate, CodeQL, migration, contract and secret checks. Its first PostgreSQL pass failed the group balance test. A local run reproduced the missing statement. The fixture had moved an undated monthly subscription back two months, making it ineligible under the single-cycle rule. Set the renewed fixture's next billing date to the first day of the next Nairobi month. The original KES −2,949 assertion remains unchanged. A separate regression now checks that the lapsed plan neither sends statements nor spends SMS credits. No runtime change.
+
+All ten statement tests passed in UTC with the standard pool and in Nairobi time under app_tenant. Scoped lint, TypeScript and formatting passed.
