@@ -1,4 +1,5 @@
 import { z } from 'zod/v3';
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 
 /**
@@ -52,7 +53,7 @@ export type B2CInput = z.input<typeof B2CSchema>;
 // Group → member disbursement (migration 218). No phone field on purpose: an
 // M-Pesa payout always goes to the member's registered number, resolved
 // server-side.
-export const MIN_MEMBER_PAYOUT = 500;
+export const MIN_MEMBER_PAYOUT = DEFAULT_MIN_WITHDRAWAL_KES;
 
 export const MemberPayoutSchema = z
   .object({

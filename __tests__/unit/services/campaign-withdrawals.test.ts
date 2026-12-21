@@ -504,6 +504,21 @@ describe('campaignWithdrawalsService.estimate', () => {
     expect(mockQuery.mock.calls.every(([sql]) => sql.trim().startsWith('SELECT'))).toBe(true);
   });
 
+  it('uses the KES 200 default when the group has no withdrawal policy', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [activePhone] }).mockResolvedValueOnce({ rows: [] });
+    await expect(campaignWithdrawalsService.estimate(ctx, 'camp-1', 199)).rejects.toThrow('200.00');
+    mockQuery
+      .mockResolvedValueOnce({ rows: [activePhone] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ charge: '5.00' }] });
+    await expect(campaignWithdrawalsService.estimate(ctx, 'camp-1', 200)).resolves.toMatchObject({
+      grossAmount: 200,
+      platformFeeAmount: 8,
+      netAmount: 187,
+    });
+  });
+
   it('rejects a preview below the group minimum before querying tariffs', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [activePhone] }).mockResolvedValueOnce({ rows: [{ value: 1500 }] });
     await expect(campaignWithdrawalsService.estimate(ctx, 'camp-1', 1000)).rejects.toThrow('1500.00');

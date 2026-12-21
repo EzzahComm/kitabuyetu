@@ -243,7 +243,7 @@ it('keeps member payouts behind platform sign-off and refuses a different releas
   process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = chair.groupId;
   const payment = await memberPayoutsService
     .initiate(chair, {
-      amount: 500,
+      amount: 200,
       memberId,
       purpose: 'other',
       description: 'Emergency support',

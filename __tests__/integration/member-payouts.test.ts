@@ -234,7 +234,7 @@ describe('member disbursements', () => {
     (queryAccountBalance as jest.Mock).mockImplementation(
       async (shortcode: string, { resultUrl }: { resultUrl: string }) => {
         const id = new URL(resultUrl).searchParams.get('attempt')!;
-        const amount = shortcode === '700001' ? 750 : 100_000;
+        const amount = shortcode === '700001' ? 300 : 100_000;
         // Exercise callback persistence even when it beats the HTTP acknowledgement.
         await recordPilotCallback(
           id,
@@ -516,9 +516,9 @@ describe('member disbursements', () => {
   // ─── Duplicates and concurrency ─────────────────────────────────────────
 
   describe('duplicates and concurrency', () => {
-    it('rejects unlisted groups and amounts below KES 500 before reserving funds', async () => {
+    it('rejects unlisted groups and amounts below KES 200 before reserving funds', async () => {
       const prior = await cash(g.groupId);
-      expect((await initiate(g, chair, { amount: 499 })).status).toBe(422);
+      expect((await initiate(g, chair, { amount: 199 })).status).toBe(422);
       const groups = process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS!;
       try {
         process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = other.groupId;
@@ -700,21 +700,21 @@ describe('member disbursements', () => {
       Object.assign(process.env, settings);
       try {
         process.env.VERCEL_ENV = 'preview';
-        expect((await initiate(liveGroup, liveChair, { amount: 500 })).status).toBe(422);
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         process.env.VERCEL_ENV = 'production';
         process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'false';
-        expect((await initiate(liveGroup, liveChair, { amount: 500 })).status).toBe(422);
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         expect((await cash(liveGroup.groupId)).reserved).toBe(0);
         process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'true';
-        expect((await initiate(liveGroup, liveChair, { amount: 499 })).status).toBe(422);
+        expect((await initiate(liveGroup, liveChair, { amount: 199 })).status).toBe(422);
         delete process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT;
-        expect((await initiate(liveGroup, liveChair, { amount: 500 })).status).toBe(422);
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT = '254711000000';
-        expect((await initiate(liveGroup, liveChair, { amount: 500 })).status).toBe(422);
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT = settings.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT;
         expect((await cash(liveGroup.groupId)).reserved).toBe(0);
-        const first = (await initiate(liveGroup, liveChair, { amount: 500 })).json.data!.id;
-        const second = (await initiate(liveGroup, liveChair, { amount: 500 })).json.data!.id;
+        const first = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
+        const second = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
         await act(liveGroup, liveTreasurer, first, { action: 'approve' });
         await act(liveGroup, liveTreasurer, second, { action: 'approve' });
         mockProviderDispatch('LIVEPILOT');
@@ -730,7 +730,7 @@ describe('member disbursements', () => {
           "SELECT id FROM disbursement_requests WHERE id = ANY($1::uuid[]) AND status = 'dispatched'",
           [[first, second]],
         );
-        await deliverResult(sent.id, providerSuccess('LIVEPILOT', 500));
+        await deliverResult(sent.id, providerSuccess('LIVEPILOT', 200));
         const [posted] = await rawQuery<{ transaction_test: boolean; journal_test: boolean }>(
           `SELECT tx.is_test AS transaction_test, j.is_test AS journal_test FROM disbursement_requests d
              JOIN journal_entries j ON j.id = d.journal_entry_id

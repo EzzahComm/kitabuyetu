@@ -63,9 +63,9 @@ describe('callback-only money movement payloads', () => {
   });
 
   it.each([
-    [499, false],
-    [500, true],
-    [500.5, false],
+    [199, false],
+    [200, true],
+    [200.5, false],
     [1001, true],
     [250001, true],
   ] as const)('checks the member payout boundary at KES %s', (amount, accepted) => {
