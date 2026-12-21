@@ -43,3 +43,9 @@ Main's paid-access policy takes precedence over the older candidate. Stored grac
 Local evidence includes 277 migrations on fresh PostgreSQL, 12 preflight tests, 1,440 Jest unit tests, 31 restricted-role tests and TypeScript. No hosted actions. Existing-role replay, ledger reconciliation, hosted acceptance, production load and commercial exceptions remain open.
 
 All 56 Nairobi-time integration checks passed across eight suites covering payment gating, lockout, WhatsApp approvals, tenant-scoped disbursements, concurrent and replayed STK callbacks, authenticated bookkeeping and reconciliation. Integration Jest processes reported delayed shutdown and exited.
+
+## Settlement retry protection
+
+A fresh key on every settlement submission could reserve funds twice after an ambiguous response. Treasury now keeps the same key and payload for unchanged retries within a mounted form. Edits to the destination or amount start another request. API success clears the attempt. The vendor form shares the key helper. The database and approval flow are unchanged. Reloading or leaving the form loses this local identity. Verify the request history before starting over after an uncertain result.
+
+The new PostgreSQL regression repeats a mocked-provider KES 200 request and checks the same settlement ID, one KES 200 reserve increase and zero B2B calls. All 24 tenant-routed integration tests across WhatsApp payments, group websites, journals and dues passed, as did 19 focused unit tests, TypeScript and scoped lint. The WhatsApp suite overlaps the previous batch. Browser-level lost-response simulation remains open.
