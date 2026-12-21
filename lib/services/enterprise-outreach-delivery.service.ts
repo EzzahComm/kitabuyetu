@@ -14,6 +14,39 @@ export function outreachDeliveryEnabled() {
   return process.env.ENTERPRISE_OUTREACH_SEND_ENABLED === 'true' && Boolean(process.env.ENTERPRISE_SMTP_PASSWORD);
 }
 
+function createEnterpriseTransport(password: string) {
+  return nodemailer.createTransport({
+    host: 'mail.kitabuyetu.co.ke',
+    port: 465,
+    secure: true,
+    tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+    auth: { user: OUTREACH_SENDER.address, pass: password },
+    connectionTimeout: 3500,
+    greetingTimeout: 3500,
+    socketTimeout: 6000,
+  });
+}
+
+/** Operations-only diagnostic. The queue payload cannot change the recipient or message. */
+export async function verifyEnterpriseMailbox(jobId: string) {
+  const password = process.env.ENTERPRISE_SMTP_PASSWORD;
+  if (!password) throw new Error('Enterprise SMTP is not configured');
+  try {
+    const transport = createEnterpriseTransport(password);
+    const result = await transport.sendMail({
+      from: OUTREACH_SENDER,
+      to: OUTREACH_SENDER.address,
+      subject: `Kitabu Yetu internal Enterprise mailbox test ${jobId}`,
+      text: 'Internal operations test only. No prospect was contacted. No reply is required.',
+      messageId: `<enterprise-mailbox-test-${jobId}@kitabuyetu.co.ke>`,
+    });
+    if (!result.accepted.length) throw new Error('Recipient not accepted');
+    return { messageId: result.messageId };
+  } catch {
+    throw new Error('Enterprise SMTP did not confirm acceptance of the internal message');
+  }
+}
+
 export async function hasQueuedOutreach() {
   if (!outreachDeliveryEnabled()) return false;
   return withAdminDb(async (db) => {
@@ -61,16 +94,7 @@ export async function drainApprovedEnterpriseOutreach() {
   let messageId: string | null = null;
   if (stillEligible) {
     try {
-      const transport = nodemailer.createTransport({
-        host: 'mail.kitabuyetu.co.ke',
-        port: 465,
-        secure: true,
-        tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
-        auth: { user: OUTREACH_SENDER.address, pass: password },
-        connectionTimeout: 3500,
-        greetingTimeout: 3500,
-        socketTimeout: 6000,
-      });
+      const transport = createEnterpriseTransport(password);
       const result = await transport.sendMail({
         from: OUTREACH_SENDER,
         to: { name: '', address: draft.email },

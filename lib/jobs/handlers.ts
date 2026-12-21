@@ -169,6 +169,12 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       return { message: 'Enterprise outreach delivery tick completed', ...(await drainApprovedEnterpriseOutreach()) };
     }
 
+    case 'enterprise_outreach_mailbox_test': {
+      if (job.max_attempts !== 1) throw new Error('Mailbox verification must be a one-attempt job');
+      const { verifyEnterpriseMailbox } = await import('@/lib/services/enterprise-outreach-delivery.service');
+      return { message: 'Enterprise SMTP accepted the internal test', ...(await verifyEnterpriseMailbox(job.id)) };
+    }
+
     case 'outbox_dispatch':
       return handleOutboxDispatch();
 
