@@ -13,7 +13,6 @@ import {
   ArrowUpRight,
   Zap,
   Info,
-  RefreshCw,
   AlertTriangle,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -172,7 +171,7 @@ export default function MonitoringPage() {
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <Icon size={13} /> {title}
               </p>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {services
                   .filter((s) => s.group === title)
                   .map((s) => (

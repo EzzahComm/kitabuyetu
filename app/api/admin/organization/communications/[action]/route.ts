@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { withAdminDb } from '@/lib/db';
-import { ok, notFound } from '@/lib/utils/response';
+import { ok, notFound, errorResponse } from '@/lib/utils/response';
 type Params = { params: Promise<{ action: string }> };
 import { withOrganizationAccess } from '@/lib/auth/middleware';
 import { overview, budget, sponsor, wallet, audit, statementPage } from '@/lib/communications/wallet';
@@ -8,15 +8,18 @@ import { startTopup } from '@/lib/communications/topups';
 import { z } from 'zod/v3';
 export async function GET(req: NextRequest, { params }: Params) {
   return withOrganizationAccess(req, 'organization.wallet.view', async (ctx) =>
-    (await params).action === 'statement'
-      ? ok(await withAdminDb((db) => statementPage(db, ctx, req.nextUrl.searchParams)))
-      : (await params).action === 'wallet'
-        ? ok(await withAdminDb((db) => overview(db, ctx)))
-        : notFound(),
+    !ctx.organizationId
+      ? errorResponse('Select an organization first', 'ORGANIZATION_REQUIRED', 400)
+      : (await params).action === 'statement'
+        ? ok(await withAdminDb((db) => statementPage(db, ctx, req.nextUrl.searchParams)))
+        : (await params).action === 'wallet'
+          ? ok(await withAdminDb((db) => overview(db, ctx)))
+          : notFound(),
   );
 }
 export async function POST(req: NextRequest, { params }: Params) {
   return withOrganizationAccess(req, 'organization.programs.manage', async (ctx) => {
+    if (!ctx.organizationId) return errorResponse('Select an organization first', 'ORGANIZATION_REQUIRED', 400);
     const body: unknown = await req.json();
     switch ((await params).action) {
       case 'budget':

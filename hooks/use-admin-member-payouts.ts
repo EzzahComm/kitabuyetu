@@ -62,8 +62,9 @@ interface PendingPilotPayout {
   can_query: boolean;
 }
 
-export function usePendingPilotPayouts() {
+export function usePendingPilotPayouts(enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: [...KEY, 'monitor'],
     queryFn: () => adminFetch<PendingPilotPayout[]>('/api/admin/member-payouts?view=monitor'),
     refetchInterval: 30_000,

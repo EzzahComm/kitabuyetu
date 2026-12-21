@@ -30,7 +30,7 @@ const DELIVERY_STYLE: Record<string, string> = {
   CANCELLED: 'text-muted-foreground',
 };
 
-const selectClass = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
+const selectClass = 'min-w-0 max-w-full h-9 rounded-md border border-input bg-background px-2 text-sm';
 
 export default function AdminActivityPage() {
   const { toast } = useToast();
