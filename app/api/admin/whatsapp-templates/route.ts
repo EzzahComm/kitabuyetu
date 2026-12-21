@@ -32,7 +32,7 @@ export function GET(req: NextRequest) {
   return withSuperAdminRole(req, () =>
     withAdminDb(async (db) => {
       const { rows: [{ available }] } = await db.query("select to_regclass('communications.whatsapp_connections') is not null as available");
-      const { rows: accounts } = available ? await db.query(
+      const { rows: accounts } = available ? await db.query<{ id: string; label: string }>(
         'select w.business_id as id,g.name as label from communications.whatsapp_connections w join groups g on g.id=w.group_id where w.credential is not null order by g.name',
       ) : { rows: [] };
       if (env.WHATSAPP_BUSINESS_ID)
