@@ -227,7 +227,7 @@ export default function DisbursementsPage() {
   if (filterTo) listParams.set('to', filterTo);
   const listQuery = listParams.toString();
 
-  type PayoutList = PaginatedResult<PayoutRow> & { availability: { enabled: boolean; maxAmount: number } };
+  type PayoutList = PaginatedResult<PayoutRow> & { availability: { enabled: boolean; minAmount: number } };
   const payoutsQ = useQuery<PayoutList>({
     queryKey: ['payouts', 'list', tenantUser?.groupId, listQuery],
     queryFn: () => api.get<PayoutList>(`/member-payouts?${listQuery}`),
@@ -279,9 +279,10 @@ export default function DisbursementsPage() {
   const groupAvailable = elig ? elig.available.cash : null;
   const amountError = (() => {
     if (!amount) return null;
-    if (!/^\d+$/.test(amount) || amt <= 0) return 'Enter a whole-shilling amount greater than zero';
-    if (availability && amt > availability.maxAmount)
-      return `At most ${formatKES(availability.maxAmount)} per disbursement`;
+    if (!/^\d+$/.test(amount) || !Number.isSafeInteger(amt) || amt <= 0)
+      return 'Enter a whole-shilling amount greater than zero';
+    if (availability && amt < availability.minAmount)
+      return `At least ${formatKES(availability.minAmount)} per disbursement`;
     if (groupAvailable !== null && amt > groupAvailable) {
       return `Exceeds available group funds (${formatKES(groupAvailable)})`;
     }
@@ -719,14 +720,17 @@ export default function DisbursementsPage() {
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="payout-amount">Amount to disburse (KES)</Label>
+              <Label htmlFor="payout-amount">
+                Amount to disburse (KES)
+                {availability?.minAmount ? ` · Minimum ${formatKES(availability.minAmount)}` : ''}
+              </Label>
               <Input
                 id="payout-amount"
                 inputMode="numeric"
                 className="h-11 text-lg"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value.trim())}
-                placeholder="0"
+                placeholder={String(availability?.minAmount ?? 0)}
                 aria-invalid={!!amountError}
                 aria-describedby="payout-amount-help"
               />

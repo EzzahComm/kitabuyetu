@@ -52,12 +52,16 @@ export type B2CInput = z.input<typeof B2CSchema>;
 // Group → member disbursement (migration 218). No phone field on purpose: an
 // M-Pesa payout always goes to the member's registered number, resolved
 // server-side.
+export const MIN_MEMBER_PAYOUT = 500;
+
 export const MemberPayoutSchema = z
   .object({
     memberId: z.string().uuid(),
-    // Whole shillings; M-Pesa B2C's per-transaction ceiling applies to every
-    // method so one limit is shown to officers.
-    amount: z.number().int('Amount must be whole shillings').positive('Amount must be greater than zero').max(250_000),
+    amount: z
+      .number()
+      .int('Amount must be whole shillings')
+      .safe()
+      .min(MIN_MEMBER_PAYOUT, `Minimum member payout is KES ${MIN_MEMBER_PAYOUT}`),
     purpose: z.enum(['savings_withdrawal', 'merry_go_round', 'other']),
     description: z.string().trim().min(3, 'Describe the purpose (3+ characters)').max(200),
     notes: z.string().trim().max(500).optional(),
