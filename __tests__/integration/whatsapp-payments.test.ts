@@ -243,7 +243,7 @@ it('keeps member payouts behind platform sign-off and refuses a different releas
   process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = chair.groupId;
   const payment = await memberPayoutsService
     .initiate(chair, {
-      amount: 500,
+      amount: 200,
       memberId,
       purpose: 'other',
       description: 'Emergency support',
@@ -269,7 +269,7 @@ it('keeps member payouts behind platform sign-off and refuses a different releas
 it('forces even small B2C payments to wait and cancels the challenge on rejection', async () => {
   const payment = await disbursementsService.initiateDisbursement(chair, {
     phone: '254700000111',
-    amount: 10,
+    amount: 200,
     occasion: 'Reimbursement',
     idempotencyKey: randomUUID(),
   });
@@ -282,7 +282,7 @@ it('forces even small B2C payments to wait and cancels the challenge on rejectio
 it('approves a B2C vendor payment and holds ambiguous outcomes without retry', async () => {
   const payment = await vendorPaymentsService.initiate(chair, {
     channel: 'b2c',
-    amount: 120,
+    amount: 200,
     payeeName: 'Test',
     payeePhone: '254700000111',
     idempotencyKey: randomUUID(),
@@ -492,7 +492,7 @@ it('pausing an enrolled group blocks fresh requests and existing confirmations',
 it('holds a general B2C disbursement until both officers confirm and records one provider submission', async () => {
   const payment = await disbursementsService.initiateDisbursement(chair, {
     phone: '254700000111',
-    amount: 50,
+    amount: 200,
     occasion: 'Reimbursement',
     idempotencyKey: randomUUID(),
   });
@@ -503,7 +503,7 @@ it('holds a general B2C disbursement until both officers confirm and records one
   expect(initiateB2C).toHaveBeenCalledTimes(1);
   expect(
     await rawQuery('SELECT amount FROM mpesa_b2c_transactions WHERE disbursement_request_id=$1', [payment.id]),
-  ).toEqual([{ amount: '50.00' }]);
+  ).toEqual([{ amount: '200.00' }]);
 });
 
 it('requires a new confirmation after the first officer’s 30 minute window and blocks disabled senders', async () => {

@@ -11,6 +11,7 @@
  * deferred to posting time, because by then the money has already left and a
  * bad code would only surface as a silently-skipped journal entry.
  */
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import type { B2BCommandId } from './daraja.service';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError } from '@/lib/utils/errors';
@@ -92,6 +93,9 @@ export const vendorPaymentsService = {
         [ctx.groupId, input.idempotencyKey],
       );
       if (existing[0]) return existing[0];
+      if (input.channel === 'b2c' && (!Number.isFinite(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES)) {
+        throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
+      }
 
       // Validate the expense account NOW — see the file header for why this
       // can't wait until the GL posting runs.

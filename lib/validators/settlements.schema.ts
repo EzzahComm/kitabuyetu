@@ -1,8 +1,9 @@
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { z } from 'zod/v3';
 
 export const CreateSettlementSchema = z.object({
   bankAccountId: z.string().uuid(),
-  amount: z.number().positive(),
+  amount: z.number().min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
   notes: z.string().max(1000).optional(),
 });
 export type CreateSettlementPayload = z.input<typeof CreateSettlementSchema>;

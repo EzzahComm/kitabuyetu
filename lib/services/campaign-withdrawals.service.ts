@@ -119,14 +119,15 @@ async function withdrawalFees(
   grossAmount: number,
   method: PayoutFields['payout_method'],
 ) {
-  const minWithdrawal = await resolvePolicy<number>(
+  const configuredMinimum = await resolvePolicy<number>(
     db,
     'changisha',
     'min_withdrawal_amount',
     { groupId: groupId },
     DEFAULT_MIN_WITHDRAWAL,
   );
-  if (grossAmount < minWithdrawal) {
+  const minWithdrawal = Math.max(DEFAULT_MIN_WITHDRAWAL, configuredMinimum);
+  if (!Number.isFinite(grossAmount) || !Number.isFinite(minWithdrawal) || grossAmount < minWithdrawal) {
     throw new ValidationError(`The minimum Changi$ha withdrawal is KES ${minWithdrawal.toFixed(2)}`);
   }
 
