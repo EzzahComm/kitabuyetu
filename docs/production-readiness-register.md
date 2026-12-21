@@ -17,3 +17,5 @@ No deployment or hosted database changes. PRs remain open.
 Local merge 6836318e exposed two migrations at 20261220140000. The new checkout test failed on that duplicate. Kept main's enterprise outreach version and moved only the pending club SQL to 20261220140030 with identical content. Confirm the target ledger before using this mapping anywhere hosted.
 
 All 12 offline preflight tests pass. All 277 SQL files replayed in order on an empty local PostgreSQL database after role bootstrap. An earlier replay with an existing app_tenant role stopped at historical migration 133 on a missing outbox policy. The clean replay follows CI role creation order. A hosted upgrade still requires separate ledger and policy checks.
+
+The existing CI migration job now runs the 12 offline checks. Before entitlement changes, 67 tests passed across ten PostgreSQL suites including payment gating, dues, journals and financial reconciliation. All 31 restricted-role tests passed across six suites with app_tenant confirmed NOSUPERUSER and NOBYPASSRLS. Jest reported delayed shutdown.
