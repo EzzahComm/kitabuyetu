@@ -19,3 +19,17 @@ Local merge 6836318e exposed two migrations at 20261220140000. The new checkout 
 All 12 offline preflight tests pass. All 277 SQL files replayed in order on an empty local PostgreSQL database after role bootstrap. An earlier replay with an existing app_tenant role stopped at historical migration 133 on a missing outbox policy. The clean replay follows CI role creation order. A hosted upgrade still requires separate ledger and policy checks.
 
 The existing CI migration job now runs the 12 offline checks. Before entitlement changes, 67 tests passed across ten PostgreSQL suites including payment gating, dues, journals and financial reconciliation. All 31 restricted-role tests passed across six suites with app_tenant confirmed NOSUPERUSER and NOBYPASSRLS. Jest reported delayed shutdown.
+
+## Paid access after revocation
+
+Adapted #341's live lookup to #328's subscription window. The existing route policy, group filter, core product requirement, support exemptions and billing recovery paths remain in place. No additional billing model or stored status changes.
+
+Before the fix, the warmed gate returned 200 in both expiry and renewal-date regression cases where 402 was expected. Afterward, all 68 tests in the same ten integration suites passed, including immediate restoration. All 31 app_tenant tests passed again. The 53 focused M-Pesa and route tests, scoped ESLint, Prettier and whitespace checks passed.
+
+Each protected request now reads subscription state. Measure database load before rollout. Validate dated grants, grace, exceptions and the ten groups flagged in WORKSPACE_CONSOLIDATION.md against authorized records before enforcement. Separate the remaining outbound-payment UI changes in #341 from its alternate subscription predicate. Keep finance execution disabled.
+
+Full Jest unit run passed 1,433 tests in 160 suites. TypeScript passed. Another 31 tests passed with tenant routing and TZ=Africa/Nairobi across authenticated-financial-workflow, finance-correction-rehearsal, financial-calendar-dates, mpesa-reconcile-stk-query, enterprise-domains and group-websites. The integration processes exited after the delayed shutdown warnings.
+
+## Remaining release evidence
+
+Match the approved register, pending inventory and dependency order. Verify combined CI and CodeQL, canonical preview financial acceptance, recovery and Storage, provider evidence for proposed corrections, commercial terms and pilot ownership. Local synthetic data does not establish any of those outcomes.

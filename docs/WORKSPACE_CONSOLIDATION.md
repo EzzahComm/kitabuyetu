@@ -136,3 +136,7 @@ All 1,395 unit tests, 11 offline migration tests and 74 focused Nairobi integrat
 Confirm negotiated commercial terms and exercise Enterprise and purchased-group website access in an authorised pilot. Complete House of Arts ownership mapping, resolve [Subira deployment configuration](https://github.com/EzzahComm/kitabuyetu/issues/276), and continue the Knowledge & Opportunities Hub.
 
 Update this prompt after every implementation milestone.
+
+## Local stabilization on main 2801f620
+
+See the [working readiness register](production-readiness-register.md) for the pending club migration version change, clean replay, role checks and immediate subscription revocation tests. These results cover a local integration branch. Hosted acceptance, ledger verification and production authorization remain open.

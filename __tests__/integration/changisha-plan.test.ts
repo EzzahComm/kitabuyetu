@@ -9,7 +9,6 @@ import { campaignsService } from '@/lib/services/campaigns.service';
 import { ChangishaPlanRequiredError } from '@/lib/services/campaign-plan.service';
 import { GET as eligibilityGet } from '@/app/api/v1/campaigns/eligibility/route';
 import { GET as membersGet } from '@/app/api/v1/members/route';
-import { __resetSubscriptionCache } from '@/lib/auth/subscription-gate';
 import { PLAN_MONTHLY_FEES, PLAN_SMS_ALLOWANCE } from '@/types/enums';
 import { addGroupOfficer, createTestGroup } from './helpers/fixtures';
 import { authHeaders, buildRequest } from './helpers/request';
@@ -56,7 +55,6 @@ describe('Changi$ha plan', () => {
     await addGroupOfficer(groupId, treasurerId, 'secretary');
   });
 
-  beforeEach(() => __resetSubscriptionCache());
   afterAll(async () => {
     await resetDatabase();
   });

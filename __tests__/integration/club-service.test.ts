@@ -1,6 +1,5 @@
 import { GET, POST } from '@/app/api/v1/meetings/club/route';
 import { PATCH } from '@/app/api/v1/settings/workspace/route';
-import { __resetSubscriptionCache } from '@/lib/auth/subscription-gate';
 import { authHeaders, buildRequest } from './helpers/request';
 import { createTestGroup, addGroupOfficer } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
@@ -22,7 +21,6 @@ async function rollout(groups: Group[]) {
 }
 beforeEach(async () => {
   await resetDatabase();
-  __resetSubscriptionCache();
 });
 afterEach(async () => {
   await rollout([]);

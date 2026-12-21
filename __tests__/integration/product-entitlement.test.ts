@@ -22,7 +22,6 @@ import { buildRequest, authHeaders } from './helpers/request';
 import { createTestGroup, subscribeTestGroup } from './helpers/fixtures';
 import { resetDatabase } from './helpers/cleanup';
 import { rawQuery } from './helpers/db';
-import { __resetSubscriptionCache } from '@/lib/auth/subscription-gate';
 
 const PERMISSIONS = [
   'contributions.view',
@@ -48,7 +47,6 @@ const statusOf = {
 describe('product-scoped entitlement', () => {
   beforeEach(async () => {
     await resetDatabase();
-    __resetSubscriptionCache();
   });
 
   describe('a Chama Reminder group', () => {
@@ -150,21 +148,10 @@ describe('product-scoped entitlement', () => {
     });
   });
 
-  describe('the cache', () => {
+  describe('live entitlement changes', () => {
     it('never denies on stale state — buying a second product takes effect at once', async () => {
-      // THE INVARIANT THIS WHOLE DESIGN TURNS ON. The gate caches a group's
-      // product SET for 60s. A naive set-cache re-breaks the exact bug the
-      // old positives-only boolean cache was written to avoid: a Kitabu Yetu
-      // group that buys Chama Reminder would have a stale {kitabu_yetu} cached,
-      // so the portal it JUST PAID FOR would 402 for up to a minute. "I paid
-      // and it's still broken", one product later.
-      //
-      // Hence: a cached entry may only ever GRANT. Any decision that would DENY
-      // re-reads the database. Note there is deliberately no
-      // __resetSubscriptionCache() below — resetting it would test nothing.
       const { groupId, officerId } = await createTestGroup('chairperson');
 
-      // Warm the cache with the kitabu_yetu-only set.
       expect((await statusOf.contributions(groupId, officerId)).status).toBe(200);
 
       await subscribeTestGroup(groupId, 'starter', 'chama_reminder');
