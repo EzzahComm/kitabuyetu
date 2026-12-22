@@ -103,7 +103,9 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   // work the way removing the enqueue outright would.
   if (
     process.env.PLATFORM_CLICKUP_ENABLED === 'true' &&
-    (process.env.CLICKUP_BOOTSTRAP === 'true' || process.env.CLICKUP_SALES === 'true')
+    (process.env.CLICKUP_BOOTSTRAP === 'true' ||
+      process.env.CLICKUP_SALES === 'true' ||
+      process.env.CLICKUP_GROUP_GROWTH === 'true')
   )
     queued.clickup_scan = await safe('clickup_scan', {}, { dedup_key: 'clickup_scan' });
   if (hour >= 8 && process.env.CUSTOMER_HEALTH_ENABLED === 'true') {

@@ -1,0 +1,39 @@
+import { defineDurable } from "@zapier/zapier-durable";
+import { createZapierSdk } from "@zapier/zapier-sdk";
+import { z } from "zod";
+const sdk=createZapierSdk();
+const row=z.object({
+ ref:z.string().regex(/^[a-f0-9]{8,32}$/),
+ stage:z.enum(["inquiry","qualified","pending_verification","active","lost"]),
+ ageDays:z.number().int().nonnegative(),
+ excluded:z.boolean(), consent:z.boolean().optional(),
+ followupOpen:z.boolean().optional(), cooldownClear:z.boolean().optional(),
+ activationVerified:z.boolean().optional(), firstUse:z.boolean().optional(),
+ repeatAfter7:z.boolean().optional()
+}).strict();
+const batch=z.object({records:z.array(row).min(1).max(500)}).strict();
+const event=z.object({ref:z.string().regex(/^[0-9a-f]{32}$/),milestone:z.enum(["registration","day1","day3","day7","day14","day30","stalled","activation_check","activated","retention7","retention30","suppressed"]),taskId:z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)}).strict();
+const inputSchema=z.union([batch,event]);
+const workflow=defineDurable({
+ name:"Kitabu Yetu Group Acquisition and Retention Review",inputSchema,
+ run:async(ctx,rawInput)=>{
+ const input=inputSchema.parse(rawInput);
+ if ("milestone" in input) {
+   const {ref,milestone,taskId}=input;
+   const plans={
+    registration:"Check registration and verification owner", day1:"Check verification progress",day3:"Review offer of setup help",day7:"Escalate verification blocker",day14:"Check stalled signup",day30:"Review unresolved registration",stalled:"Review stale registration",activation_check:"Reconcile missing activation date",activated:"Confirm first meaningful use",retention7:"Verify repeat use at least seven days apart",retention30:"Review adoption and subscription",suppressed:"Stop follow-up and reconcile eligibility"
+   };
+   return {ref,milestone,taskId,key:ref+":"+milestone,action:plans[milestone],contact:"hold",send:false};
+ }
+ const {records}=input;
+ const queue=records.map(r=>{
+ const duplicate=records.filter(t=>t.ref===r.ref).length>1;
+ const hold=duplicate||r.excluded||r.stage==="lost";
+ const action=duplicate?"resolve duplicate":r.excluded?"suppress":r.stage==="lost"?"archive decision":r.stage==="inquiry"?"qualify group":r.stage==="qualified"?"confirm registration":r.stage==="pending_verification"?(r.ageDays>30?"review stalled verification":"check verification progress"):!r.activationVerified?"reconcile activation":!r.firstUse?"confirm first use":!r.repeatAfter7?"check repeat use after 7 days":"monitor retention";
+ const contactReview=!hold&&r.consent===true&&r.followupOpen===false&&r.cooldownClear===true&&r.stage!=="active";
+ return {ref:r.ref,action,owner:hold?"Operations":r.stage==="active"?"Customer Success":"Group Growth",contact:contactReview?"human review only":"hold",conversion:hold?"excluded":r.stage==="active"&&r.activationVerified?"activation confirmed":"unconfirmed"};
+ });
+ return {queue,send:false};
+ }
+});
+export default workflow;

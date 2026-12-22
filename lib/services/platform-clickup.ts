@@ -1,3 +1,4 @@
+import { scanGroupGrowth } from './group-growth';
 import { createHash } from 'node:crypto';
 import { z } from 'zod/v3';
 import { withAdminDb } from '@/lib/db';
@@ -207,6 +208,7 @@ export async function scanClickUp() {
         lead.version,
       );
   }
+  await scanGroupGrowth(verifyList, task);
   return { message: 'ClickUp scan completed' };
 }
 
