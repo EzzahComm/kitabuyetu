@@ -5,8 +5,10 @@ const groupId = 'f7eb3bbf-7fe7-4b2d-862e-a9179bcba977';
 // Check both pools against the staging fixture. Never return tenant rows or connection details.
 const verify = unstable_cache(
   async () => {
+    let stage = 'configuration';
     try {
       const { withAdminDb, withDb } = await import('@/lib/db');
+      stage = 'group';
       const found = await withAdminDb(
         async (db) =>
           (
@@ -15,7 +17,11 @@ const verify = unstable_cache(
             ])
           ).rowCount === 1,
       );
-      if (!found) return false;
+      if (!found) {
+        console.warn('Bethesda staging fixture absent');
+        return false;
+      }
+      stage = 'tenant';
       return await withDb({ groupId, role: 'member', userId: '00000000-0000-0000-0000-000000000000' }, async (db) => {
         const result = await db.query(
           `
@@ -27,9 +33,12 @@ const verify = unstable_cache(
       `,
           [groupId],
         );
+        if (result.rowCount !== 1) console.warn('Bethesda staging tenant checks failed');
         return result.rowCount === 1;
       });
-    } catch {
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+      console.warn('Bethesda staging check failed', stage, /^[A-Z0-9_]{4,32}$/.test(code) ? code : 'unknown');
       return false;
     }
   },
