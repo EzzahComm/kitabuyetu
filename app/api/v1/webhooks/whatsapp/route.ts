@@ -1,3 +1,4 @@
+import { isWhatsAppOptOut } from '@/lib/communications/opt-out';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -85,6 +86,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const envelope = webhookEnvelope.safeParse(body);
   if (!envelope.success) return new NextResponse('Invalid webhook payload', { status: 400 });
 
+  const batches: z.infer<typeof messageChange>[] = [];
   let statuses = 0;
   let approvals = 0;
   for (const entry of envelope.data.entry) {
@@ -94,62 +96,87 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const messages = messageChange.safeParse(change.value);
       if (!messages.success || messages.data.metadata.phone_number_id !== phoneId) continue;
 
-      // Keep payment challenges out of customer lifecycle and support adapters.
-      const ordinary = messages.data.messages.filter(
-        (message) =>
-          !z.object({ text: z.object({ body: z.string().regex(/^\s*APPROVE KY-/i) }) }).safeParse(message).success,
-      );
-      if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
-        const { stopLifecycle } = await import('@/lib/services/enterprise-whatsapp');
-        try {
-          for (const message of ordinary) await stopLifecycle(message);
-        } catch {
-          return new NextResponse('Try again later', { status: 503 });
-        }
-      }
-      if (process.env.PLATFORM_CLICKUP_ENABLED === 'true' && process.env.CLICKUP_SUPPORT === 'true') {
-        const { queueSupport } = await import('@/lib/services/platform-clickup');
-        try {
-          for (const message of ordinary) await queueSupport(message);
-        } catch {
-          return new NextResponse('Try again later', { status: 503 });
-        }
+      batches.push(messages.data);
+    }
+  }
+
+  // Attempt every opt-out before unrelated adapters can interrupt this delivery.
+  // A failed consumer must not block the other one. Meta retries the whole batch.
+  let retry = false;
+  for (const batch of batches) {
+    const remaining: unknown[] = [];
+    for (const message of batch.messages) {
+      if (!isWhatsAppOptOut(message)) {
+        remaining.push(message);
+        continue;
       }
       if (process.env.WHATSAPP_INBOUND_ENABLED === 'true') {
-        const { inbound } = await import('@/lib/communications/settlement');
         try {
-          for (const message of messages.data.messages) {
-            await inbound(message, phoneId);
-            if (process.env.WHATSAPP_PAYMENTS_ENABLED === 'true') {
-              const { consumeWhatsAppPayment } = await import('@/lib/services/whatsapp-payment-approvals.service');
-              if (await consumeWhatsAppPayment(message)) approvals++;
-            }
-          }
+          const { inbound } = await import('@/lib/communications/settlement');
+          await inbound(message, phoneId);
         } catch {
-          logger.error('[whatsapp.webhook] inbound persistence failed');
-          return new NextResponse('Try again later', { status: 503 });
+          retry = true;
         }
       }
-      for (const event of messages.data.statuses) {
-        const parsed = statusEvent.safeParse(event);
-        if (!parsed.success) continue;
+      if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
         try {
-          if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
-            const { lifecycleStatus } = await import('@/lib/services/enterprise-whatsapp');
-            if (await lifecycleStatus(parsed.data)) {
-              statuses++;
-              continue;
-            }
-          }
-          if (process.env.COMMUNICATION_WALLET_ENABLED === 'true') {
-            const { recordStatus } = await import('@/lib/communications/settlement');
-            await recordStatus(parsed.data, businessId, phoneId);
-          }
-          statuses += await applyStatusUpdate(parsed.data);
+          const { stopLifecycle } = await import('@/lib/services/enterprise-whatsapp');
+          await stopLifecycle(message);
         } catch {
-          logger.error('[whatsapp.webhook] delivery status persistence failed');
-          return new NextResponse('Try again later', { status: 503 });
+          retry = true;
         }
+      }
+    }
+    batch.messages = remaining;
+  }
+  if (retry) return new NextResponse('Try again later', { status: 503 });
+
+  for (const batch of batches) {
+    if (process.env.PLATFORM_CLICKUP_ENABLED === 'true' && process.env.CLICKUP_SUPPORT === 'true') {
+      const { queueSupport } = await import('@/lib/services/platform-clickup');
+      try {
+        for (const message of batch.messages) {
+          if (!z.object({ text: z.object({ body: z.string().regex(/^\s*APPROVE KY-/i) }) }).safeParse(message).success)
+            await queueSupport(message);
+        }
+      } catch {
+        return new NextResponse('Try again later', { status: 503 });
+      }
+    }
+    if (process.env.WHATSAPP_INBOUND_ENABLED === 'true') {
+      const { inbound } = await import('@/lib/communications/settlement');
+      try {
+        for (const message of batch.messages) {
+          await inbound(message, phoneId);
+          if (process.env.WHATSAPP_PAYMENTS_ENABLED === 'true') {
+            const { consumeWhatsAppPayment } = await import('@/lib/services/whatsapp-payment-approvals.service');
+            if (await consumeWhatsAppPayment(message)) approvals++;
+          }
+        }
+      } catch {
+        logger.error('[whatsapp.webhook] inbound persistence failed');
+        return new NextResponse('Try again later', { status: 503 });
+      }
+    }
+    for (const event of batch.statuses) {
+      const parsed = statusEvent.safeParse(event);
+      if (!parsed.success) continue;
+      try {
+        if (process.env.WHATSAPP_LIFECYCLE_ENABLED === 'true') {
+          const { lifecycleStatus } = await import('@/lib/services/enterprise-whatsapp');
+          if (await lifecycleStatus(parsed.data)) {
+            statuses++;
+            continue;
+          }
+        }
+        if (process.env.COMMUNICATION_WALLET_ENABLED === 'true') {
+          const { recordStatus } = await import('@/lib/communications/settlement');
+          await recordStatus(parsed.data, businessId, phoneId);
+        }
+        statuses += await applyStatusUpdate(parsed.data);
+      } catch {
+        logger.error('[whatsapp.webhook] delivery status persistence failed');
+        return new NextResponse('Try again later', { status: 503 });
       }
     }
   }

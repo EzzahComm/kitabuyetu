@@ -127,3 +127,61 @@ it('routes signed platform statuses outside the wallet and accepts opt-outs whil
     process.env = previous;
   }
 });
+
+const mockInbound = jest.fn();
+const mockSupport = jest.fn();
+jest.mock('@/lib/communications/settlement', () => ({ inbound: (...args: unknown[]) => mockInbound(...args) }));
+jest.mock('@/lib/services/platform-clickup', () => ({ queueSupport: (msg: unknown) => mockSupport(msg) }));
+
+describe('batched opt-outs', () => {
+  const saved = process.env;
+  beforeEach(() => {
+    process.env = {
+      ...saved,
+      WHATSAPP_INBOUND_ENABLED: 'true',
+      WHATSAPP_LIFECYCLE_ENABLED: 'true',
+      WHATSAPP_PAYMENTS_ENABLED: 'false',
+      PLATFORM_CLICKUP_ENABLED: 'true',
+      CLICKUP_SUPPORT: 'true',
+    };
+    mockInbound.mockReset();
+    mockStop.mockReset();
+    mockSupport.mockReset();
+  });
+  afterEach(() => {
+    process.env = saved;
+  });
+  function batch() {
+    const data = callback('waba', 'sender', []);
+    const change = data.entry[0].changes[0];
+    change.value.messages[0].text.body = 'help';
+    const opt = { ...change.value.messages[0], id: 'opt', type: 'text', text: { body: 'ACHA' } };
+    data.entry[0].changes.push({ ...change, value: { ...change.value, messages: [opt, { ...opt, id: 'second' }] } });
+    return JSON.stringify(data);
+  }
+  it('processes later opt-outs before an unavailable support adapter', async () => {
+    mockSupport.mockRejectedValueOnce(new Error('offline'));
+    expect((await POST(signed(batch()))).status).toBe(503);
+    expect(mockInbound.mock.calls.map(([m]) => m.id)).toEqual(['opt', 'second']);
+    expect(mockStop).toHaveBeenCalledTimes(2);
+    expect(mockStop.mock.invocationCallOrder[1]).toBeLessThan(mockSupport.mock.invocationCallOrder[0]);
+  });
+  it.each(['group', 'platform'])('continues independent revocations when %s storage fails', async (scope) => {
+    (scope === 'group' ? mockInbound : mockStop).mockRejectedValueOnce(new Error('offline'));
+    expect((await POST(signed(batch()))).status).toBe(503);
+    expect(mockInbound).toHaveBeenCalledTimes(2);
+    expect(mockStop).toHaveBeenCalledTimes(2);
+    expect(mockSupport).not.toHaveBeenCalled();
+  });
+  it('isolates foreign senders and keeps stop commands out of support', async () => {
+    const data = JSON.parse(batch());
+    data.entry[0].changes.push({
+      ...data.entry[0].changes[1],
+      value: { ...data.entry[0].changes[1].value, metadata: { phone_number_id: 'other' } },
+    });
+    expect((await POST(signed(JSON.stringify(data)))).status).toBe(200);
+    expect(mockSupport).toHaveBeenCalledTimes(1);
+    expect(mockStop).toHaveBeenCalledTimes(2);
+    expect(mockInbound).toHaveBeenCalledTimes(3);
+  });
+});
