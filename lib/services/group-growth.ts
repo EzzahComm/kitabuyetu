@@ -1,3 +1,4 @@
+import { deliver, destination } from './group-envelope';
 import { withAdminDb } from '@/lib/db';
 import { z } from 'zod/v3';
 
@@ -27,11 +28,11 @@ type Task = (
 
 export async function scanGroupGrowth(verify: (list: string, name: string) => Promise<void>, task: Task) {
   if (process.env.PLATFORM_CLICKUP_ENABLED !== 'true' || process.env.CLICKUP_GROUP_GROWTH !== 'true') return;
+  if (process.env.VERCEL_ENV === 'preview') throw Error('Use synthetic group preview');
   const since = z.string().datetime().parse(process.env.KY_GROUP_GROWTH_SINCE);
   const list = z.string().regex(/^\d+$/).parse(process.env.CLICKUP_CUSTOMER_LIST);
   const hook = process.env.KY_GROUP_REVIEW_HOOK;
-  if (hook && !/^https:\/\/hooks\.zapier\.com\/hooks\/catch\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/?$/.test(hook))
-    throw Error('Invalid group review destination');
+  if (hook) destination(hook);
   // Evaluate the current milestone only. Never replay missed reminders on backfill.
   const rows = await withAdminDb(
     async (db) =>
@@ -86,14 +87,7 @@ export async function scanGroupGrowth(verify: (list: string, name: string) => Pr
         pending,
       );
       if (!hook) continue;
-      const response = await fetch(hook, {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(4000),
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref, milestone, taskId: id }),
-      });
-      if (!response.ok) throw Error('Hook rejected');
+      await deliver(hook, { ref, milestone, taskId: id });
       await withAdminDb((db) =>
         db.query('UPDATE platform_clickup_tasks SET digest=$1 WHERE source_key=$2 AND task_id=$3 AND digest=$4', [
           milestone + ':accepted',

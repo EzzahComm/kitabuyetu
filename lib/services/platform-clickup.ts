@@ -7,7 +7,7 @@ import { getCustomerHealth } from './customer-health';
 import { enqueuePlatformEvent, type Delivery } from './platform-delivery';
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-const active = () => process.env.PLATFORM_CLICKUP_ENABLED === 'true';
+const active = () => process.env.VERCEL_ENV !== 'preview' && process.env.PLATFORM_CLICKUP_ENABLED === 'true';
 const remoteId = z.string().regex(/^[a-zA-Z0-9_-]+$/);
 async function request(path: string, method: string, body?: object) {
   const token = process.env.CLICKUP_API_TOKEN;

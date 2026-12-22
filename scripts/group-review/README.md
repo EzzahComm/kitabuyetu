@@ -1,0 +1,16 @@
+# Group review preview
+
+Use Node 24. Run `node_modules/.bin/tsx scripts/group-review/check.ts` for a loopback HTTP test with mocked ClickUp, temporary SQLite and a new random key. No external request is needed. The test prints a database path and one pending event.
+
+The Vercel preview disables the normal platform ClickUp integration, including other list writes. Run the sandbox separately. Keep production flags off. The sandbox must have a private **Kitabu Yetu Sandbox** space with a **Group Review Sandbox** list, no automations or customer records, and a dedicated restricted identity. Check workspace membership and automation settings independently. Name and ID checks alone cannot verify token scope.
+
+Set KY_SANDBOX_TOKEN, KY_SANDBOX_SPACE and KY_SANDBOX_LIST only on the sandbox runner. Use KY_REVIEW_DB for an absolute path in a private persistent directory outside the repository. Generate KY_GROUP_SIGNING_KEY as 32 random bytes encoded in lowercase hex and provision securely on sender and receiver. Use separate keys and data directories per environment. Set KY_GROUP_REVIEW_HOOK to the controlled HTTPS receiver ending in /ky/group-review. Never use a raw Zapier hook.
+
+Run `node_modules/.bin/tsx scripts/group-review/run.ts` with one argument below.
+
+1. **serve** listens on loopback port 8791 behind the operator's TLS reverse proxy. Limit requests to 512 bytes. Maintain synchronized clocks.
+2. **send** reserves one synthetic task, checks the remote list and task, then sends the signed event. Repeat with the same database to test retries. Reconcile a failed create manually before clearing reservations.
+3. **pending** lists unconfirmed events. Submit each once to the disabled Zapier draft through the authenticated draft runner. Check run history before retrying an ambiguous submission.
+4. **confirm** reads the trusted run object from stdin with id, status and output. Verify workflow identity and revision before supplying this object. A matching finished hold result closes the item. Recheck pending and compare sandbox task count and production audit records.
+
+The inbox deduplicates by group and milestone for one lifecycle. Receiver acceptance is independent of Zapier completion. This preview uses operator-mediated dispatch. Automated delivery, multi-cycle keys, hosting, production retention rules and rollout need separate validation. Stop the receiver and revoke test credentials after testing.

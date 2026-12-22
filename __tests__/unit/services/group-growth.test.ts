@@ -12,17 +12,19 @@ beforeEach(() => {
   jest.resetAllMocks();
   process.env = {
     ...env,
+    VERCEL_ENV: 'test',
+    KY_GROUP_SIGNING_KEY: 'ab'.repeat(32),
     PLATFORM_CLICKUP_ENABLED: 'true',
     CLICKUP_GROUP_GROWTH: 'true',
     CLICKUP_CUSTOMER_LIST: '123',
     KY_GROUP_GROWTH_SINCE: '2026-12-01T00:00:00Z',
-    KY_GROUP_REVIEW_HOOK: 'https://hooks.zapier.com/hooks/catch/123/demo/',
+    KY_GROUP_REVIEW_HOOK: 'https://receiver.test/ky/group-review',
   };
   global.fetch = post;
   (withAdminDb as jest.Mock).mockImplementation((fn) => fn({ query }));
   query.mockResolvedValue({ rows: [{ ref, milestone: 'registration', name: 'never export' }] });
   task.mockResolvedValue('task1');
-  post.mockResolvedValue({ ok: true });
+  post.mockImplementation(async () => Response.json({ accepted: ref + ':registration' }));
 });
 afterEach(() => {
   process.env = env;
@@ -99,7 +101,8 @@ test('actual task reservation survives webhook retry without a second ClickUp PO
   let hooks = 0,
     creates = 0;
   post.mockImplementation(async (url: string, opts: RequestInit) => {
-    if (url.includes('hooks.zapier.com')) return { ok: ++hooks > 1 };
+    if (url.includes('receiver.test'))
+      return ++hooks > 1 ? Response.json({ accepted: ref + ':registration' }) : { ok: false };
     if (url.includes('space?')) return Response.json({ spaces: [{ id: '9', name: 'Kitabu Yetu', private: true }] });
     if (url.endsWith('list/123')) return Response.json({ space: { id: '9' }, name: 'Customer Success' });
     if (url.endsWith('list/123/task') && opts.method === 'POST') {
@@ -114,4 +117,23 @@ test('actual task reservation survives webhook retry without a second ClickUp PO
   expect(creates).toBe(1);
   expect(hooks).toBe(2);
   expect(mapping?.digest).toBe('registration:accepted');
+});
+test('preview cannot read groups or call the customer list', async () => {
+  process.env.VERCEL_ENV = 'preview';
+  await expect(run()).rejects.toThrow('synthetic');
+  expect(query).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+test('reject legacy raw hook and missing key before task creation', async () => {
+  process.env.KY_GROUP_REVIEW_HOOK = 'https://hooks.zapier.com/hooks/catch/123/demo/';
+  await expect(run()).rejects.toThrow('destination');
+  process.env.KY_GROUP_REVIEW_HOOK = 'https://receiver.test/ky/group-review';
+  delete process.env.KY_GROUP_SIGNING_KEY;
+  await expect(run()).rejects.toThrow('signing key');
+  expect(task).not.toHaveBeenCalled();
+});
+test('HTTP success alone cannot advance the digest', async () => {
+  post.mockResolvedValue(Response.json({ accepted: 'other' }));
+  await expect(run()).rejects.toThrow('retry');
+  expect(query).toHaveBeenCalledTimes(1);
 });
