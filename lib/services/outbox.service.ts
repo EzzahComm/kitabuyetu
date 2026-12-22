@@ -49,6 +49,7 @@ export async function dispatchOutboxEvents(): Promise<{
     let dead = 0;
 
     for (const row of rows) {
+      await db.query('SAVEPOINT outbox_event');
       try {
         await handleOutboxEvent(row);
         await db.query(`UPDATE event_outbox SET processed_at = NOW(), attempts = attempts + 1 WHERE id = $1`, [row.id]);
@@ -61,14 +62,16 @@ export async function dispatchOutboxEvents(): Promise<{
             null, // system-triggered outbox processing
             'event_outbox.processed',
             'event_outbox',
-            row.id,
+            row.aggregate_id,
             JSON.stringify({ processed_at: null, attempts: row.attempts }),
-            JSON.stringify({ processed_at: new Date().toISOString(), attempts: row.attempts + 1 }),
+            JSON.stringify({ event_id: row.id, processed_at: new Date().toISOString(), attempts: row.attempts + 1 }),
           ],
         );
 
         processed++;
       } catch (err) {
+        // PostgreSQL must roll back the failed statement before retry bookkeeping.
+        await db.query('ROLLBACK TO SAVEPOINT outbox_event');
         const attempts = row.attempts + 1;
         if (attempts >= MAX_ATTEMPTS) {
           // Park it: mark processed so the queue drains, but record the death
@@ -86,9 +89,9 @@ export async function dispatchOutboxEvents(): Promise<{
               null, // system-triggered failure handling
               'event_outbox.dead_lettered',
               'event_outbox',
-              row.id,
+              row.aggregate_id,
               JSON.stringify({ processed_at: null, attempts: row.attempts }),
-              JSON.stringify({ processed_at: new Date().toISOString(), attempts, status: 'dead' }),
+              JSON.stringify({ event_id: row.id, processed_at: new Date().toISOString(), attempts, status: 'dead' }),
             ],
           );
 
@@ -110,15 +113,16 @@ export async function dispatchOutboxEvents(): Promise<{
               null, // system-triggered retry
               'event_outbox.retry_needed',
               'event_outbox',
-              row.id,
+              row.aggregate_id,
               JSON.stringify({ attempts: row.attempts }),
-              JSON.stringify({ attempts }),
+              JSON.stringify({ event_id: row.id, attempts }),
             ],
           );
 
           failed++;
         }
       }
+      await db.query('RELEASE SAVEPOINT outbox_event');
     }
 
     return { processed, failed, dead };
