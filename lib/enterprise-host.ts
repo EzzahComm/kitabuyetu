@@ -8,13 +8,20 @@ export function platformHosts() {
   const canonical = new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://www.kitabuyetu.co.ke').hostname;
   return [...hosts, canonical, 'www.kitabuyetu.co.ke', 'kitabuyetu.co.ke'];
 }
+function managedDomains() {
+  return [process.env.ENTERPRISE_MANAGED_DOMAIN, ...(process.env.ENTERPRISE_ADDITIONAL_DOMAINS ?? '').split(',')]
+    .map((entry) => (entry ?? '').trim().split('='))
+    .filter(([hostname]) => hostname);
+}
+
 export function managedDomainOrganization(host: string): string | undefined {
   if (!host.endsWith('.kitabuyetu.co.ke') || host === 'www.kitabuyetu.co.ke') return undefined;
   const canonical = new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://www.kitabuyetu.co.ke').hostname;
   if (host === canonical) return undefined;
-  const [hostname, organizationId, extra] = (process.env.ENTERPRISE_MANAGED_DOMAIN ?? '').trim().split('=');
+  const matches = managedDomains().filter(([hostname]) => hostname === host);
+  if (matches.length !== 1) return undefined;
+  const [, organizationId, extra] = matches[0];
   if (
-    host === hostname &&
     extra === undefined &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId ?? '')
   )
@@ -23,8 +30,10 @@ export function managedDomainOrganization(host: string): string | undefined {
 }
 
 export function canManagePlatformDomain(organizationId: string): boolean {
-  const [hostname] = (process.env.ENTERPRISE_MANAGED_DOMAIN ?? '').trim().split('=');
-  return managedDomainOrganization(hostname) === organizationId.toLowerCase() && domainName(hostname) !== null;
+  return managedDomains().some(
+    ([hostname]) =>
+      managedDomainOrganization(hostname) === organizationId.toLowerCase() && domainName(hostname) !== null,
+  );
 }
 
 export function domainName(input: string) {

@@ -17,13 +17,14 @@ The name comes from the organisation profile. Under Enterprise → White-label, 
 
 ## Kitabu Yetu-managed subdomain
 
-To reserve one Kitabu Yetu subdomain for a specific organisation, set
+To reserve the first Kitabu Yetu subdomain for a specific organisation, set
 `ENTERPRISE_MANAGED_DOMAIN` to `hostname=organisation-uuid` in the appropriate
 deployment environment. Use the exact lowercase hostname, with no spaces around
 the equals sign. This setting enables routing for that address independently of
 the general custom-domain configuration. Keep the hostname out of
 `ENTERPRISE_PLATFORM_HOSTS` if general routing is enabled. The corporate
 addresses and all other Kitabu Yetu subdomains remain reserved.
+For additional organisations, set `ENTERPRISE_ADDITIONAL_DOMAINS` to a comma-separated list of hostname=organisation-uuid pairs. Keep the first mapping intact. Duplicate hostnames disable ownership resolution for that address.
 
 Request and verify the address using the normal TXT flow in Enterprise White-label
 settings. A platform super admin can also use Custom address in the assigned
