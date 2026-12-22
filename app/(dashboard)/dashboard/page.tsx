@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PresidentOverview } from '@/components/club/president-overview';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -342,6 +343,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <PresidentOverview />
       {/* Header */}
       <PageHeader
         title={user ? `Welcome back, ${user.firstName}` : 'Dashboard'}
