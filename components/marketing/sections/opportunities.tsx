@@ -35,13 +35,7 @@ export function OpportunityCards({ offers }: { offers: FeaturedOpportunity[] | n
               >
                 <span className="text-sm font-semibold capitalize text-brand-700">{offer.opportunity_type}</span>
                 <h3 className="font-display text-xl font-semibold wrap-anywhere text-finanza-dark">{offer.title}</h3>
-                {offer.schedule && (
-                  <span className="text-sm">
-                    {[opportunityTiming(offer.schedule).phase, opportunityTiming(offer.schedule).applications]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                )}
+                {offer.schedule && <span className="text-sm">{opportunityTiming(offer.schedule).summary}</span>}
                 <span className="mt-auto flex items-center justify-between gap-3 text-sm wrap-anywhere text-finanza-text">
                   {offer.partner_name}
                   <ArrowRight aria-hidden className="h-5 w-5 shrink-0 text-brand-600" />

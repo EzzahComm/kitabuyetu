@@ -165,12 +165,12 @@ export default function AdminOpportunityDetailPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="application_url">External application URL</Label>
+              <Label htmlFor="application_url">Application or official notice URL (optional)</Label>
               <Input
                 id="application_url"
                 value={form.application_url}
                 onChange={(e) => setForm((f) => ({ ...f, application_url: e.target.value }))}
-                placeholder="Leave blank for the in-app form"
+                placeholder="https://"
               />
             </div>
           </div>
