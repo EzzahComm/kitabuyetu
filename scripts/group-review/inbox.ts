@@ -43,6 +43,7 @@ export function inbox(file: string) {
         run.status !== 'finished' ||
         o.send !== false ||
         o.contact !== 'hold' ||
+        o.verified !== true ||
         !o.action ||
         o.key !== o.ref + ':' + o.milestone
       )

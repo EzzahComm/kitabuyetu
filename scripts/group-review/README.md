@@ -14,3 +14,13 @@ Run `node_modules/.bin/tsx scripts/group-review/run.ts` with one argument below.
 4. **confirm** reads the trusted run object from stdin with id, status and output. Verify workflow identity and revision before supplying this object. A matching finished hold result closes the item. Recheck pending and compare sandbox task count and production audit records.
 
 The inbox deduplicates by group and milestone for one lifecycle. Receiver acceptance is independent of Zapier completion. This preview uses operator-mediated dispatch. Automated delivery, multi-cycle keys, hosting, production retention rules and rollout need separate validation. Stop the receiver and revoke test credentials after testing.
+
+## Automatic sandbox dispatch
+
+Run `node_modules/.bin/tsx scripts/group-review/check-relay.ts` to exercise dispatch with an ephemeral test key and a simulated HTTP response. The actual sandbox worker runs with `node_modules/.bin/tsx scripts/group-review/run.ts relay` alongside the receiver, sharing KY_REVIEW_DB. Supply KY_SANDBOX_CATCH through protected configuration and KY_SANDBOX_KEY_FILE as the path to a restricted Ed25519 private key outside the repository. Only the public key belongs in the matching Zap. Keep both settings out of production.
+
+Only the existing synthetic retention7 fixture is eligible. The receiver verifies the application HMAC before insertion. The worker reserves a single delivery in SQLite, signs the event and timestamp and submits to the sandbox catch hook. The Zap checks the signature, five-minute time window and pinned ClickUp task, name, list and space. No priority change is needed. A submitted event remains pending until confirmed against a trusted finished Zapier run with verified true, contact hold and send false. Earlier classifier-only drafts without verification cannot close a review.
+
+Check run history before intervening on a reserved or uncertain attempt. The worker deliberately leaves ambiguous attempts for operator reconciliation. Do not remove the attempt record or issue a second POST without checking for delivery. The receiver protects against duplicate submissions from the local queue. The downstream read-only Zap still requires independent replay protection before any production use. This fixture and its signing key are scoped to the sandbox.
+
+If outbound HTTPS requires an environment proxy, use Node 24 with NODE_USE_ENV_PROXY=1 and exclude loopback from proxying. Verify the receiver certificate with a trusted CA. Never disable TLS verification. When rotating keys, update the Zap's public key before testing the new signer.
