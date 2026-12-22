@@ -1,3 +1,4 @@
+import { isWhatsAppOptOut } from '@/lib/communications/opt-out';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { withAdminDb } from '@/lib/db';
@@ -131,27 +132,28 @@ export async function inbound(value: unknown, sender: string) {
     })
     .safeParse(value);
   if (!parsed.success) return;
-  const { id, from, type, context, text } = parsed.data,
+  const { id, from, type, context } = parsed.data,
     phone = safeNormalizePhone(from);
   if (!phone) return;
   await withAdminDb(async (db) => {
     // Only a reply to a known outbound message can establish a group.
     const {
-      rows: [match],
+      rows: [candidate],
     } = await db.query(
-      `select q.group_id,i.member_id from communications.intents i join communications.quotes q on q.id=i.quote_id
+      `select q.group_id,i.member_id,m.phone as current_phone from communications.intents i join communications.quotes q on q.id=i.quote_id
  join communications.templates t on t.id=q.template_id join members m on m.id=i.member_id and m.is_active
  join group_members gm on gm.group_id=q.group_id and gm.member_id=i.member_id and gm.is_active and gm.status='active'
- where i.provider_id=$1 and t.sender_id=$2 and m.phone::text in ($3::text,'+'||$3::text)
+ where i.provider_id=$1 and t.sender_id=$2
  and exists(select 1 from jsonb_array_elements(q.recipients) r where r->>'id'=i.member_id::text and r->>'phone'=$3)`,
       [context?.id, sender, phone],
     );
+    const match = candidate && safeNormalizePhone(candidate.current_phone) === phone ? candidate : null;
     const inserted = await db.query(
       'insert into communications.inbox(provider_id,sender_id,phone_hash,group_id,member_id,kind) values($1,$2,$3,$4,$5,$6) on conflict do nothing',
       [id, sender, hash(phone), match?.group_id, match?.member_id, type],
     );
     if (!inserted.rowCount) return;
-    if (/^(stop|unsubscribe)$/i.test(text?.body.trim() ?? '')) {
+    if (isWhatsAppOptOut(value)) {
       await db.query(
         `insert into communications.consents(group_id,member_id,phone,category,allowed,source)
  select distinct group_id,member_id,phone,category,false,'sender_stop' from communications.consents where phone=$1`,
