@@ -35,6 +35,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useMember, memberKeys } from '@/hooks/use-members';
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
+import { workspaceRoleLabel } from '@/lib/groups/workspace-templates';
 import { useContributions } from '@/hooks/use-contributions';
 import { useLoans } from '@/hooks/use-loans';
 import { formatKES, formatDate, getInitials, getErrorMessage } from '@/lib/utils';
@@ -102,6 +104,7 @@ interface NextOfKin {
 }
 
 export default function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const template = useWorkspaceTemplate();
   const { id } = use(params);
   const qc = useQueryClient();
 
@@ -186,7 +189,9 @@ export default function MemberDetailPage({ params }: { params: Promise<{ id: str
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-bold">{fullName}</h1>
                 <Badge variant={roleVariant[m.group_role] ?? 'outline'}>
-                  {roleLabels[m.group_role] ?? m.group_role}
+                  {m.group_role === 'chairperson'
+                    ? workspaceRoleLabel(template?.templateId ?? null, m.group_role)
+                    : roleLabels[m.group_role] ?? m.group_role}
                 </Badge>
                 <StatusPill status={currentStatus} />
               </div>

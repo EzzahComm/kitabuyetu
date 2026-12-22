@@ -5,6 +5,7 @@ import {
   workspaceTemplate,
   workspaceNavLabel,
   suggestedAdditions,
+  workspaceRoleLabel,
 } from '@/lib/groups/workspace-templates';
 import { isFeatureEnabled } from '@/lib/services/feature-flags.service';
 
@@ -14,6 +15,12 @@ it.each(WORKSPACE_TEMPLATE_IDS)('only suggests existing modules for %s', (id) =>
   expect(suggestedAdditions(id, null)).toEqual([]);
   expect(suggestedAdditions(id, [suggested[0]])).toEqual(suggested.slice(1));
   expect(suggestedAdditions(id, [...suggested])).toEqual([]);
+});
+
+it('calls a Rotary chairperson President without changing the stored role', () => {
+  expect(workspaceRoleLabel('rotary-club@1', 'chairperson')).toBe('President');
+  expect(workspaceRoleLabel('vsla@1', 'chairperson')).toBe('Chairperson');
+  expect(workspaceRoleLabel(null, 'chairperson')).toBe('Chairperson');
 });
 
 it('keeps product and financial labels intact, including for unknown templates', () => {
