@@ -26,3 +26,13 @@ Check run history before intervening on a reserved or uncertain attempt. The wor
 If outbound HTTPS requires an environment proxy, use Node 24 with NODE_USE_ENV_PROXY=1 and exclude loopback from proxying. Verify the receiver certificate with a trusted CA. Never disable TLS verification. When rotating keys, update the Zap's public key before testing the new signer.
 
 The Zap source is in workflow.ts.template. Replace its public key placeholder with the sandbox SPKI public key in DER format encoded as base64. Bind ClickUpCLIAPI through Zapier and use Catch Hook. The signed payload is a base64url string so Catch Hook cannot reinterpret nested JSON. Reject any run whose version, verified flag, event fields or outbound contact policy differ from the expected values.
+
+## Receipt monitor
+
+Start the relay before the monitor. It creates the proofs table and saves a SHA-256 fingerprint of the exact signed envelope before each submission. Older reviews without a fingerprint stay pending for manual review. The monitor never reissues a POST.
+
+Install the isolated monitor dependencies with `npm ci --ignore-scripts --prefix scripts/group-review/monitor`. Use a sandbox-only Zapier MCP server with workflow history and run detail read access. Supply ZAPIER_MCP_TOKEN from a secret manager to the monitor process only. Set KY_REVIEW_DB to the same private, persistent, absolute SQLite path as the receiver and relay. The process must run on the same host as the SQLite file. A Vercel build alone does not start these workers.
+
+From the project root, run `node_modules/.bin/tsx scripts/group-review/monitor/poll.mjs --once` to check the connection. Omit --once for a 30-second poll interval. The monitor matches a single exact signed envelope among the most recent 100 live runs, then reads the authenticated run detail. It checks the pinned workflow and version, matching request, verified task, action and no-outreach result. Missing, ambiguous or unsafe results remain pending. Inspect backlog and run history if the required run has aged out of the window. Update the pinned version in receipts.ts only after verifying a new publication. Test with `node_modules/.bin/tsx scripts/group-review/check-relay.ts`.
+
+Keep the monitor input trusted. The separate manual confirm command is for operator-reviewed recovery only. Neither local deduplication nor receipt matching prevents a second invocation at the webhook itself.

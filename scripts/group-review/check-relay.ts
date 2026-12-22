@@ -1,3 +1,4 @@
+import { reconcile, workflow, version } from './receipts';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -17,9 +18,11 @@ async function main() {
     const id = event.ref + ':' + event.milestone;
     const insert = box.db.prepare('INSERT INTO reviews(id,body) VALUES(?,?)');
     let calls = 0;
+    let input: unknown;
     global.fetch = async (_url, opts) => {
       calls++;
       const { payload, signature } = JSON.parse(String(opts?.body));
+      input = { payload, signature };
       assert.ok(verify(null, Buffer.from(payload), publicKey, Buffer.from(signature, 'base64url')));
       assert.ok(!verify(null, Buffer.from(payload + ' '), publicKey, Buffer.from(signature, 'base64url')));
       const { time, ...rest } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
@@ -42,7 +45,24 @@ async function main() {
     };
     assert.throws(() => box.confirm(result));
     result.output.verified = true;
-    box.confirm(result);
+    const live = {
+      ...result,
+      kind: 'live',
+      workflow_id: workflow,
+      workflow_version_id: version,
+      trigger_id: 'test',
+      input,
+    };
+    const check = (list: unknown[], detail: unknown = live) =>
+      reconcile(box, async (tool) => (tool === 'list_workflow_runs' ? list : detail));
+    assert.equal(await check([live, live]), 0);
+    assert.equal(await check([{ ...live, kind: 'draft' }]), 0);
+    assert.equal(await check([live], { ...live, workflow_id: 'untrusted' }), 0);
+    assert.equal(await check([live], { ...live, workflow_version_id: 'stale' }), 0);
+    assert.equal(await check([live], { ...live, output: { ...live.output, send: true } }), 0);
+    assert.equal(await check([live], { ...live, input: { payload: 'other', signature: 'other' } }), 0);
+    assert.equal(await check([live]), 1);
+    assert.equal(await check([live]), 0);
     assert.equal(box.pending().length, 1);
     console.log('PASS fixture isolation, Ed25519, tamper rejection, concurrent delivery and verified receipt');
   } finally {
