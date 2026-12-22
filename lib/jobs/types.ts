@@ -1,6 +1,7 @@
 export type JobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export type JobType =
+  | 'opportunity_feed_sync'
   | 'billing_document'
   | 'social_editorial'
   | 'sheets_sync'
