@@ -23,3 +23,21 @@ it('distinguishes empty content from a failed feed without publishing examples',
     expect(html).not.toContain('<li>');
   }
 });
+
+it('marks undated featured notices without inviting applications', () => {
+  const html = renderToStaticMarkup(
+    <OpportunityCards
+      offers={[
+        {
+          id: 'notice',
+          title: 'Funding watch',
+          opportunity_type: 'grant',
+          partner_name: 'Issuer',
+          schedule: { noticeStatus: 'unverified' },
+        },
+      ]}
+    />,
+  );
+  expect(html).toContain('Application status unverified');
+  expect(html).not.toContain('Applications open');
+});

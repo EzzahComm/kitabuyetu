@@ -26,3 +26,15 @@ it('rejects invalid dates, reversed windows and unknown public fields', () => {
     expect(scheduleSchema.safeParse(schedule).success).toBe(false);
   }
 });
+
+it.each(['upcoming', 'unverified'])('blocks %s notices even during an active application window', (noticeStatus) => {
+  const dates = { opens: '2027-01-01', closes: '2027-01-31' };
+  const schedule = scheduleSchema.parse({ ...dates, noticeStatus });
+  const timing = opportunityTiming(schedule, '2027-01-15');
+  expect(timing.canApply).toBe(false);
+  expect(timing.informational).toBe(true);
+  expect(timing.summary).toBe(
+    noticeStatus === 'upcoming' ? 'Upcoming · Applications have not opened' : 'Application status unverified',
+  );
+  expect(opportunityTiming(dates, '2027-01-15').canApply).toBe(true);
+});
