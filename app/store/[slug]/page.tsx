@@ -45,6 +45,15 @@ export default async function ProductPage({ params }: Props) {
                   <strong>
                     {v.label} · KES {v.priceKes.toLocaleString('en-KE')}
                   </strong>
+                  {v.inStock && v.checkoutUrl && (
+                    <a
+                      className={btnPrimary}
+                      href={v.checkoutUrl}
+                      aria-label={'Buy ' + v.label + ' via ' + new URL(v.checkoutUrl).hostname}
+                    >
+                      Buy now · {new URL(v.checkoutUrl).hostname}
+                    </a>
+                  )}
                   {v.inStock ? (
                     <a
                       href={whatsappHref(CONTACT.phones[0], message)}
@@ -62,8 +71,9 @@ export default async function ProductPage({ params }: Props) {
               );
             })}
             <p className="text-sm text-finanza-text">
-              Review and send your message in WhatsApp. Our team will confirm availability, delivery and payment
-              details.
+              {p.variants.some((v) => v.inStock && v.checkoutUrl) &&
+                'Review the item, delivery charge and total at checkout. Keep your payment confirmation. '}
+              WhatsApp enquiries do not reserve stock or take payment.
             </p>
             <h2 className="font-display text-xl font-semibold">Delivery and returns</h2>
             <p>{p.delivery}</p>

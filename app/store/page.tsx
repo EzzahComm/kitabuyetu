@@ -1,7 +1,7 @@
+import { CommerceUpdates } from '@/components/marketing/commerce-updates';
 import Image from 'next/image';
 import Link from 'next/link';
 import { getStoreProducts, urlForImage } from '@/lib/cms/sanity';
-import { CONTACT, whatsappHref } from '@/components/marketing/routes';
 import { PageShell } from '@/components/marketing/page-shell';
 import { FinanzaSection } from '@/components/marketing/finanza';
 import { marketingMetadata } from '@/components/marketing/page-metadata';
@@ -18,18 +18,7 @@ export default async function Store() {
         {!products ? (
           <p role="status">The store is temporarily unavailable. Please try again later.</p>
         ) : !products.length ? (
-          <p>
-            Merchandise is coming soon.{' '}
-            <a
-              className="underline"
-              href={whatsappHref(
-                CONTACT.phones[0],
-                'Hello Kitabu Yetu, I’d like to enquire about merchandise for my group.',
-              )}
-            >
-              Enquire on WhatsApp
-            </a>
-          </p>
+          <p>Merchandise is coming soon.</p>
         ) : (
           <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {products.map((p) => {
@@ -62,6 +51,7 @@ export default async function Store() {
             })}
           </ul>
         )}
+        <CommerceUpdates source="store" preview={products?.length === 0} />
       </FinanzaSection>
     </PageShell>
   );

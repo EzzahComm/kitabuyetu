@@ -26,6 +26,8 @@ export const EventSchema = z
     visibleFrom: date,
     registrationClosesAt: date.nullish(),
     registrationUrl: link.nullish(),
+    ticketPriceKes: z.number().int().positive().safe().nullish(),
+    soldOut: z.boolean().nullish(),
     admission: text.nullish(),
     replayUrl: link.nullish(),
     status: z.enum(['Scheduled', 'Cancelled', 'Postponed']),
@@ -49,6 +51,7 @@ export const ProductSchema = z
         z.object({
           label: text,
           priceKes: z.number().int().positive().safe(),
+          checkoutUrl: link.nullish().catch(null),
           inStock: z.boolean(),
         }),
       )
@@ -66,7 +69,7 @@ export function registrationDeadline(e: CommunityEvent) {
   return Math.min(Date.parse(e.endsAt), Date.parse(e.registrationClosesAt ?? e.startsAt));
 }
 export function registrationOpen(e: CommunityEvent, now: number) {
-  return e.status === 'Scheduled' && !!e.registrationUrl && now < registrationDeadline(e);
+  return e.status === 'Scheduled' && !e.soldOut && !!e.registrationUrl && now < registrationDeadline(e);
 }
 export function eventGroups(events: CommunityEvent[], now: number) {
   const visible = events.filter((e) => Date.parse(e.visibleFrom) <= now);

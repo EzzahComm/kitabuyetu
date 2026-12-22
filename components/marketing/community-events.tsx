@@ -1,3 +1,4 @@
+import { CommerceUpdates } from './commerce-updates';
 import Image from 'next/image';
 import Link from 'next/link';
 import { CalendarDays, ArrowRight } from 'lucide-react';
@@ -19,11 +20,16 @@ const format = new Intl.DateTimeFormat('en-KE', {
 });
 
 export function RegistrationStatus({ event, now }: { event: CommunityEvent; now: number }) {
-  if (!event.registrationUrl || event.status !== 'Scheduled' || now >= Date.parse(event.endsAt)) return null;
+  if (event.status !== 'Scheduled' || now >= Date.parse(event.endsAt)) return null;
+  if (event.soldOut) return <p className="font-semibold">Sold out</p>;
+  if (!event.registrationUrl && !event.ticketPriceKes) return null;
   const deadline = new Date(registrationDeadline(event));
   return (
     <p className="text-sm font-semibold text-brand-700">
-      {registrationOpen(event, now) ? (
+      {event.ticketPriceKes && <>KES {event.ticketPriceKes.toLocaleString('en-KE')} per ticket · </>}
+      {!event.registrationUrl && now < deadline.getTime() ? (
+        'Ticket sales coming soon'
+      ) : registrationOpen(event, now) ? (
         <>
           Registration closes <time dateTime={deadline.toISOString()}>{format.format(deadline)} EAT</time>
         </>
@@ -120,6 +126,7 @@ export async function EventsSection({ home = false }: { home?: boolean }) {
           )}
         </div>
       )}
+      {!home && <CommerceUpdates source="events" preview={!!events && !current.length} />}
       {home && changes.length > 0 && (
         <Link href="/events" className="mt-4 inline-block underline">
           See schedule changes
