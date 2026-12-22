@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod/v3';
+import type { ZodType, ZodTypeDef } from 'zod/v3';
 import { EventSchema, ProductSchema } from './community';
 /**
  * Read-only client for Sanity (kitabuyetu-studio — see project memory) that
@@ -210,7 +210,7 @@ export async function getApplicationVacancy(slug: string): Promise<Pick<Job, 'ti
 
 async function publicDocuments<T>(
   query: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
   { slug, cacheSeconds }: { slug?: string; cacheSeconds?: number } = {},
 ): Promise<T[] | null> {
   if (!client) return [];
