@@ -145,9 +145,8 @@ export const analyticsService = {
       withDb(ctx, async (client) => {
         const groupId = ctx.groupId;
 
-        // Run every aggregation in parallel. Most are single-row scans; the
-        // time-series buckets are bounded by the period filter so they don't
-        // exceed ~365 day-rows or ~12 month-rows.
+        // The tenant transaction owns one pg client. Await each query before
+        // starting the next so they share its RLS context without overlapping.
         const [
           memberRows,
           contribTotals,
@@ -164,8 +163,8 @@ export const analyticsService = {
           divsSummary,
           divsLast,
           creditDistribution,
-        ] = await Promise.all([
-          client.query<{
+        ] = [
+          await client.query<{
             total: string;
             active: string;
             pending: string;
@@ -183,7 +182,7 @@ export const analyticsService = {
             [groupId, interval],
           ),
 
-          client.query<{
+          await client.query<{
             all_time: string;
             period_amount: string;
             period_count: string;
@@ -201,7 +200,7 @@ export const analyticsService = {
             [groupId, interval],
           ),
 
-          client.query<{ bucket: string; amount: string; count: string }>(
+          await client.query<{ bucket: string; amount: string; count: string }>(
             `SELECT
              DATE_TRUNC($3, contribution_date)::date::text  AS bucket,
              COALESCE(SUM(amount), 0)::text                 AS amount,
@@ -215,7 +214,7 @@ export const analyticsService = {
             [groupId, interval, grain],
           ),
 
-          client.query<{
+          await client.query<{
             member_id: string;
             first_name: string;
             last_name: string;
@@ -237,7 +236,7 @@ export const analyticsService = {
             [groupId, interval],
           ),
 
-          client.query<{
+          await client.query<{
             active_count: string;
             active_principal: string;
             outstanding: string;
@@ -255,7 +254,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{ paid_in_period: string }>(
+          await client.query<{ paid_in_period: string }>(
             `SELECT COALESCE(SUM(amount_paid), 0)::text AS paid_in_period
              FROM loan_repayments
             WHERE group_id = $1
@@ -264,7 +263,7 @@ export const analyticsService = {
             [groupId, interval],
           ),
 
-          client.query<{
+          await client.query<{
             member_id: string;
             first_name: string;
             last_name: string;
@@ -284,7 +283,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{ bucket: string; amount: string }>(
+          await client.query<{ bucket: string; amount: string }>(
             `SELECT
              DATE_TRUNC($3, payment_date)::date::text AS bucket,
              COALESCE(SUM(amount_paid), 0)::text      AS amount
@@ -298,7 +297,7 @@ export const analyticsService = {
           ),
 
           // Welfare summary tolerates the module being empty or partly-populated.
-          client.query<{ balance: string; total_disbursed: string }>(
+          await client.query<{ balance: string; total_disbursed: string }>(
             `SELECT
              (COALESCE((SELECT SUM(amount) FROM welfare_pool_contributions WHERE group_id = $1), 0)
               - COALESCE((SELECT SUM(amount_disbursed) FROM welfare_requests
@@ -308,14 +307,14 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{ count: string }>(
+          await client.query<{ count: string }>(
             `SELECT COUNT(*)::text AS count
              FROM welfare_requests
             WHERE group_id = $1 AND status = 'pending'`,
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             capital: string;
             shares_issued: string;
             shareholders: string;
@@ -330,7 +329,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             member_id: string;
             first_name: string;
             last_name: string;
@@ -352,7 +351,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             total_declared: string;
             total_paid: string;
           }>(
@@ -364,7 +363,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             period_label: string;
             approved_at: string | null;
             declared_at: string;
@@ -377,7 +376,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             tier: 'excellent' | 'good' | 'fair' | 'poor' | 'high_risk';
             score: string;
           }>(
@@ -387,7 +386,7 @@ export const analyticsService = {
             ORDER BY member_id, computed_at DESC`,
             [groupId],
           ),
-        ]);
+        ];
 
         const memberRow = memberRows.rows[0];
 
@@ -523,8 +522,8 @@ export const analyticsService = {
     return cached(keys.cache('risk-analysis', analyticsCacheScope(ctx)), 60, () =>
       withDb(ctx, async (client) => {
         const groupId = ctx.groupId;
-        const [overdueLoans, defaultedLoans, riskMembers, idleMembers, staleWelfare] = await Promise.all([
-          client.query<{
+        const [overdueLoans, defaultedLoans, riskMembers, idleMembers, staleWelfare] = [
+          await client.query<{
             loan_id: string;
             member_id: string;
             first_name: string;
@@ -555,7 +554,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             loan_id: string;
             member_id: string;
             first_name: string;
@@ -583,7 +582,7 @@ export const analyticsService = {
             [groupId],
           ),
 
-          client.query<{
+          await client.query<{
             member_id: string;
             first_name: string;
             last_name: string;
@@ -616,7 +615,7 @@ export const analyticsService = {
           // Idle = active group member with no completed contribution in
           // the last 90 days. We use a NOT EXISTS so the index on
           // (group_id, member_id, status) drives the lookup cheaply.
-          client.query<{
+          await client.query<{
             member_id: string;
             first_name: string;
             last_name: string;
@@ -655,7 +654,7 @@ export const analyticsService = {
 
           // Stale = pending welfare request > 14 days old. Operators forget
           // these; surfacing them prevents requests from rotting.
-          client.query<{
+          await client.query<{
             request_id: string;
             member_id: string;
             first_name: string;
@@ -683,7 +682,7 @@ export const analyticsService = {
            LIMIT 50`,
             [groupId],
           ),
-        ]);
+        ];
 
         const out: RiskAnalysis = {
           generatedAt: new Date().toISOString(),
