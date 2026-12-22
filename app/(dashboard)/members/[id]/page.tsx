@@ -191,7 +191,7 @@ export default function MemberDetailPage({ params }: { params: Promise<{ id: str
                 <Badge variant={roleVariant[m.group_role] ?? 'outline'}>
                   {m.group_role === 'chairperson'
                     ? workspaceRoleLabel(template?.templateId ?? null, m.group_role)
-                    : roleLabels[m.group_role] ?? m.group_role}
+                    : (roleLabels[m.group_role] ?? m.group_role)}
                 </Badge>
                 <StatusPill status={currentStatus} />
               </div>
