@@ -1,0 +1,90 @@
+{
+  "headline": [
+    "main h1",
+    0
+  ],
+  "intro": [
+    "main h1 + p",
+    0
+  ],
+  "impactTitle": [
+    "#impact-heading",
+    0
+  ],
+  "impact": [
+    "#impact p",
+    0
+  ],
+  "about": [
+    "#about-heading + p",
+    0
+  ],
+  "mission": [
+    "#mission-vision p",
+    0
+  ],
+  "vision": [
+    "#mission-vision p",
+    1
+  ],
+  "approach": [
+    "#approach p",
+    0
+  ],
+  "education0": [
+    "#education p",
+    0
+  ],
+  "education1": [
+    "#education p",
+    1
+  ],
+  "education2": [
+    "#education p",
+    2
+  ],
+  "water-and-sanitation0": [
+    "#water-and-sanitation p",
+    0
+  ],
+  "water-and-sanitation1": [
+    "#water-and-sanitation p",
+    1
+  ],
+  "water-and-sanitation2": [
+    "#water-and-sanitation p",
+    2
+  ],
+  "talent-development0": [
+    "#talent-development p",
+    0
+  ],
+  "talent-development1": [
+    "#talent-development p",
+    1
+  ],
+  "healthcare0": [
+    "#healthcare p",
+    0
+  ],
+  "healthcare1": [
+    "#healthcare p",
+    1
+  ],
+  "healthcare2": [
+    "#healthcare p",
+    2
+  ],
+  "climate-change-and-agriculture0": [
+    "#climate-change-and-agriculture p",
+    0
+  ],
+  "climate-change-and-agriculture1": [
+    "#climate-change-and-agriculture p",
+    1
+  ],
+  "contact": [
+    "#contact-heading + p",
+    0
+  ]
+}

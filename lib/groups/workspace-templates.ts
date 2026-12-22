@@ -62,3 +62,9 @@ export function workspaceNavLabel(id: WorkspaceTemplateId | null, href: string, 
       return fallback;
   }
 }
+
+// Display vocabulary only. The stored role and its permissions remain chairperson.
+export function workspaceRoleLabel(id: WorkspaceTemplateId | null, role: string): string {
+  if (id === 'rotary-club@1' && role === 'chairperson') return 'President';
+  return role === 'chairperson' ? 'Chairperson' : role.replaceAll('_', ' ');
+}

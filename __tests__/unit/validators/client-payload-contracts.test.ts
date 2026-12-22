@@ -18,7 +18,10 @@
  * rather than in production.
  */
 import { CreateJournalSchema, SetPostingTemplateSchema } from '@/lib/validators/accounting.schema';
-import { MemberPayoutSchema, StkPushSchema } from '@/lib/validators/mpesa.schema';
+import { RequestWithdrawalSchema } from '@/lib/validators/campaign-withdrawals.schema';
+import { CreateSettlementSchema } from '@/lib/validators/settlements.schema';
+import { CreateVendorPaymentSchema } from '@/lib/validators/vendor-payments.schema';
+import { B2CSchema, MemberPayoutSchema, StkPushSchema } from '@/lib/validators/mpesa.schema';
 import {
   ReviewWelfareRequestSchema,
   RecordWelfarePoolSchema,
@@ -60,6 +63,24 @@ describe('callback-only money movement payloads', () => {
     for (const paymentMethod of ['cash', 'bank_transfer', 'cheque', 'standing_order']) {
       expect(DisburseSchema.safeParse({ ...base, paymentMethod }).success).toBe(false);
     }
+  });
+
+  it.each([
+    [199, false],
+    [200, true],
+    [200.5, false],
+    [1001, true],
+    [250001, true],
+  ] as const)('checks the member payout boundary at KES %s', (amount, accepted) => {
+    expect(
+      MemberPayoutSchema.safeParse({
+        memberId: '11111111-1111-4111-8111-111111111111',
+        amount,
+        purpose: 'other',
+        description: 'Member payout',
+        paymentMethod: 'mpesa',
+      }).success,
+    ).toBe(accepted);
   });
 
   it('rejects a manually supplied member payout reference', () => {
@@ -447,5 +468,21 @@ describe('client payload contracts', () => {
       // this must fail the exactly-one rule rather than send to a default page.
       expect(BulkSmsSchema.safeParse({ pageSize: 500, message }).success).toBe(false);
     });
+  });
+});
+
+describe('KES 200 payout minimum', () => {
+  const id = '01772388-9d91-42e3-8d63-efc674231e81';
+  const phone = '254712345678';
+  it.each([199, 200])('checks all payout channels at KES %i', (amount) => {
+    const allowed = amount >= 200;
+    for (const loanId of [undefined, id]) {
+      expect(B2CSchema.safeParse({ phone, occasion: 'Payout', loanId, amount }).success).toBe(allowed);
+    }
+    expect(CreateSettlementSchema.safeParse({ bankAccountId: id, amount }).success).toBe(allowed);
+    expect(
+      CreateVendorPaymentSchema.safeParse({ channel: 'b2c', payeeName: 'Test', payeePhone: phone, amount }).success,
+    ).toBe(allowed);
+    expect(RequestWithdrawalSchema.safeParse({ grossAmount: amount }).success).toBe(allowed);
   });
 });

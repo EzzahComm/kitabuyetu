@@ -41,6 +41,7 @@ const NAV: PortalNavSection[] = [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
       { href: '/admin/operations', label: 'Enterprise operations', icon: Activity },
       { href: '/admin/organizations', label: 'Organizations', icon: Landmark },
+      { href: '/admin/websites', label: 'Website editor', icon: Landmark },
       { href: '/admin/groups', label: 'Groups', icon: Building2 },
       { href: '/admin/users', label: 'Members', icon: Users },
       { href: '/admin/billing-admin', label: 'Billing', icon: CreditCard },
@@ -125,7 +126,7 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
           : NAV.map((section) => ({
               ...section,
               items: section.items.filter((item) => {
-                if (item.href === '/admin/communications') return false;
+                if (item.href === '/admin/communications' || item.href === '/admin/websites') return false;
                 return (
                   user?.platformRole === 'ceo' ||
                   (!item.href.startsWith('/admin/ecosystem/') &&

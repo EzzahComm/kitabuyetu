@@ -72,6 +72,11 @@ describe('campaign officers and withdrawal sign-offs', () => {
       VALUES ($1,'Water','water-preview','CH123456','Story',50000,'active',$2,$2,now(),'phone','254712345678') RETURNING id`,
       [groupId, treasurerId],
     );
+    const ctx = { groupId, userId: treasurerId, role: 'treasurer' as const };
+    await expect(campaignWithdrawalsService.estimate(ctx, campaign.id, 199)).rejects.toThrow(/minimum.*200/);
+    await expect(campaignWithdrawalsService.estimate(ctx, campaign.id, 200)).resolves.toMatchObject({
+      grossAmount: 200,
+    });
     const estimate = await campaignWithdrawalsService.estimate(
       { groupId, userId: treasurerId, role: 'treasurer' },
       campaign.id,

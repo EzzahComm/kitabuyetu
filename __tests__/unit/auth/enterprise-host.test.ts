@@ -79,3 +79,20 @@ it('allows a small embedded PNG and rejects other embedded image formats', () =>
   expect(safeLogo(png + 'a'.repeat(65536))).toBeNull();
   expect(safeLogo('data:image/svg+xml,<svg/>')).toBeNull();
 });
+it('keeps managed owners separate and rejects ambiguous addresses', () => {
+  const priorExtra = process.env.ENTERPRISE_ADDITIONAL_DOMAINS;
+  const a = '11111111-1111-4111-8111-111111111111';
+  const b = '22222222-2222-4222-8222-222222222222';
+  try {
+    process.env.ENTERPRISE_MANAGED_DOMAIN = 'first.kitabuyetu.co.ke=' + a;
+    process.env.ENTERPRISE_ADDITIONAL_DOMAINS = 'second.kitabuyetu.co.ke=' + b;
+    expect(managedDomainOrganization('first.kitabuyetu.co.ke')).toBe(a);
+    expect(managedDomainOrganization('second.kitabuyetu.co.ke')).toBe(b);
+    expect(entryHost('second.kitabuyetu.co.ke')).toBe('second.kitabuyetu.co.ke');
+    process.env.ENTERPRISE_ADDITIONAL_DOMAINS += ',first.kitabuyetu.co.ke=' + b;
+    expect(managedDomainOrganization('first.kitabuyetu.co.ke')).toBeUndefined();
+  } finally {
+    if (priorExtra === undefined) delete process.env.ENTERPRISE_ADDITIONAL_DOMAINS;
+    else process.env.ENTERPRISE_ADDITIONAL_DOMAINS = priorExtra;
+  }
+});

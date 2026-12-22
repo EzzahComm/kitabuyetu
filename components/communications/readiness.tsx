@@ -3,12 +3,15 @@ import { Panel } from './common';
 
 export type GroupStatus = Awaited<ReturnType<typeof groupReadiness>>[number];
 
-function nextStep(g: GroupStatus) {
+export function nextStep(g: GroupStatus) {
   if (!g.subscribed) return 'Requires an active Kitabu Yetu subscription or trial.';
   if (!g.outreach) return 'Enable Communications and outreach in the group workspace.';
   if (!g.eligible) return 'Outside the current rollout.';
-  if (!g.templates) return 'A platform administrator must register an approved template for this sender.';
-  if (!g.priced) return 'A verified Kenyan rate is required for at least one template.';
+  const gaps = [];
+  if (!g.templates) gaps.push('A platform administrator must register an approved template for this sender.');
+  else if (!g.priced) gaps.push('A verified Kenyan rate is required for at least one template.');
+  if (!g.optedIn) gaps.push('No members have opted in yet. Members can opt in from their WhatsApp preferences.');
+  if (gaps.length) return gaps.join(' ');
   if (!g.matched) return 'Waiting for member consent matching a priced template.';
   if (!g.deliveryEnabled) return 'Setup complete. Sending is paused.';
   if (!g.funded) return 'Check the available balance or sponsorship before sending.';
@@ -66,7 +69,8 @@ export function Rollout({ groups, mode }: { groups: GroupStatus[]; mode: string 
             <div className="break-words">
               <strong>{g.name}</strong>
               <div className="text-xs text-muted-foreground">
-                {g.id.slice(0, 8)} · {g.priced} priced templates · {g.matched} matching numbers
+                {g.id.slice(0, 8)} · {g.templates} approved templates · {g.priced} priced templates · {g.optedIn}{' '}
+                opted-in numbers · {g.matched} matching numbers
               </div>
             </div>
             <p>{nextStep(g)}</p>

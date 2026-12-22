@@ -25,3 +25,4 @@ supabase/migrations/
 
 # Search-engine ownership tokens: served byte-for-byte as the provider issued them.
 public/google*.html
+sites/

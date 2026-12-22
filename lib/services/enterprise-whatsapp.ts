@@ -1,3 +1,4 @@
+import { isWhatsAppOptOut } from '@/lib/communications/opt-out';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod/v3';
@@ -63,18 +64,8 @@ export async function leadPreferences(org: string, user: string, change?: z.infe
 }
 
 export async function stopLifecycle(value: unknown) {
-  const parsed = z
-    .object({
-      from: z.string(),
-      text: z.object({ body: z.string() }).optional(),
-      button: z.object({ text: z.string() }).optional(),
-    })
-    .safeParse(value);
-  if (
-    !parsed.success ||
-    !/^(stop|unsubscribe|acha)$/i.test((parsed.data.text?.body ?? parsed.data.button?.text ?? '').trim())
-  )
-    return;
+  const parsed = z.object({ from: z.string() }).safeParse(value);
+  if (!parsed.success || !isWhatsAppOptOut(value)) return;
   const phone = safeNormalizePhone(parsed.data.from);
   if (!phone) return;
   await withAdminDb(async (db) => {

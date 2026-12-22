@@ -1,0 +1,181 @@
+{
+  "rotary": {
+    "name": "Rotary Club of Bungoma",
+    "hostname": "rotarybungoma.kitabuyetu.co.ke",
+    "fields": {
+      "headline": {
+        "label": "Headline",
+        "value": "Rotary Club of Bungoma",
+        "limit": 100
+      },
+      "intro": {
+        "label": "Introduction",
+        "value": "We bring neighbours, professionals and volunteers together to serve our community in Bungoma.",
+        "limit": 850
+      },
+      "service": {
+        "label": "Service heading",
+        "value": "What can we do together?",
+        "limit": 100
+      },
+      "title0": {
+        "label": "Service 1 heading",
+        "value": "Share your skills",
+        "limit": 65
+      },
+      "body0": {
+        "label": "Service 1 description",
+        "value": "Bring a skill you use every day. Mentoring a young person or helping a community group plan a budget can make a lasting difference.",
+        "limit": 850
+      },
+      "title1": {
+        "label": "Service 2 heading",
+        "value": "Volunteer locally",
+        "limit": 65
+      },
+      "body1": {
+        "label": "Service 2 description",
+        "value": "Ask about upcoming service days and where an extra pair of hands would help. You can start by visiting a club meeting.",
+        "limit": 850
+      },
+      "title2": {
+        "label": "Service 3 heading",
+        "value": "Propose a project",
+        "limit": 65
+      },
+      "body2": {
+        "label": "Service 3 description",
+        "value": "Tell us about a need in your neighbourhood, who it affects and what local partners are already doing.",
+        "limit": 850
+      },
+      "joinTitle": {
+        "label": "Meeting heading",
+        "value": "Visit a club meeting",
+        "limit": 100
+      },
+      "join": {
+        "label": "Meeting details",
+        "value": "Search for Bungoma in Rotary International’s club directory to check meeting details and contact the club before visiting.",
+        "limit": 850
+      }
+    },
+    "colors": ["#ffc649", "#8fe5cd", "#ffa994", "#c9bbff"]
+  },
+  "subira": {
+    "name": "Subira International",
+    "hostname": "subirainternational.kitabuyetu.co.ke",
+    "fields": {
+      "headline": {
+        "label": "Headline",
+        "value": "Education, clean water and healthcare in western Kenya",
+        "limit": 100
+      },
+      "intro": {
+        "label": "Introduction",
+        "value": "We work with communities to help children stay in school, nurture young people’s talents and strengthen food security.",
+        "limit": 850
+      },
+      "impactTitle": {
+        "label": "Impact heading",
+        "value": "50 girls supported",
+        "limit": 80
+      },
+      "impact": {
+        "label": "Impact story",
+        "value": "Between 2020 and 2022, Subira enrolled 50 girls at Bethesda Girls High School and supported their tuition, accommodation, meals, books and uniforms.",
+        "limit": 850
+      },
+      "about": {
+        "label": "About us",
+        "value": "Subira International is a non-governmental organisation registered in Kenya and headquartered in Bungoma Town, Bungoma County.",
+        "limit": 850
+      },
+      "mission": {
+        "label": "Mission",
+        "value": "To expand access to education, clean water and affordable healthcare, nurture youth talent, and strengthen food security through practical training and community projects.",
+        "limit": 850
+      },
+      "vision": {
+        "label": "Vision",
+        "value": "Communities where children and young people can learn and develop their talents, and families can access essential services and build a more food-secure future.",
+        "limit": 850
+      },
+      "approach": {
+        "label": "Our approach",
+        "value": "We combine direct support, community projects, partnerships and training. Our priorities include scholarships and learning materials, water projects in underserved areas, healthcare partnerships, youth mentorship and practical farming skills.",
+        "limit": 850
+      },
+      "education0": {
+        "label": "Education · Heading",
+        "value": "Scholarships and education",
+        "limit": 850
+      },
+      "education1": {
+        "label": "Education · Paragraph 1",
+        "value": "Between 2020 and 2022, Subira enrolled 50 girls at Bethesda Girls High School. Its support covered tuition, accommodation, meals, books and uniforms.",
+        "limit": 850
+      },
+      "education2": {
+        "label": "Education · Paragraph 2",
+        "value": "Subira also aims to provide learning facilities and materials for children who need them.",
+        "limit": 850
+      },
+      "water-and-sanitation0": {
+        "label": "Water & Sanitation · Heading",
+        "value": "Clean drinking water",
+        "limit": 850
+      },
+      "water-and-sanitation1": {
+        "label": "Water & Sanitation · Paragraph 1",
+        "value": "Subira established water projects in Township and Bukembe West wards. Its project flyer reported that the Township project was operational and served more than 100,000 people per month.",
+        "limit": 850
+      },
+      "water-and-sanitation2": {
+        "label": "Water & Sanitation · Paragraph 2",
+        "value": "The flyer identified pump replacement as the priority in Bukembe West and named Sirisia and Nambale as locations for planned projects.",
+        "limit": 850
+      },
+      "talent-development0": {
+        "label": "Talent Development · Heading",
+        "value": "Music, film and mentorship",
+        "limit": 850
+      },
+      "talent-development1": {
+        "label": "Talent Development · Paragraph 1",
+        "value": "Subira identified music and film as starting points for youth talent development. The proposed youth programme would combine creative activities with wellness education, career awareness and sustained mentorship.",
+        "limit": 850
+      },
+      "healthcare0": {
+        "label": "Healthcare · Heading",
+        "value": "Access to healthcare",
+        "limit": 850
+      },
+      "healthcare1": {
+        "label": "Healthcare · Paragraph 1",
+        "value": "Subira aims to help establish health facilities and improve access to affordable care, including for people living with disabilities and other underserved groups.",
+        "limit": 850
+      },
+      "healthcare2": {
+        "label": "Healthcare · Paragraph 2",
+        "value": "Its project flyer reported partnerships with eight health facilities in Kenya and medicine distribution valued at more than US$1.5 million. It cited cancer and fistula among the conditions addressed.",
+        "limit": 850
+      },
+      "climate-change-and-agriculture0": {
+        "label": "Climate Change & Agriculture · Heading",
+        "value": "Farming and food security",
+        "limit": 850
+      },
+      "climate-change-and-agriculture1": {
+        "label": "Climate Change & Agriculture · Paragraph 1",
+        "value": "Subira aims to train community members in modern farming techniques and help them strengthen the management skills needed to improve food security.",
+        "limit": 850
+      },
+      "contact": {
+        "label": "Contact introduction",
+        "value": "Get in touch about our programmes, partnerships or ways to support our work.",
+        "limit": 850
+      }
+    },
+    "colors": ["#355efc", "#08604e", "#92365a", "#6239ac"]
+  }
+}

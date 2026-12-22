@@ -19,9 +19,12 @@ import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { resolvePostLoginPath } from '@/lib/auth/post-login-path';
 import { authApi } from '@/lib/api/endpoints';
 import type { MembershipSwitcherItem } from '@/types/api.types';
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
+import { workspaceRoleLabel } from '@/lib/groups/workspace-templates';
 
 export function GroupSwitcher() {
   const { user, login } = useAuth();
+  const template = useWorkspaceTemplate();
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
@@ -85,7 +88,9 @@ export function GroupSwitcher() {
             <p className="text-sm font-medium truncate">
               {user.firstName} {user.lastName}
             </p>
-            <p className="text-xs text-gray-400 capitalize">{user.groupRole.replace('_', ' ')}</p>
+            <p className="text-xs text-gray-400 capitalize">
+              {workspaceRoleLabel(template?.templateId ?? null, user.groupRole)}
+            </p>
             {user.membershipNo && (
               // The Membership Number is the member's PayBill account number —
               // pinned here so the active membership is always unambiguous
@@ -123,7 +128,7 @@ export function GroupSwitcher() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium truncate">{item.groupName}</p>
                   <p className="text-[11px] text-gray-400 capitalize">
-                    {item.role.replace('_', ' ')}
+                    {workspaceRoleLabel(item.isCurrent ? (template?.templateId ?? null) : null, item.role)}
                     {item.membershipNo && (
                       <span className="font-mono text-gray-500"> · {formatMembershipNo(item.membershipNo)}</span>
                     )}

@@ -12,13 +12,13 @@
 
 | Request                                        | What happens after both confirmations                                                                                                                                        |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Member M-Pesa payout                           | Awaits Kitabu Yetu sign-off. The [member pilot](MEMBER_DISBURSEMENTS.md) applies a separate group list, KES 1,000 cap, registered phone and sender balance check.            |
+| Member M-Pesa payout                           | Awaits Kitabu Yetu sign-off. The [member pilot](MEMBER_DISBURSEMENTS.md) applies a separate group list, KES 200 minimum, registered phone and sender balance check.          |
 | Loan or other eligible B2C disbursement        | The existing disbursement service claims the payment once. Even small payments wait for both officers. The member pilot blocks ad hoc phone payouts for its enrolled groups. |
 | Phone vendor, PayBill, till or bank settlement | The server submits the approved amount and destination through the existing treasury dispatchers. Bank details must still match at release.                                  |
 | B2C account top-up over B2B                    | Requires a mapped receiver shortcode, reference and active, dedicated asset account. Finance must verify ownership and accounting before mapping.                            |
 | Campaign withdrawal to phone, PayBill or till  | The secretary’s participation and Kitabu Yetu sign-off remain mandatory. The initiator’s office counts under the existing three-office rule.                                 |
 
-The pilot covers new group-funded requests in these flows. Platform-funded payments to groups, inbound collections and reversals are outside this enrollment. Existing open requests retain their original controls. Review and clear them before enrollment. The member payout cap and pre-dispatch float check are specific to that pilot. Verify backing and limits separately for other flows.
+The pilot covers new group-funded requests in these flows. Platform-funded payments to groups, inbound collections and reversals are outside this enrollment. Existing open requests retain their original controls. Review and clear them before enrollment. The member payout minimum and pre-dispatch float check are specific to that pilot. Verify backing and limits separately for other flows.
 
 ## Isolated setup
 

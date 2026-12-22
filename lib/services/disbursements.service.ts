@@ -18,6 +18,7 @@
  * UNIQUE, and a repeated call with the same key returns the existing row
  * instead of a second real payout — regardless of what state that row is in.
  */
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError, ForbiddenError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
@@ -123,6 +124,9 @@ export const disbursementsService = {
         [ctx.groupId, input.idempotencyKey],
       );
       if (existing[0]) return { row: existing[0], alreadyExisted: true };
+      if (!Number.isFinite(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES) {
+        throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
+      }
 
       // Loan-linked payout: gate on approval status (fixes the pre-existing
       // defect where a rejected/already-disbursed loan could still be paid).
@@ -192,7 +196,7 @@ export const disbursementsService = {
           );
         }
         const { assertMemberPayoutAvailable } = await import('./member-payout-b2c-pilot.service');
-        assertMemberPayoutAvailable(ctx.groupId, input.amount);
+        assertMemberPayoutAvailable(ctx.groupId, input.amount, recipient.phone);
       }
       const phone = input.member ? (recipient?.phone ?? '') : (input.phone as string);
 

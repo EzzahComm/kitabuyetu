@@ -20,7 +20,7 @@ Phase 1 supports manual entry and approval. Approved records remain private. Sav
 
 ## Deployment and verification
 
-Apply migration `20261221153000_250_opportunity_review.sql` before using the new tabs. It adds private tables and a view without changing existing partner records. No new environment variables or service keys are needed.
+Apply migration `20261222191623_250_opportunity_review.sql` before using the new tabs. It adds private tables and a view without changing existing partner records. No new environment variables or service keys are needed.
 
 The staff API is under `/api/admin/ecosystem/opportunities/{sources,imports}`. Source and listing writes are transactional and versioned. Each action records the editor and a private snapshot. Use the queue view’s effective status when evaluating a listing. The raw decision alone does not account for expiry, paused sources or policy changes.
 

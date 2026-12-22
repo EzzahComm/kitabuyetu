@@ -1,0 +1,21 @@
+import { adminPoolUrl } from '@/lib/db/admin-url';
+
+const url = 'postgresql://postgres.example:p%40ss@aws-0-test.pooler.supabase.com:5432/postgres?sslmode=require';
+
+it('uses transaction pooling on Vercel while preserving credentials and TLS parameters', () => {
+  expect(adminPoolUrl(url, true)).toBe(url.replace(':5432', ':6543'));
+  expect(adminPoolUrl(url.replace(':5432', ''), true)).toBe(url.replace(':5432', ':6543'));
+  expect(adminPoolUrl(url, false)).toBe(url);
+});
+
+it.each([
+  undefined,
+  'placeholder',
+  'postgres://localhost:5432/test',
+  'postgres://db.example.supabase.co:5432/postgres',
+  url.replace('.com', '.com.invalid'),
+  url.replace(':5432', ':6543'),
+  url + '&host=localhost',
+])('leaves other database settings unchanged (%#)', (dsn) => {
+  expect(adminPoolUrl(dsn, true)).toBe(dsn);
+});

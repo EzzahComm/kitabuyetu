@@ -1,4 +1,5 @@
 'use client';
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useState } from 'react';
@@ -183,11 +184,11 @@ export function CampaignWithdrawals({ campaignId, amountRaised }: { campaignId: 
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
-              <Label htmlFor="withdrawal-amount">Withdrawal amount (KES)</Label>
+              <Label htmlFor="withdrawal-amount">Withdrawal amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
               <Input
                 id="withdrawal-amount"
                 type="number"
-                min={1}
+                min={DEFAULT_MIN_WITHDRAWAL_KES}
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}

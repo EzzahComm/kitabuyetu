@@ -1,3 +1,5 @@
+export const DEFAULT_MIN_WITHDRAWAL_KES = 200;
+
 export type PlanType = 'starter' | 'growth' | 'premium' | 'enterprise';
 /**
  * Which product a subscription entitles a group to (migration 127).
@@ -194,7 +196,7 @@ export const PLAN_FEATURES: Record<SubscriptionProduct, Record<PlanType, PlanFea
  */
 export const CHANGISHA_PRICING = {
   platformFeePct: 4,
-  minWithdrawal: 500,
+  minWithdrawal: DEFAULT_MIN_WITHDRAWAL_KES,
 } as const;
 
 export const PLAN_MONTHLY_FEES: Record<SubscriptionProduct, Record<PlanType, number>> = {

@@ -11,6 +11,7 @@
  * account is re-derived via lock_group_cash_account() at each step instead
  * of being stored once.
  */
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
 import { NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
@@ -58,6 +59,9 @@ export const settlementsService = {
         [ctx.groupId, input.idempotencyKey],
       );
       if (existing[0]) return existing[0];
+      if (!Number.isFinite(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES) {
+        throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
+      }
 
       const { rows: bankRows } = await db.query<{ id: string; status: string }>(
         `SELECT id, status FROM group_bank_accounts WHERE id = $1 AND group_id = $2`,

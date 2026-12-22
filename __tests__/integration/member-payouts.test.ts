@@ -516,13 +516,13 @@ describe('member disbursements', () => {
   // ─── Duplicates and concurrency ─────────────────────────────────────────
 
   describe('duplicates and concurrency', () => {
-    it('rejects unlisted groups and oversized amounts before reserving funds', async () => {
+    it('rejects unlisted groups and amounts below KES 200 before reserving funds', async () => {
       const prior = await cash(g.groupId);
-      expect((await initiate(g, chair, { amount: 1001 })).status).toBe(422);
+      expect((await initiate(g, chair, { amount: 199 })).status).toBe(422);
       const groups = process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS!;
       try {
         process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = other.groupId;
-        expect((await initiate(g, chair, { amount: 100 })).status).toBe(422);
+        expect((await initiate(g, chair, { amount: 500 })).status).toBe(422);
       } finally {
         process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = groups;
       }
@@ -531,16 +531,16 @@ describe('member disbursements', () => {
 
     it('a retried submission (same Idempotency-Key) returns the same disbursement, reserved once', async () => {
       const key = crypto.randomUUID();
-      const first = await initiate(g, chair, { amount: 200 }, key);
-      const retry = await initiate(g, chair, { amount: 200 }, key);
+      const first = await initiate(g, chair, { amount: 1001 }, key);
+      const retry = await initiate(g, chair, { amount: 1001 }, key);
       expect(retry.json.data?.id).toBe(first.json.data?.id);
-      expect((await cash(g.groupId)).reserved).toBe(200);
+      expect((await cash(g.groupId)).reserved).toBe(1001);
       expect(emitted('member_payout.requested')).toEqual([first.json.data?.id, first.json.data?.id]);
       await act(g, chair, first.json.data!.id, { action: 'cancel' });
     });
 
     it('double and concurrent approvals dispatch exactly once; settlement waits for the provider callback', async () => {
-      const { json } = await initiate(g, chair, { amount: 300 });
+      const { json } = await initiate(g, chair, { amount: 600 });
       const id = json.data!.id;
       expect((await act(g, treasurer, id, { action: 'approve' })).status).toBe(200);
       expect((await act(g, treasurer, id, { action: 'approve' })).status).toBe(422);
@@ -550,7 +550,7 @@ describe('member disbursements', () => {
       expect(results.map((r) => r.status).sort()).toEqual([200, 422]);
       expect((await row(id)).status).toBe('dispatched');
       expect((await row(id)).journal_entry_id).toBeNull();
-      await deliverResult(id, providerSuccess('CONCURRENTPAYOUT', 300));
+      await deliverResult(id, providerSuccess('CONCURRENTPAYOUT', 600));
       const journals = await rawQuery(`SELECT 1 FROM journal_entries WHERE reference = $1`, [
         (await row(id)).reference,
       ]);
@@ -580,7 +580,7 @@ describe('member disbursements', () => {
 
   describe('rejection and cancellation', () => {
     it('treasurer rejection needs a reason, releases the funds, keeps the record and tells the initiator', async () => {
-      const { json } = await initiate(g, chair, { amount: 400 });
+      const { json } = await initiate(g, chair, { amount: 500 });
       const id = json.data!.id;
       expect((await act(g, treasurer, id, { action: 'reject' })).status).toBe(422);
       expect((await act(g, treasurer, id, { action: 'reject', reason: 'Not minuted' })).json.data?.status).toBe(
@@ -592,7 +592,7 @@ describe('member disbursements', () => {
     });
 
     it('only the initiator can cancel', async () => {
-      const { json } = await initiate(g, chair, { amount: 400 });
+      const { json } = await initiate(g, chair, { amount: 500 });
       const id = json.data!.id;
       expect((await act(g, secretary, id, { action: 'cancel' })).status).toBe(403);
       expect((await act(g, chair, id, { action: 'cancel' })).json.data?.status).toBe('cancelled');
@@ -600,7 +600,7 @@ describe('member disbursements', () => {
     });
 
     it('Kitabu Yetu can decline after the treasurer approved', async () => {
-      const { json } = await initiate(g, chair, { amount: 400 });
+      const { json } = await initiate(g, chair, { amount: 500 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       expect((await platform(id, 'reject', 'Supporting minutes missing')).json.data?.status).toBe('rejected');
@@ -622,7 +622,7 @@ describe('member disbursements', () => {
     });
 
     it('never pays on an unauthenticated, mismatched or stale balance result, and resumes from a fresh one', async () => {
-      const { json } = await initiate(g, chair, { amount: 110 });
+      const { json } = await initiate(g, chair, { amount: 610 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       (queryAccountBalance as jest.Mock).mockImplementationOnce(async (_code, { resultUrl }) =>
@@ -653,17 +653,17 @@ describe('member disbursements', () => {
       );
       await receiveQuery(resultUrl, params);
       expect((await row(id)).status).toBe('approved');
-      expect((await cash(g.groupId)).reserved).toBe(110);
+      expect((await cash(g.groupId)).reserved).toBe(610);
       expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(count);
       mockProviderDispatch('FRESHBALANCE');
       await dispatchMemberPayoutPilot(id);
-      await deliverResult(id, providerSuccess('FRESHBALANCE', 110));
+      await deliverResult(id, providerSuccess('FRESHBALANCE', 610));
       expect((await row(id)).status).toBe('completed');
       expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(count + 1);
     });
 
     it('blocks sign-off in production even for a group on the sandbox allowlist', async () => {
-      const { json } = await initiate(g, chair, { amount: 100 });
+      const { json } = await initiate(g, chair, { amount: 500 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       const priorEnv = process.env.MPESA_ENV;
@@ -690,6 +690,9 @@ describe('member disbursements', () => {
         MPESA_MEMBER_PAYOUT_LIVE_ENABLED: 'true',
         MPESA_B2C_SHORTCODE: '700001',
         MPESA_MEMBER_PAYOUT_LIVE_GROUP_IDS: liveGroup.groupId,
+        MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT: (
+          await rawQuery<{ phone: string }>('SELECT phone FROM members WHERE id=$1', [liveGroup.memberId])
+        )[0].phone,
         MPESA_B2C_INITIATOR_NAME: 'fake-production-initiator',
         MPESA_B2C_SECURITY_CREDENTIAL: 'fake-production-credential',
       };
@@ -703,6 +706,13 @@ describe('member disbursements', () => {
         expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         expect((await cash(liveGroup.groupId)).reserved).toBe(0);
         process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'true';
+        expect((await initiate(liveGroup, liveChair, { amount: 199 })).status).toBe(422);
+        delete process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT;
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
+        process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT = '254711000000';
+        expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
+        process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT = settings.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT;
+        expect((await cash(liveGroup.groupId)).reserved).toBe(0);
         const first = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
         const second = (await initiate(liveGroup, liveChair, { amount: 200 })).json.data!.id;
         await act(liveGroup, liveTreasurer, first, { action: 'approve' });
@@ -755,25 +765,25 @@ describe('member disbursements', () => {
     });
 
     it('keeps a timeout reserved until an authenticated status check confirms final failure', async () => {
-      const { json } = await initiate(g, chair, { amount: 120 });
+      const { json } = await initiate(g, chair, { amount: 620 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       mockProviderDispatch('NOCONFIRMATION');
       expect((await platform(id, 'approve')).status).toBe(200);
       const evidenceId = await recordPilotCallback(id, 'timeout', { Result: {} });
       await processPilotEvidence(evidenceId!);
-      expect((await cash(g.groupId)).reserved).toBe(120);
+      expect((await cash(g.groupId)).reserved).toBe(620);
       const [member] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [id]);
       await expect(reconcilePilotPayout(id, PLATFORM_ADMIN)).rejects.toThrow('No provider transaction ID');
-      const failure = providerSuccess('NOCONFIRMATION', 120);
+      const failure = providerSuccess('NOCONFIRMATION', 620);
       failure.Result.ResultCode = 1;
       await deliverResult(id, failure);
       await reconcilePilotPayout(id, PLATFORM_ADMIN);
-      expect((await cash(g.groupId)).reserved).toBe(120);
+      expect((await cash(g.groupId)).reserved).toBe(620);
       const [, { resultUrl }] = (queryTransactionStatus as jest.Mock).mock.calls.at(-1)!;
       await receiveQuery(resultUrl, {
         ReceiptNo: 'NOCONFIRMATION',
-        Amount: '120.00',
+        Amount: '620.00',
         TransactionStatus: 'Failed',
         DebitPartyName: '600000 - Sender',
         CreditPartyName: member.phone,
@@ -785,23 +795,23 @@ describe('member disbursements', () => {
     it('defers a fast callback until the acknowledgement and reserves the fee exactly once', async () => {
       const { computeB2CCharge } = await import('@/lib/services/mpesa-charges.service');
       (computeB2CCharge as jest.Mock).mockResolvedValueOnce(10);
-      const { json } = await initiate(g, chair, { amount: 250 });
+      const { json } = await initiate(g, chair, { amount: 750 });
       const id = json.data!.id;
       const before = (await cash(g.groupId)).balance;
       await act(g, treasurer, id, { action: 'approve' });
       (darajaB2C as jest.Mock).mockImplementationOnce(async () => {
-        expect((await cash(g.groupId)).reserved).toBe(260);
-        await deliverResult(id, providerSuccess('FASTPAYOUT', 250));
+        expect((await cash(g.groupId)).reserved).toBe(760);
+        await deliverResult(id, providerSuccess('FASTPAYOUT', 750));
         expect((await row(id)).status).toBe('dispatched');
         return { responseCode: '0', conversationId: 'conv-FASTPAYOUT', originatorConversationId: 'oc-FASTPAYOUT' };
       });
       expect((await platform(id, 'approve')).status).toBe(200);
       expect((await row(id)).status).toBe('completed');
-      expect(await cash(g.groupId)).toEqual({ balance: before - 260, reserved: 0 });
+      expect(await cash(g.groupId)).toEqual({ balance: before - 760, reserved: 0 });
     });
 
     it('parks a lost acknowledgement, never resends, and settles from matching Daraja status evidence', async () => {
-      const { json } = await initiate(g, chair, { amount: 250 });
+      const { json } = await initiate(g, chair, { amount: 750 });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       (darajaB2C as jest.Mock).mockRejectedValueOnce(new Error('Socket closed after request'));
@@ -810,7 +820,7 @@ describe('member disbursements', () => {
       await dispatchMemberPayoutPilot(id);
       expect((darajaB2C as jest.Mock).mock.calls).toHaveLength(before + 1);
       expect((await row(id)).status).toBe('timed_out');
-      expect((await cash(g.groupId)).reserved).toBe(250);
+      expect((await cash(g.groupId)).reserved).toBe(750);
       const [recipient] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [
         id,
       ]);
@@ -823,7 +833,7 @@ describe('member disbursements', () => {
         { params: Promise.resolve({ id }) },
       );
       expect(manual.status).toBe(422);
-      await deliverResult(id, providerSuccess('LATEPAYMENT', 250));
+      await deliverResult(id, providerSuccess('LATEPAYMENT', 750));
       expect((await row(id)).status).toBe('timed_out');
       const headers = backofficeHeaders({ userId: PLATFORM_ADMIN, platformRole: 'super_admin' });
       const monitor = () => monitorRoute(buildRequest('/api/admin/member-payouts?view=monitor', { headers }));
@@ -848,7 +858,7 @@ describe('member disbursements', () => {
       expect(input).toMatchObject({ transactionId: 'LATEPAYMENT', partyA: '600000' });
       const params = {
         ReceiptNo: 'LATEPAYMENT',
-        Amount: '250.00',
+        Amount: '750.00',
         TransactionStatus: 'Completed',
         DebitPartyName: '600000 - Sender',
         CreditPartyName: recipient.phone,

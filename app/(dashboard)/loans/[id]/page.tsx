@@ -1,4 +1,5 @@
 'use client';
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -217,8 +218,14 @@ export default function LoanDetailPage() {
               <Input value={b2cPhone} onChange={(e) => setB2cPhone(e.target.value)} placeholder="2547…" />
             </div>
             <div className="space-y-1">
-              <Label>Amount (KES)</Label>
-              <Input type="number" min={1} step={1} value={b2cAmount} onChange={(e) => setB2cAmount(e.target.value)} />
+              <Label>Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
+              <Input
+                type="number"
+                min={DEFAULT_MIN_WITHDRAWAL_KES}
+                step={1}
+                value={b2cAmount}
+                onChange={(e) => setB2cAmount(e.target.value)}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -227,13 +234,16 @@ export default function LoanDetailPage() {
             </Button>
             <Button
               onClick={() => {
-                const amt = parseInt(b2cAmount, 10);
+                const amt = Number(b2cAmount);
                 if (!b2cPhone.trim()) {
                   toast({ variant: 'destructive', title: 'Enter the recipient phone' });
                   return;
                 }
-                if (!amt || amt <= 0) {
-                  toast({ variant: 'destructive', title: 'Enter a whole-shilling amount' });
+                if (!Number.isSafeInteger(amt) || amt < DEFAULT_MIN_WITHDRAWAL_KES) {
+                  toast({
+                    variant: 'destructive',
+                    title: `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings`,
+                  });
                   return;
                 }
                 setMpesaOpen(false);
@@ -250,7 +260,7 @@ export default function LoanDetailPage() {
         open={b2cConfirmOpen}
         onOpenChange={setB2cConfirmOpen}
         title="Disburse via M-Pesa"
-        amount={parseInt(b2cAmount, 10) || 0}
+        amount={Number(b2cAmount) || 0}
         details={[
           { label: 'Recipient phone', value: b2cPhone.trim() },
           { label: 'Loan', value: l.id },
@@ -258,7 +268,7 @@ export default function LoanDetailPage() {
         warning="Funds are sent to the member's phone immediately once confirmed. This cannot be undone."
         confirmLabel={`Send KES ${b2cAmount || '0'}`}
         onConfirm={async () => {
-          const amt = parseInt(b2cAmount, 10);
+          const amt = Number(b2cAmount);
           try {
             const res = await api.post<{ needsApproval: boolean }>(
               '/mpesa/b2c',
