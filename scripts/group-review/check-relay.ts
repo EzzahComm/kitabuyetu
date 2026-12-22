@@ -61,7 +61,14 @@ async function main() {
     assert.equal(await check([live], { ...live, workflow_version_id: 'stale' }), 0);
     assert.equal(await check([live], { ...live, output: { ...live.output, send: true } }), 0);
     assert.equal(await check([live], { ...live, input: { payload: 'other', signature: 'other' } }), 0);
-    assert.equal(await check([live]), 1);
+    const replay = { ...live, id: 'second' };
+    const pair = (output: unknown) =>
+      reconcile(box, async (tool, args) =>
+        tool === 'list_workflow_runs' ? [live, replay] : args.run === live.id ? live : { ...replay, output },
+      );
+    assert.equal(await pair(live.output), 0);
+    assert.equal(await pair({ ...live.output, verified: false, duplicate: true, send: true }), 0);
+    assert.equal(await pair({ ...live.output, verified: false, duplicate: true }), 1);
     assert.equal(await check([live]), 0);
     assert.equal(box.pending().length, 1);
     console.log('PASS fixture isolation, Ed25519, tamper rejection, concurrent delivery and verified receipt');

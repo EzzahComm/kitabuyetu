@@ -25,6 +25,22 @@ export default defineDurable({
       Math.abs((await ctx.step('receipt-time', async () => Date.now())) - time) > 300000
     )
       return skip;
+    // Only one pinned task and milestone are eligible in this sandbox.
+    // An ambiguous claim is held for reconciliation, never retried as new work.
+    const reservation = await ctx.step('reserve-review', async () =>
+      sdk.runAction({
+        appKey: 'StorageCLIAPI',
+        connection: 'StorageCLIAPI',
+        actionType: 'write',
+        actionKey: 'increment_value',
+        inputs: { key: 'ky-sbx-1248uf4f1cp-ret7-v2', amount: 1 },
+      }),
+    );
+    const count = (reservation.data[0] as any)?.value;
+    if (count !== 1 && count !== '1') {
+      if (!/^[1-9][0-9]*$/.test(String(count)) || Number(count) <= 1) throw Error('Invalid reservation response');
+      return { ...skip, duplicate: true, key: ref + ':' + milestone, taskId };
+    }
     const name = '[TEST] KY ' + milestone + ' ' + ref;
     const page = await ctx.step('verify-sandbox-task', async () =>
       sdk.runAction({

@@ -1,0 +1,28 @@
+[Unit]
+Description=Kitabu Yetu sandbox receipt monitor
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ky-review
+Group=ky-review
+WorkingDirectory=/opt/kitabuyetu
+StateDirectory=ky-review
+StateDirectoryMode=0700
+Environment=KY_REVIEW_DB=/var/lib/ky-review/reviews.sqlite
+EnvironmentFile=/etc/ky-review/monitor.env
+ExecStart=/usr/bin/node --import tsx scripts/group-review/monitor/poll.mjs
+Restart=on-failure
+RestartSec=60
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

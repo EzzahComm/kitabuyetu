@@ -53,17 +53,54 @@ export async function reconcile(box: Box, query: Query) {
       const input = run.shape.input.safeParse(row.input);
       return input.success && fingerprint(input.data.payload, input.data.signature) === item.hash;
     });
-    if (hits.length !== 1 || hits[0].status !== 'finished') continue;
-    const candidate = run.safeParse(await query('check_workflow_run', { workflow, run: hits[0].id }));
-    if (!candidate.success) continue;
-    const result = candidate.data;
     if (
-      result.id !== hits[0].id ||
-      result.output.key !== item.id ||
-      fingerprint(result.input.payload, result.input.signature) !== item.hash
+      !hits.length ||
+      hits.some((row) => row.status !== 'finished') ||
+      new Set(hits.map((row) => row.id)).size !== hits.length
     )
       continue;
-    box.confirm(result);
+    const details = [];
+    let ambiguous = false;
+    for (const hit of hits) {
+      const entry = z
+        .object({
+          id: z.literal(hit.id),
+          kind: z.literal('live'),
+          workflow_id: z.literal(workflow),
+          workflow_version_id: z.literal(version),
+          status: z.literal('finished'),
+          error: z.null().optional(),
+          trigger_id: z.string().min(1),
+          input: run.shape.input,
+          output: z
+            .object({
+              send: z.literal(false),
+              contact: z.literal('hold'),
+              verified: z.boolean(),
+              duplicate: z.boolean().optional(),
+              key: z.literal(String(item.id)),
+              taskId: z.string(),
+            })
+            .passthrough(),
+        })
+        .safeParse(await query('check_workflow_run', { workflow, run: hit.id }));
+      if (!entry.success || fingerprint(entry.data.input.payload, entry.data.input.signature) !== item.hash) {
+        ambiguous = true;
+        break;
+      }
+      const o = entry.data.output;
+      if (o.verified === (o.duplicate === true)) {
+        ambiguous = true;
+        break;
+      }
+      details.push(entry.data);
+    }
+    const accepted = details.filter((d) => d.output.verified);
+    if (ambiguous || accepted.length !== 1 || details.some((d) => d.output.taskId !== accepted[0].output.taskId))
+      continue;
+    const candidate = run.safeParse(accepted[0]);
+    if (!candidate.success) continue;
+    box.confirm(candidate.data);
     matched++;
   }
   return matched;
