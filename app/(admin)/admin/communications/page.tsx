@@ -97,6 +97,7 @@ export default function Page() {
           <div className="grid gap-5 xl:grid-cols-2">
             <Panel title="Reconciliation">
               <p>{t.discrepancies} wallet discrepancies</p>
+              <p>{t.inbound_unmatched} unlinked inbound WhatsApp events</p>
               {!d.exceptions.length && <p>No pending exceptions.</p>}
               {d.exceptions.map((r) => (
                 <p key={r.id} className="break-all">
