@@ -1,21 +1,46 @@
-const project = 'ujxzdiybbdwzkrddchlg';
+import { unstable_cache } from 'next/cache';
 
-function matches(value: string | undefined, tenant = false) {
-  if (!value) return false;
-  try {
-    const { hostname, username } = new URL(value);
-    const direct = hostname === 'db.' + project + '.supabase.co';
-    const pooled = hostname.endsWith('.pooler.supabase.com') && username.endsWith('.' + project);
-    return (direct || pooled) && (!tenant || username === (direct ? 'app_tenant' : 'app_tenant.' + project));
-  } catch {
-    return false;
-  }
-}
+const groupId = 'f7eb3bbf-7fe7-4b2d-862e-a9179bcba977';
 
-export function stagingReady() {
+// Check both pools against the staging fixture. Never return tenant rows or connection details.
+const verify = unstable_cache(
+  async () => {
+    try {
+      const { withAdminDb, withDb } = await import('@/lib/db');
+      const found = await withAdminDb(
+        async (db) =>
+          (
+            await db.query("SELECT 1 FROM groups WHERE id=$1 AND group_code='KY0000001' AND type='faith_based'", [
+              groupId,
+            ])
+          ).rowCount === 1,
+      );
+      if (!found) return false;
+      return await withDb({ groupId, role: 'member', userId: '00000000-0000-0000-0000-000000000000' }, async (db) => {
+        const result = await db.query(
+          `
+        SELECT 1 WHERE current_user='app_tenant'
+        AND row_security_active('public.accounts')
+        AND row_security_active('public.sms_templates')
+        AND EXISTS (SELECT 1 FROM accounts WHERE group_id=$1 AND account_code='4101')
+        AND EXISTS (SELECT 1 FROM sms_templates WHERE group_id=$1 AND template_key='bethesda_service')
+      `,
+          [groupId],
+        );
+        return result.rowCount === 1;
+      });
+    } catch {
+      return false;
+    }
+  },
+  ['bethesda-staging-readiness-v1'],
+  { revalidate: 60 },
+);
+
+export async function stagingReady() {
   return (
     process.env.VERCEL_ENV === 'preview' &&
-    matches(process.env.DATABASE_URL) &&
-    matches(process.env.TENANT_DATABASE_URL, true)
+    process.env.VERCEL_GIT_COMMIT_REF === 'readiness/reconcile-main' &&
+    (await verify())
   );
 }
