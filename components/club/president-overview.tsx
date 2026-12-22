@@ -57,8 +57,13 @@ export function PresidentOverview() {
           </dl>
           <p className="mt-4 text-sm">
             {data.attendanceMarks
-              ? `Club attendance · ${data.attendedMarks} of ${data.attendanceMarks} recorded marks in completed meetings over 90 days.`
-              : 'No attendance marks yet. Record a completed meeting to see a club attendance summary.'}
+              ? `${data.attendedMarks} of ${data.attendanceMarks} attendance entries were marked present or late at completed meetings in the last 90 days.`
+              : data.meetingsLast90Days > 0
+                ? 'Completed meetings in the last 90 days have no attendance entries. Check the meeting records.'
+                : 'No completed meetings in the last 90 days. Record attendance and complete a meeting to see the summary.'}{' '}
+            <Link href="/meetings" className="underline">
+              View meetings
+            </Link>
           </p>
           <p className="mt-2 text-xs text-muted-foreground">
             Club-recorded figures. This is not an official Rotary attendance report.
