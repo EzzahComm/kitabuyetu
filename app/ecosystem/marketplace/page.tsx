@@ -93,7 +93,7 @@ async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?
             {failed
               ? 'Listings are temporarily unavailable. Please try again later.'
               : filter === 'All'
-                ? 'No opportunities listed yet.'
+                ? 'There are currently no partner listings.'
                 : 'No matching opportunities.'}
           </p>
         ) : (
