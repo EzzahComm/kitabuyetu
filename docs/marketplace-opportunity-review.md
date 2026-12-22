@@ -39,3 +39,20 @@ Apply migration 257 before enabling the job. Use an issuer-operated endpoint app
 Entries are identified by their canonical notice URLs. The pilot imports titles and explicit timezone-qualified `closingDate` values when supplied. Other deadlines and application details need editor review. Unchanged items and manually staged or rejected listings are left alone. Changed feed facts require a new review. Publications and Careers applications use their existing workflows.
 
 Disable the environment switch to stop scheduled intake. No feed is configured by default.
+
+### Greenhouse jobs pilot
+
+For an employer's public Greenhouse board, register the source as API and set
+`OPPORTUNITY_FEED_FORMAT=greenhouse` and `OPPORTUNITY_FEED_KIND=job`. Use the
+exact `https://boards-api.greenhouse.io/v1/boards/<board>/jobs` endpoint and
+the employer's official posting path as the notice and application base. The
+pilot admits entries whose location explicitly lists Kenya or Nairobi. It
+imports titles and official links for private review. The feed does not
+establish applicant eligibility, closing dates or republication permission.
+Remove the format variable when switching back to RSS or Atom.
+
+GiveDirectly links to its Greenhouse board from its Careers page. A local run
+with its public jobs endpoint staged two Kenya-listed notices and a second run
+created no duplicates. Confirm source permissions before enabling shared
+staging. Both the review migration (250) and the importer migration (257) must
+be present before enabling the scheduled worker.

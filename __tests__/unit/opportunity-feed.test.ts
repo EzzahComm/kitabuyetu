@@ -1,4 +1,4 @@
-import { parseOpportunityFeed, syncOpportunityFeed } from '@/lib/services/opportunity-feed';
+import { parseGreenhouseJobs, parseOpportunityFeed, syncOpportunityFeed } from '@/lib/services/opportunity-feed';
 
 jest.mock('@/lib/db', () => ({ withAdminDb: jest.fn() }));
 
@@ -40,4 +40,26 @@ test('does not use the database when the feed pilot is disabled', async () => {
   } finally {
     if (enabled !== undefined) process.env.OPPORTUNITY_FEED_ENABLED = enabled;
   }
+});
+
+test('takes only Kenya jobs from an employer Greenhouse board without inferring a deadline', () => {
+  expect(
+    parseGreenhouseJobs(
+      JSON.stringify({
+        jobs: [
+          {
+            title: 'Treasury Associate',
+            absolute_url: 'https://job-boards.greenhouse.io/example/jobs/1',
+            location: { name: 'Kenya, Uganda' },
+          },
+          {
+            title: 'Office Assistant',
+            absolute_url: 'https://job-boards.greenhouse.io/example/jobs/2',
+            location: { name: 'Singapore' },
+          },
+        ],
+      }),
+    ),
+  ).toEqual([{ title: 'Treasury Associate', url: 'https://job-boards.greenhouse.io/example/jobs/1', closesAt: '' }]);
+  expect(() => parseGreenhouseJobs('{}')).toThrow('Greenhouse jobs');
 });

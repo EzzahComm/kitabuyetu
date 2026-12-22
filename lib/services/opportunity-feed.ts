@@ -53,6 +53,21 @@ export function parseOpportunityFeed(xml: string): FeedEntry[] {
   return entries;
 }
 
+export function parseGreenhouseJobs(body: string): FeedEntry[] {
+  const payload = JSON.parse(body) as { jobs?: unknown };
+  if (!Array.isArray(payload?.jobs) || payload.jobs.length > 250) throw new Error('Expected up to 250 Greenhouse jobs');
+  return payload.jobs.flatMap((job) => {
+    if (
+      typeof job?.title !== 'string' ||
+      typeof job.absolute_url !== 'string' ||
+      typeof job.location?.name !== 'string' ||
+      !/\b(?:Kenya|Nairobi)\b/i.test(job.location.name)
+    )
+      return [];
+    return [{ title: job.title, url: job.absolute_url, closesAt: '' }];
+  });
+}
+
 async function fetchFeed(endpoint: string) {
   const response = await fetch(endpoint, {
     redirect: 'error',
@@ -92,13 +107,24 @@ export async function syncOpportunityFeed() {
   )
     throw new Error('Invalid opportunity feed configuration');
 
-  const getSource = "SELECT * FROM private.opportunity_sources WHERE endpoint=$1 AND enabled AND kind='rss'";
-  const source = await withAdminDb(async (db) => (await db.query<Source>(getSource, [endpoint.href])).rows[0]);
-  if (!source) throw new Error('No enabled RSS source matches the configured opportunity feed');
-  const entries = parseOpportunityFeed(await fetchFeed(endpoint.href));
+  const sourceKind = process.env.OPPORTUNITY_FEED_FORMAT === 'greenhouse' ? 'api' : 'rss';
+  if (
+    sourceKind === 'api' &&
+    (kind !== 'job' ||
+      endpoint.hostname !== 'boards-api.greenhouse.io' ||
+      endpoint.search ||
+      !/^\/v1\/boards\/[a-z0-9_-]+\/jobs$/i.test(endpoint.pathname))
+  )
+    throw new Error('Expected an official Greenhouse jobs endpoint');
+  const getSource = 'SELECT * FROM private.opportunity_sources WHERE endpoint=$1 AND enabled AND kind=$2';
+  const sourceParams = [endpoint.href, sourceKind];
+  const source = await withAdminDb(async (db) => (await db.query<Source>(getSource, sourceParams)).rows[0]);
+  if (!source) throw new Error('No enabled source matches the configured opportunity feed');
+  const body = await fetchFeed(endpoint.href);
+  const entries = sourceKind === 'api' ? parseGreenhouseJobs(body) : parseOpportunityFeed(body);
 
   return withAdminDb(async (db) => {
-    const locked = (await db.query<Source>(getSource + ' FOR UPDATE', [endpoint.href])).rows[0];
+    const locked = (await db.query<Source>(getSource + ' FOR UPDATE', sourceParams)).rows[0];
     if (!locked || locked.id !== source.id || locked.version !== source.version)
       throw new Error('Opportunity source changed during fetch');
 
