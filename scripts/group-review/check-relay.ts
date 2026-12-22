@@ -22,7 +22,7 @@ async function main() {
       const { payload, signature } = JSON.parse(String(opts?.body));
       assert.ok(verify(null, Buffer.from(payload), publicKey, Buffer.from(signature, 'base64url')));
       assert.ok(!verify(null, Buffer.from(payload + ' '), publicKey, Buffer.from(signature, 'base64url')));
-      const { time, ...rest } = JSON.parse(payload);
+      const { time, ...rest } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
       assert.ok(Math.abs(Date.now() - time) < 5000);
       assert.deepEqual(rest, event);
       return Response.json({});

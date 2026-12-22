@@ -27,7 +27,7 @@ export function sandboxRelay(db: DatabaseSync, hook: string, keyFile: string) {
     if (!claim.changes) return;
     let state = 'uncertain';
     try {
-      const payload = JSON.stringify({ ref, milestone, taskId, time: Date.now() });
+      const payload = Buffer.from(JSON.stringify({ ref, milestone, taskId, time: Date.now() })).toString('base64url');
       const signature = sign(null, Buffer.from(payload), key).toString('base64url');
       const result = await fetch(hook, {
         method: 'POST',

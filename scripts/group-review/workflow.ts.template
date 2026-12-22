@@ -1,0 +1,72 @@
+import { defineDurable } from '@zapier/zapier-durable';
+import { createZapierSdk } from '@zapier/zapier-sdk';
+import { z } from 'zod';
+const sdk = createZapierSdk();
+import { verify, createPublicKey } from 'node:crypto';
+const inputSchema = z.object({ payload: z.string().max(512), signature: z.string().max(128) });
+export default defineDurable({
+  name: 'Signed sandbox review',
+  inputSchema,
+  run: async (ctx, raw) => {
+    const { payload, signature } = inputSchema.parse(raw);
+    const skip = { contact: 'hold', send: false, verified: false };
+    const publicKey = createPublicKey({
+      key: Buffer.from('REPLACE_WITH_SANDBOX_SPKI_DER_BASE64', 'base64'),
+      format: 'der',
+      type: 'spki',
+    });
+    if (!verify(null, Buffer.from(payload), publicKey, Buffer.from(signature, 'base64url'))) return skip;
+    const { ref, milestone, taskId, time } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (
+      taskId !== '1248uf4f1cp' ||
+      ref !== 'b'.repeat(32) ||
+      milestone !== 'retention7' ||
+      !Number.isSafeInteger(time) ||
+      Math.abs((await ctx.step('receipt-time', async () => Date.now())) - time) > 300000
+    )
+      return skip;
+    const name = '[TEST] KY ' + milestone + ' ' + ref;
+    const page = await ctx.step('verify-sandbox-task', async () =>
+      sdk.runAction({
+        appKey: 'ClickUpCLIAPI',
+        actionType: 'search',
+        actionKey: 'findTaskById',
+        connection: 'ClickUpCLIAPI',
+        inputs: { task_id: taskId },
+      }),
+    );
+    const t = page.data[0] as any;
+    if (
+      !t ||
+      t.id !== taskId ||
+      t.list?.id !== '1200970000022402' ||
+      t.space?.id !== '1200970000006914' ||
+      t.name !== name
+    )
+      return skip;
+    const plans: Record<string, string> = {
+      registration: 'Check registration and verification owner',
+      day1: 'Check verification progress',
+      day3: 'Review offer of setup help',
+      day7: 'Escalate verification blocker',
+      day14: 'Check stalled signup',
+      day30: 'Review unresolved registration',
+      stalled: 'Review stale registration',
+      activation_check: 'Reconcile missing activation date',
+      activated: 'Confirm first meaningful use',
+      retention7: 'Verify repeat use at least seven days apart',
+      retention30: 'Review adoption and subscription',
+      suppressed: 'Stop follow-up and reconcile eligibility',
+    };
+    return {
+      verified: true,
+      ref,
+      milestone,
+      taskId,
+      key: ref + ':' + milestone,
+      action: plans[milestone],
+      contact: 'hold',
+      send: false,
+    };
+  },
+});
