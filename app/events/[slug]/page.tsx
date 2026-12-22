@@ -1,3 +1,4 @@
+import { CONTACT, whatsappHref } from '@/components/marketing/routes';
 import { cache } from 'react';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
@@ -43,8 +44,27 @@ export default async function EventPage({ params }: Props) {
       <RegistrationStatus event={e} now={now} />
       {registrationOpen(e, now) && (
         <a className={btnPrimary} href={e.registrationUrl!}>
-          Register now
+          {e.ticketPriceKes ? 'Buy tickets' : 'Register now'}
         </a>
+      )}
+      {e.status === 'Scheduled' && state !== 'Past' && (
+        <div>
+          {registrationOpen(e, now) && e.ticketPriceKes && (
+            <p>
+              Review the total and payment terms at {new URL(e.registrationUrl!).hostname}. The organiser handles
+              payment and ticket confirmation.
+            </p>
+          )}
+          <a
+            className="underline"
+            href={whatsappHref(
+              CONTACT.phones[0],
+              'Hello Kitabu Yetu, I have a question about registration for ' + e.title + ' (' + e.slug + ').',
+            )}
+          >
+            Ask about this event on WhatsApp
+          </a>
+        </div>
       )}
       {state === 'Past' && (
         <>

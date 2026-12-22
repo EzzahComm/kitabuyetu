@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod/v3';
+import type { ZodType, ZodTypeDef } from 'zod/v3';
 import { EventSchema, ProductSchema } from './community';
 /**
  * Read-only client for Sanity (kitabuyetu-studio — see project memory) that
@@ -210,7 +210,7 @@ export async function getApplicationVacancy(slug: string): Promise<Pick<Job, 'ti
 
 async function publicDocuments<T>(
   query: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
   { slug, cacheSeconds }: { slug?: string; cacheSeconds?: number } = {},
 ): Promise<T[] | null> {
   if (!client) return [];
@@ -236,14 +236,14 @@ async function publicDocuments<T>(
 export const getCommunityEvents = ({ home = false, slug }: { home?: boolean; slug?: string } = {}) =>
   publicDocuments(
     `*[_type=="communityEvent" && dateTime(visibleFrom)<=dateTime(now()) && ($slug == null || slug.current == $slug)] | order(startsAt asc) {
-   "slug":slug.current,title,summary,organiser,kind,venue,startsAt,endsAt,visibleFrom,status,registrationClosesAt,registrationUrl,admission,featured,banner,replayUrl,highlights,gallery
+   "slug":slug.current,title,summary,organiser,kind,venue,startsAt,endsAt,visibleFrom,status,registrationClosesAt,registrationUrl,ticketPriceKes,soldOut,admission,featured,banner,replayUrl,highlights,gallery
   }`,
     EventSchema,
     { slug, cacheSeconds: home ? 60 : undefined },
   );
 export const getStoreProducts = (slug?: string) =>
   publicDocuments(
-    `*[_type=="storeProduct" && ($slug == null || slug.current == $slug)] | order(title asc) {"slug":slug.current,title,category,description,photo,delivery,variants[]{label,priceKes,inStock}}`,
+    `*[_type=="storeProduct" && ($slug == null || slug.current == $slug)] | order(title asc) {"slug":slug.current,title,category,description,photo,delivery,variants[]{label,priceKes,inStock,checkoutUrl}}`,
     ProductSchema,
     { slug },
   );

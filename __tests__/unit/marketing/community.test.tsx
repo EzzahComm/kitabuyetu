@@ -115,3 +115,40 @@ it('displays the same Nairobi registration deadline on the card and detail, then
     clock.mockRestore();
   }
 });
+
+it('offers hosted ticket checkout only while sales are open', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+  try {
+    const paid = { ...event, ticketPriceKes: 800, registrationClosesAt: '2026-09-01T11:00:00Z' };
+    for (const [data, label] of [
+      [paid, 'Buy tickets'],
+      [{ ...paid, soldOut: true }, 'Sold out'],
+      [{ ...paid, registrationUrl: null }, 'Ticket sales coming soon'],
+      [{ ...paid, registrationClosesAt: new Date(now).toISOString() }, 'Registration closed'],
+    ] as const) {
+      jest.mocked(getCommunityEvents).mockResolvedValue([data]);
+      const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ slug: event.slug }) }));
+      expect(html).toContain(label);
+      expect(html.includes(event.registrationUrl!)).toBe(label === 'Buy tickets');
+      expect(html).toContain('Ask about this event');
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});
+it('exposes checkout only for available variants with safe links', async () => {
+  const checkoutUrl = 'https://example.org/checkout/small';
+  const product = ProductSchema.parse({
+    ...shirt,
+    variants: [
+      { ...item, checkoutUrl },
+      { ...item, label: 'Medium', checkoutUrl: 'javascript:alert(1)' },
+      { ...item, label: 'Large', inStock: false, checkoutUrl: 'https://example.org/checkout/large' },
+    ],
+  });
+  jest.mocked(getStoreProducts).mockResolvedValue([product]);
+  const html = renderToStaticMarkup(await ProductPage({ params: Promise.resolve({ slug: shirt.slug }) }));
+  expect(html).toContain(checkoutUrl);
+  expect(html).not.toContain('/checkout/large');
+  expect(html).not.toContain('javascript:');
+});
