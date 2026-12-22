@@ -86,6 +86,7 @@ const NAV: PortalNavSection[] = [
       // (docs/audits/UI_NAVIGATION_ANALYTICS_AUDIT.md §5.3).
       { href: '/enterprise/api-keys', label: 'API & Webhooks', icon: KeyRound },
       { href: '/enterprise/branding', label: 'White-label', icon: Palette },
+      { href: '/enterprise/website', label: 'Website editor', icon: Palette },
       { href: '/enterprise/audit', label: 'Audit Trail', icon: ScrollText },
     ],
   },

@@ -4,6 +4,7 @@ import nextTypescript from 'eslint-config-next/typescript';
 
 export default defineConfig([
   globalIgnores([
+    'sites/**',
     '.next/**',
     'node_modules/**',
     'out/**',
