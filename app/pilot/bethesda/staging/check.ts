@@ -9,6 +9,13 @@ const verify = unstable_cache(
     try {
       const { withAdminDb, withDb } = await import('@/lib/db');
       stage = 'group';
+      const dsn = new URL(process.env.DATABASE_URL ?? '');
+      const endpoint = dsn.hostname.endsWith('.pooler.supabase.com')
+        ? 'pooler'
+        : dsn.hostname.endsWith('.supabase.co')
+          ? 'direct'
+          : 'other';
+      stage = 'group-' + endpoint + (dsn.password ? '-configured' : '-missing-password');
       const found = await withAdminDb(
         async (db) =>
           (

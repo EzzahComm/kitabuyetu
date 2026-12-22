@@ -1,3 +1,4 @@
+import { adminPoolUrl } from './admin-url';
 import { Pool, PoolClient } from 'pg';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -10,11 +11,8 @@ const globalWithPool = globalThis as typeof globalThis & {
 };
 
 // SUPABASE connection guidance:
-//   • Use the Supavisor SESSION-mode pooler (aws-0-<region>.pooler.supabase.com:5432).
-//     Direct connections (db.<ref>.supabase.co:5432) are IPv6-only and unreachable
-//     from AWS Lambda's IPv4-only outbound networking.
-//   • Do NOT use transaction-mode pooler (port 6543) — it doesn't preserve
-//     SET LOCAL across queries, which our RLS context relies on.
+//   • Vercel admin traffic uses transaction pooling. Keep the restricted
+//     tenant pool on its explicitly configured endpoint.
 //   • TLS verification relaxed for Supabase pooler hosts: the pooler cert chain
 //     isn't fully present in Node's default CA bundle on Lambda. The connection
 //     remains TLS-encrypted; we just stop pinning the chain.
@@ -83,7 +81,7 @@ function buildPool(connectionString: string | undefined): Pool {
 }
 
 if (!globalWithPool._kyPool) {
-  globalWithPool._kyPool = buildPool(env.DATABASE_URL);
+  globalWithPool._kyPool = buildPool(adminPoolUrl(env.DATABASE_URL, process.env.VERCEL === '1'));
 }
 
 // Tenant-context pool — used by withDb()/withTransaction() for real tenant
