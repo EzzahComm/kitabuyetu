@@ -66,7 +66,7 @@ export function listImports(query: z.infer<typeof queueQuery>): Promise<ReviewPa
         ORDER BY updated_at DESC,id LIMIT $4 OFFSET $5
       ) q
       LEFT JOIN LATERAL (
-        SELECT jsonb_agg(jsonb_build_object('actor',concat_ws(' ',m.first_name,m.last_name),
+        SELECT jsonb_agg(jsonb_build_object('actor',CASE WHEN h.actor_id IS NULL THEN 'Feed importer' ELSE concat_ws(' ',m.first_name,m.last_name) END,
           'action',h.action,'reason',h.reason,'created_at',h.created_at) ORDER BY h.import_version DESC) entries
         FROM (SELECT * FROM private.opportunity_history WHERE import_id=q.id ORDER BY import_version DESC LIMIT 10) h
         LEFT JOIN public.members m ON m.id=h.actor_id

@@ -153,6 +153,11 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
     case 'mpesa_balance_snapshot':
       return handleMpesaBalanceSnapshot();
 
+    case 'opportunity_feed_sync': {
+      const { syncOpportunityFeed } = await import('@/lib/services/opportunity-feed');
+      return { message: 'Opportunity feed sync completed', ...(await syncOpportunityFeed()) };
+    }
+
     case 'hr_mail_drain': {
       const { drainHrMail } = await import('@/lib/services/hr-mail');
       return { message: 'HR mail tick completed', ...(await drainHrMail()) };

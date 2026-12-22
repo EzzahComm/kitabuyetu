@@ -59,6 +59,16 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
   const fiveMinBucket = Math.floor(nairobiNow.getUTCMinutes() / 5);
 
   const queued: Record<string, string | null> = {};
+  if (fiveMinBucket === 0 && process.env.OPPORTUNITY_FEED_ENABLED === 'true') {
+    queued.opportunity_feed_sync = await safe(
+      'opportunity_feed_sync',
+      {},
+      {
+        dedup_key: 'opportunity_feed_sync',
+        max_attempts: 2,
+      },
+    );
+  }
   if (process.env.PLATFORM_SHEETS_ENABLED === 'true' && fiveMinBucket % 3 === 0) {
     for (const book of ['success', 'finance', 'marketing']) {
       const key = 'sheets_sync:' + book;
