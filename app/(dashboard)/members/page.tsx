@@ -21,6 +21,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { membersApi } from '@/lib/api/endpoints';
 import type { GroupMemberRow } from '@/types/api.types';
 import type { CreateMemberPayload } from '@/lib/validators/member.schema';
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
+import { workspaceRoleLabel } from '@/lib/groups/workspace-templates';
 
 // ─── Constants mirrored from validators/member.schema.ts ────────────────────
 const MEMBER_STATUSES = [
@@ -60,6 +62,7 @@ interface County {
 }
 
 export default function MembersPage() {
+  const template = useWorkspaceTemplate();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string>(''); // '' = "all (excl archived)"
@@ -222,7 +225,7 @@ export default function MembersPage() {
       hideBelow: 'lg' as const,
       render: (row: GroupMemberRow) => (
         <Badge variant="outline" className="capitalize">
-          {row.group_role?.replace('_', ' ')}
+          {row.group_role && workspaceRoleLabel(template?.templateId ?? null, row.group_role)}
         </Badge>
       ),
     },
@@ -402,7 +405,7 @@ export default function MembersPage() {
                   <option value="member">Member</option>
                   <option value="secretary">Secretary</option>
                   <option value="treasurer">Treasurer</option>
-                  <option value="chairperson">Chairperson</option>
+                  <option value="chairperson">{workspaceRoleLabel(template?.templateId ?? null, 'chairperson')}</option>
                 </select>
               </div>
             </div>
