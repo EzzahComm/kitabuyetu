@@ -221,6 +221,7 @@ export async function analytics(db: PoolClient) {
  select *,revenue-cost profit,round((revenue-cost)*100/nullif(revenue,0),2) margin,
  (select coalesce(sum(available+reserved),0) from communications.wallets) liability,
  (select coalesce(sum(reserved),0) from communications.wallets) held,
+ (select count(*) from communications.inbox where group_id is null) inbound_unmatched,
  (select count(*) from communications.reconciliation where available_difference<>0 or reserved_difference<>0 or promotional_difference<>0) discrepancies from amounts`);
   const breakdown = await query(
     `select t.category,r.version,count(*) messages,count(*) filter(where i.billing='charged') charged,count(*) filter(where i.billing='released') released,count(*) filter(where i.dispatch='failed') failed,count(*) filter(where i.billing='review') review from communications.intents i join communications.quotes q on q.id=i.quote_id join communications.templates t on t.id=q.template_id join communications.rates r on r.id=q.rate_id where i.created_at>=${monthStart} group by t.category,r.version`,
