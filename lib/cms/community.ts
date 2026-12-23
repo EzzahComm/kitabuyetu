@@ -86,3 +86,10 @@ export function eventGroups(events: CommunityEvent[], now: number) {
     featured: current.find((e) => eventState(e, now) === 'Ongoing') ?? current.find((e) => e.featured) ?? current[0],
   };
 }
+
+export function productPrice(product: Product) {
+  const available = product.variants.filter((v) => v.inStock);
+  return available.length
+    ? 'From KES ' + Math.min(...available.map((v) => v.priceKes)).toLocaleString('en-KE')
+    : 'Sold out';
+}

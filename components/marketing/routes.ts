@@ -15,6 +15,8 @@ import { CAREERS_EMAIL, DEPARTMENTS } from '@/lib/departments';
 
 export const ROUTES = {
   home: '/',
+  opportunities: '/opportunities',
+  jobs: '/jobs',
   events: '/events',
   store: '/store',
   signIn: '/login',
@@ -154,6 +156,12 @@ export const ECOSYSTEM_ITEMS: NavLink[] = [
     description: 'One login, every group and branch you run.',
   },
   {
+    label: 'Opportunities hub',
+    href: ROUTES.opportunities,
+    description: 'Browse funding, events, jobs and products.',
+  },
+  { label: 'Jobs board', href: ROUTES.jobs, description: 'Find vacancies and internships.' },
+  {
     label: 'Marketplace',
     href: ROUTES.ecosystemMarketplace,
     description: 'Explore partner grants, training and services.',
@@ -213,7 +221,7 @@ export const NAV_ITEMS: NavEntry[] = [
   },
   { label: 'Events', href: ROUTES.events },
   { label: 'Store', href: ROUTES.store },
-  { label: 'Opportunities', href: ROUTES.ecosystemMarketplace },
+  { label: 'Opportunities', href: ROUTES.opportunities },
   { label: 'Pricing', items: PRICING_ITEMS },
   {
     label: 'Resources',
