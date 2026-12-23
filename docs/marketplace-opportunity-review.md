@@ -15,7 +15,7 @@ In **Admin → Ecosystem → Opportunities**, use **Partner offers** for the exi
 1. Select **Review queue → Add listing**. Use the issuer’s stable reference, original URL and a short original summary. Convert the exact deadline to East Africa Time. Leave unknown fields empty.
 2. Check who may apply. A project operating in Kenya can still exclude Kenyan applicants. For a grant, record whether informal groups can apply directly or need a registered partner. For a job, check the employer’s hiring location and work authorisation requirements.
 3. Inspect the original notice and destination. Look for relevant amendments, personal contact addresses, fee requests and redirects. The automatic flags are prompts for investigation. They cannot verify an issuer or guarantee eligibility.
-4. Select **Edit and recheck** to correct a listing. **Approve** requires an active, unchanged source, an open deadline, complete fields, no outstanding flags and the reviewer’s confirmation. Record a reason to reject or reopen a decision. Rejected listings must be reopened before editing.
+4. Select **Edit and recheck** to correct a listing. **Approve** requires an active, unchanged source, an open deadline or a verified undated job form, complete fields, no outstanding flags and the reviewer’s confirmation. Record a reason to reject or reopen a decision. Rejected listings must be reopened before editing.
 5. Filter by status or source. The queue shows the latest ten actions per listing. A conflicting edit returns HTTP 409 and refreshes the data.
 
 ## Publish and withdraw
@@ -27,7 +27,7 @@ In **Admin → Ecosystem → Opportunities**, use **Partner offers** for the exi
 
 ### Labels and ownership
 
-- Use Partner offers for informational listings. **Upcoming · Applications have not opened** and **Application status unverified** point to the official notice and disable applications. Keep unknown deadlines out of the external application queue's published results.
+- Use Partner offers for informational listings. **Upcoming · Applications have not opened** and **Application status unverified** point to the official notice and disable applications. Only verified Greenhouse jobs with matching official notice and application URLs may display **Closing date not specified**. Confirm the issuer gives no deadline. The hourly sync checks the form and withdraws closed jobs for fresh review. After three hours without confirmation, public pages hide the job until checks succeed. Grants still require a deadline.
 - **Funding watch** uses the existing Resources article. It tells readers to check the official source for application dates. It is separate from grants accepting applications.
 - Sanity Community events and Store products retain their original detail pages, registration status, stock and checkout settings. Manage them once in Studio. Use the existing job schema for Kitabu Yetu vacancies only.
 

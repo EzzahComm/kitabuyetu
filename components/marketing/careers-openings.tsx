@@ -154,7 +154,11 @@ export function CareersOpenings({ jobs, board = false }: { jobs: BoardJob[]; boa
                         'Posted ' +
                           new Date(job.postedAt).toLocaleDateString('en-KE', { timeZone: 'Africa/Nairobi' }) +
                           ' '}
-                      {job.checked && 'Source checked ' + job.checked + ' · Deadline: ' + job.deadline}
+                      {job.checked &&
+                        'Source checked ' +
+                          job.checked +
+                          (job.deadline === 'Closing date not specified' ? ' · ' : ' · Deadline: ') +
+                          job.deadline}
                     </span>
                   )}
                   {job.summary && (

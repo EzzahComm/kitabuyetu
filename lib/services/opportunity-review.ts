@@ -1,3 +1,4 @@
+import { checkJobForm } from './job-form';
 import type { PoolClient } from 'pg';
 import { withAdminDb } from '@/lib/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/utils/errors';
@@ -194,6 +195,11 @@ export function reviewImport(actor: string, input: ReviewWrite) {
         throw new ValidationError('Use midnight in Nairobi on the closing date for a date-only notice.');
       if (item.kind !== 'job' && (input.publication?.department || input.publication?.employmentType))
         throw new ValidationError('Only jobs can have employment details.');
+      if (
+        !item.closes_at &&
+        (process.env.OPPORTUNITY_FEED_ENABLED !== 'true' || !(await checkJobForm(source, item).catch(() => false)))
+      )
+        throw new ValidationError('Unable to verify an active monitored application form.');
       state = action = 'approved';
     } else if (input.action === 'reject') {
       if (item.state === 'rejected') throw stale();
@@ -207,8 +213,8 @@ export function reviewImport(actor: string, input: ReviewWrite) {
     // Use database wall time after acquiring the locks, including at the exact deadline.
     const result = await db.query<Revision>(
       `UPDATE private.opportunity_imports
-      SET state=$2,version=version+1,updated_at=clock_timestamp()
-      WHERE id=$1 AND ($2<>'approved' OR closes_at>clock_timestamp()) RETURNING id,version`,
+      SET state=$2,form_checked_at=CASE WHEN $2='approved' AND closes_at IS NULL THEN clock_timestamp() END,version=version+1,updated_at=clock_timestamp()
+      WHERE id=$1 AND ($2<>'approved' OR closes_at>clock_timestamp() OR (kind='job' AND closes_at IS NULL)) RETURNING id,version`,
       [input.id, state],
     );
     if (!result.rows[0]) throw new ValidationError('The deadline has passed.');
@@ -218,7 +224,11 @@ export function reviewImport(actor: string, input: ReviewWrite) {
       source,
       result.rows[0],
       action,
-      input.action === 'approve' ? 'Eligibility, issuer, deadline and application link verified.' : input.reason,
+      input.action === 'approve'
+        ? item.closes_at
+          ? 'Eligibility, issuer, deadline and application link verified.'
+          : 'Eligibility, issuer and active application form verified. Closing date not specified.'
+        : input.reason,
       input.action === 'approve' ? input.publication : undefined,
     );
   });
@@ -235,7 +245,7 @@ export interface PublicNotice {
   location: string;
   notice_url: string;
   application_url: string;
-  closes_at: Date;
+  closes_at: Date | null;
   reviewed_at: Date;
   deadline_date_only: boolean;
   job_department: string | null;
@@ -251,7 +261,9 @@ export function publicNotices(kind: PublicNotice['kind'], id?: string) {
         h.created_at AS reviewed_at,h.deadline_date_only,h.job_department,h.employment_type
  FROM private.opportunity_queue q
  JOIN private.opportunity_history h ON h.import_id=q.id AND h.import_version=q.version
- WHERE q.status='approved' AND h.action='approved' AND h.publish AND q.kind=$1
+ JOIN private.opportunity_imports i ON i.id=q.id
+ WHERE (q.closes_at IS NOT NULL OR (q.kind='job' AND i.form_checked_at>now()-interval '3 hours'))
+ AND q.status='approved' AND h.action='approved' AND h.publish AND q.kind=$1
  AND ($2::uuid IS NULL OR q.id=$2)
  ORDER BY h.created_at DESC,q.id`,
           [kind, id ?? null],
