@@ -20,34 +20,18 @@
 1. Go to https://supabase.com and create a new project.
 2. Note your **Project Ref** (e.g. `qztcgryhoanennsizcll`).
 
-### 1b. Get the DATABASE_URL
+### 1b. Configure the two application connections
 
-> ⚠️ Use the Supavisor **session-mode pooler** (port 5432, host
-> `aws-0-<region>.pooler.supabase.com`) — NOT the direct connection
-> (`db.[PROJECT-REF].supabase.co:5432`, IPv6-only and unreachable from
-> Vercel/Lambda's IPv4-only outbound networking) and NOT the transaction-mode
-> pooler (port 6543, which does not preserve `SET LOCAL` across queries — the
-> app relies on this for Row Level Security tenant context). Session mode and
-> transaction mode both live behind port 5432/6543 respectively on the same
-> pooler host; only the port differs, not the host — don't confuse this with
-> the direct-connection host.
+Use the Supabase **Connect → Transaction pooler** host for the intended project, on port 6543. Use separate passwords for the administrator and restricted tenant roles. Use the pooler's project-qualified usernames. Store the URLs in the corresponding Vercel environment and keep passwords out of Git and logs.
 
-**Supabase Dashboard → Settings → Database → Connection string → URI, "Session pooler" tab**
+- `DATABASE_URL` uses `postgres.<project-ref>`.
+- `TENANT_DATABASE_URL` uses `app_tenant.<project-ref>`. Verify that this role can log in and has neither superuser nor BYPASSRLS privileges.
 
-```
-postgresql://postgres:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres
-```
+On Vercel, `lib/db/supavisor-url.ts` also converts standard Supavisor session URLs to transaction mode. Keep tenant context and all tenant queries in one transaction. Use a separate direct or session connection for migrations. Preview overrides for the release branch must point to the same isolated database for both roles.
 
-### 1c. Push migrations
+### 1c. Check migration history
 
-```bash
-npm install -g supabase
-supabase login
-supabase link --project-ref [YOUR-PROJECT-REF]
-supabase db push
-```
-
-Verify in **Supabase Dashboard → Table Editor** that all tables were created.
+Export the target's migration versions and names to a local JSON array. Run `python3 scripts/ops/migration-preflight.py /path/to/ledger.json`. Resolve unexpected versions and gaps before applying changes. Rehearse the reviewed pending SQL on a restored copy, check RLS and grants, and verify the live backup before an authorized rollout. Check the ledger again before promoting.
 
 ### 1d. Verify RLS
 
@@ -91,7 +75,7 @@ openssl rand -hex 32
 ### 4a. Install Vercel CLI
 
 ```bash
-npm install -g vercel
+npm install -g vercel@69.8.0
 ```
 
 ### 4b. Link the project
@@ -107,42 +91,35 @@ Add every variable from `.env.example` in:
 
 Required variables:
 
-| Variable                  | Where to get                                                                                                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`            | Supabase → Settings → Database → URI, "Session pooler" tab (port 5432, `aws-0-<region>.pooler.supabase.com` host — see 1b above)                                                                               |
-| `TENANT_DATABASE_URL`     | Optional. Same host/pooler as `DATABASE_URL`, connecting as the least-privileged `app_tenant` role instead of `postgres` — see `scripts/ops/create-app-tenant-role.sql`. Unset = falls back to `DATABASE_URL`. |
-| `REDIS_URL`               | Upstash console → ioredis URL                                                                                                                                                                                  |
-| `JWT_SECRET`              | `openssl rand -hex 32`                                                                                                                                                                                         |
-| `ENCRYPTION_KEY`          | `openssl rand -hex 32`                                                                                                                                                                                         |
-| `WORKER_SECRET`           | `openssl rand -hex 32`                                                                                                                                                                                         |
-| `CRON_SECRET`             | `openssl rand -hex 32` (you choose — same value goes into Supabase pg_cron SQL)                                                                                                                                |
-| `MPESA_CONSUMER_KEY`      | Safaricom Daraja portal                                                                                                                                                                                        |
-| `MPESA_CONSUMER_SECRET`   | Safaricom Daraja portal                                                                                                                                                                                        |
-| `MPESA_SHORTCODE`         | Safaricom Daraja portal                                                                                                                                                                                        |
-| `MPESA_PASSKEY`           | Safaricom Daraja portal                                                                                                                                                                                        |
-| `MPESA_CALLBACK_BASE_URL` | `https://kitabuyetu.vercel.app` (no trailing slash, callback paths derived)                                                                                                                                    |
-| `TEXTSMS_API_KEY`         | TextSMS Kenya dashboard                                                                                                                                                                                        |
-| `TEXTSMS_PARTNER_ID`      | TextSMS Kenya dashboard                                                                                                                                                                                        |
-| `RESEND_API_KEY`          | Resend dashboard                                                                                                                                                                                               |
-| `EMAIL_FROM`              | Verified sender address in Resend                                                                                                                                                                              |
-| `NEXT_PUBLIC_APP_URL`     | Your Vercel deployment URL                                                                                                                                                                                     |
+| Variable                  | Where to get                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`            | Administrator pool, see section 1b                                                                                 |
+| `TENANT_DATABASE_URL`     | Required for production and Vercel Preview. Use the restricted role from `scripts/ops/create-app-tenant-role.sql`. |
+| `REDIS_URL`               | Upstash console → ioredis URL                                                                                      |
+| `JWT_SECRET`              | `openssl rand -hex 32`                                                                                             |
+| `ENCRYPTION_KEY`          | `openssl rand -hex 32`                                                                                             |
+| `WORKER_SECRET`           | `openssl rand -hex 32`                                                                                             |
+| `CRON_SECRET`             | `openssl rand -hex 32` (you choose — same value goes into Supabase pg_cron SQL)                                    |
+| `MPESA_CONSUMER_KEY`      | Safaricom Daraja portal                                                                                            |
+| `MPESA_CONSUMER_SECRET`   | Safaricom Daraja portal                                                                                            |
+| `MPESA_SHORTCODE`         | Safaricom Daraja portal                                                                                            |
+| `MPESA_PASSKEY`           | Safaricom Daraja portal                                                                                            |
+| `MPESA_CALLBACK_BASE_URL` | `https://kitabuyetu.vercel.app` (no trailing slash, callback paths derived)                                        |
+| `TEXTSMS_API_KEY`         | TextSMS Kenya dashboard                                                                                            |
+| `TEXTSMS_PARTNER_ID`      | TextSMS Kenya dashboard                                                                                            |
+| `RESEND_API_KEY`          | Resend dashboard                                                                                                   |
+| `EMAIL_FROM`              | Verified sender address in Resend                                                                                  |
+| `NEXT_PUBLIC_APP_URL`     | Your Vercel deployment URL                                                                                         |
 
-### 4d. Deploy
+### 4d. Validate and release
 
-```bash
-vercel --prod
-```
+1. Verify the PR in Vercel Preview with isolated data and test providers. Check the signed-in tenant experience separately. Resolve the database preflight and confirm the previous live deployment ID before merging.
+2. Use one production promoter. Before rollout, configure the Kitabu Yetu Vercel project to skip Git builds of main while retaining Preview builds. Check for shared repository consumers before changing any project setting. The GitHub production job cannot prevent an independent Vercel Git promotion.
+3. The main-branch CI job checks the team, project and current commit, builds with `vercel deploy --prod --skip-domain`, and runs `node scripts/ops/release-smoke.mjs <deployment-url>` using Vercel authentication. A failed check or changed branch head stops promotion. The job promotes that exact build and repeats the checks on the public alias with `--live`.
 
 ### 4e. Verify the deployment
 
-```bash
-# Health check
-curl -I https://kitabuyetu.vercel.app/api/v1/groups
-
-# Manual cron trigger (replace YOUR_WORKER_SECRET)
-curl -X POST https://kitabuyetu.vercel.app/api/v1/workers/cron \
-  -H "Authorization: Bearer YOUR_WORKER_SECRET"
-```
+Confirm the public alias points to the promoted ID. The checks require application health, 47 distinct county codes, the Kitabu Yetu home page, a working Jobs board, and an application-level 401 from unauthenticated cron. A login challenge or a jobs fallback fails verification. If checks fail after promotion, restore the previous deployment in this project, verify the alias and confirm database compatibility before resuming background jobs.
 
 ---
 
@@ -305,11 +282,8 @@ SELECT cron.alter_job(
 # Tail production logs
 vercel logs --prod
 
-# Redeploy after a code change
-git push origin main   # auto-deploys if connected to GitHub
-
-# Run migrations after a schema change (includes 013_job_queue.sql)
-supabase db push
+# Check a release after promotion (section 4e)
+node scripts/ops/release-smoke.mjs --live
 
 # Trigger cron manually (uses WORKER_SECRET — separate from CRON_SECRET)
 curl -X POST https://kitabuyetu.vercel.app/api/v1/workers/cron \

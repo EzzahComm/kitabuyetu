@@ -4,16 +4,13 @@
 # Flow:
 #   [push / PR] → quality + security + migrations (parallel)
 #                 ↓ (all pass)
-#   [main only] → deploy to Vercel production → smoke test
+#   [main only] → build without domains → smoke test → promote → check public alias
 #
 # Required GitHub Secrets (Settings → Secrets → Actions):
 #   VERCEL_TOKEN       — from vercel.com/account/tokens
 #   VERCEL_ORG_ID      — from .vercel/project.json after `vercel link`
 #   VERCEL_PROJECT_ID  — from .vercel/project.json after `vercel link`
 #
-# Optional secrets (only needed if you want Vercel to use a custom domain
-# or if your smoke test targets a specific URL):
-#   PRODUCTION_URL     — e.g. https://kitabuyetu.vercel.app
 # ──────────────────────────────────────────────────────────────────────────────
 
 name: CI/CD
@@ -36,17 +33,9 @@ concurrency:
 # passes during `next build` in CI. Real secrets live in Vercel's dashboard.
 # ─────────────────────────────────────────────────────────────────────────────
 env:
-  # 22, not 20. `.npmrc` sets engine-strict=true, so an unmet `engines` field in
-  # ANY transitive dependency is a hard `npm ci` failure, not a warning. The
-  # `workflow` package pulls @workflow/nest → @nestjs/common → file-type@22.0.2,
-  # which requires node >=22 — so on node 20 every job that runs a full install
-  # died at EBADENGINE. That silently took out Quality Gate AND Tenant Isolation
-  # (integration) for ~7 days: no lint, no typecheck, and critically no RLS suite,
-  # which is the one thing that catches a coordinator-visibility regression (the
-  # class of bug migrations 168/169 had to fix in production). Jobs that skip the
-  # full install kept passing, so the run looked partly green and the cause was
-  # easy to misread. Keep this >= the highest `engines.node` in the dep tree.
-  NODE_VERSION: '22'
+  # Match the Kitabu Yetu Vercel runtime. Review together with engine-strict.
+  NODE_VERSION: '24.22.3'
+  VERCEL_CLI_VERSION: '69.8.0'
 
   # ── App ────────────────────────────────────────────────────────────────────
   NODE_ENV: production
@@ -124,8 +113,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --include=dev
 
-      - name: Audit production dependencies for critical advisories
-        run: npm audit --omit=dev --audit-level=critical
+      - name: Audit production dependencies for high and critical advisories
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Test release checks and preview isolation
+        run: node --test scripts/ops/*.test.mjs
 
       # ── Lint ──────────────────────────────────────────────────────────────
       - name: Lint (eslint)
@@ -159,14 +151,6 @@ jobs:
       # Uses fake env vars (above) so lib/env.ts validation passes.
       - name: Build (next build)
         run: npm run build
-
-      # Cache the build output for the deploy job (main branch only)
-      - name: Cache build output
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: actions/cache/save@v6
-        with:
-          path: .next
-          key: next-build-${{ github.sha }}
 
   # ╔══════════════════════════════════════════════════════════════════════════╗
   # ║  2. SECURITY SCAN — Gitleaks secret detection                          ║
@@ -538,129 +522,42 @@ jobs:
           cache: npm
 
       - name: Install Vercel CLI
-        run: npm install -g vercel@latest
+        run: npm install -g "vercel@$VERCEL_CLI_VERSION"
 
-      # Pull Vercel project settings (creates .vercel/project.json)
-      - name: Pull Vercel project settings
-        run: |
-          vercel pull --yes \
-            --token=${{ secrets.VERCEL_TOKEN }} \
-            --environment=production
-        env:
-          VERCEL_ORG_ID:     ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
-      # Build as production, then assign the domain only if this commit is still current.
-      - name: Deploy to Vercel production
+      - name: Build, verify and promote Kitabu Yetu
         id: deploy
-        run: |
-          set -euo pipefail
-
-          main_head() {
-            git ls-remote --exit-code origin refs/heads/main | cut -f1
-          }
-
-          if [[ "$(main_head)" != "$GITHUB_SHA" ]]; then
-            echo "Skipping outdated production run for $GITHUB_SHA."
-            exit 0
-          fi
-
-          # Vercel prints the deployment URL to stdout; progress/status lines
-          # (e.g. "✓ Ready in 3m") go to stderr. Capture stdout ONLY — merging
-          # 2>&1 would let `tail -1` grab a progress line instead of the URL.
-          url=$(vercel deploy --prod --skip-domain \
-            --token="$VERCEL_TOKEN" \
-            --yes | tail -1)
-
-          # Guard: fail loudly if we didn't capture a real URL, rather than
-          # letting downstream smoke tests curl a garbage host.
-          if [[ "$url" != https://* ]]; then
-            echo "ERROR: deploy did not return a valid URL (got: '$url')"
-            exit 1
-          fi
-
-          if [[ "$(main_head)" != "$GITHUB_SHA" ]]; then
-            echo "Skipping production promotion: main changed during the build."
-            exit 0
-          fi
-
-          vercel promote "$url" --yes --token="$VERCEL_TOKEN"
-          echo "deployment_url=$url" >> "$GITHUB_OUTPUT"
-          echo "Deployed to: $url"
         env:
           VERCEL_ORG_ID:     ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN:      ${{ secrets.VERCEL_TOKEN }}
-
-      # ── Smoke tests ─────────────────────────────────────────────────────────
-      # Hit the production alias (NEXT_PUBLIC_APP_URL), NOT the per-deployment
-      # *.vercel.app URL. The deployment URL is gated by Vercel Deployment
-      # Protection and returns 401 to unauthenticated CI requests; the
-      # production domain is public. `vercel promote` updates this alias
-      # atomically before returning, so it already points at this deployment.
-      - name: Smoke test — /api/health
-        if: steps.deploy.outputs.deployment_url != ''
         run: |
-          BASE="${{ env.NEXT_PUBLIC_APP_URL }}"
-          echo "Smoke testing $BASE ..."
-
-          # Retry up to 6 times (Vercel cold start can take ~5 s)
-          for attempt in 1 2 3 4 5 6; do
-            status=$(curl -s -o /dev/null -w "%{http_code}" \
-              --max-time 15 \
-              "$BASE/api/health" || echo "000")
-
-            if [ "$status" = "200" ]; then
-              echo "OK: /api/health returned $status (attempt $attempt)"
-              break
-            fi
-
-            if [ "$attempt" = "6" ]; then
-              echo "FAIL: /api/health returned $status after $attempt attempts"
-              exit 1
-            fi
-
-            echo "  attempt $attempt: status=$status — retrying in 10 s..."
-            sleep 10
-          done
-
-      - name: Smoke test — public registration lookup
-        if: steps.deploy.outputs.deployment_url != ''
-        run: |
-          BASE="${{ env.NEXT_PUBLIC_APP_URL }}"
-          curl --fail --silent --show-error --max-time 15 "$BASE/api/v1/jurisdictions/counties" \
-            | node -e 'const body = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (!Array.isArray(body.data) || body.data.length !== 47) process.exit(1);'
-
-      - name: Smoke test — landing page renders
-        if: steps.deploy.outputs.deployment_url != ''
-        run: |
-          BASE="${{ env.NEXT_PUBLIC_APP_URL }}"
-          status=$(curl -s -o /dev/null -w "%{http_code}" \
-            --max-time 15 \
-            "$BASE/" || echo "000")
-
-          if [ "$status" = "200" ] || [ "$status" = "304" ]; then
-            echo "OK: / returned $status"
-          else
-            echo "FAIL: Landing page returned $status"
-            exit 1
+          set -euo pipefail
+          # This repository backs multiple projects. Never guess the target.
+          [[ "$VERCEL_PROJECT_ID" == prj_nPuciumAJv8M4Xjko4QXQoeraUqK && "$VERCEL_ORG_ID" == team_OwM5mC1JccJFW4zOeJWGFntX ]]
+          test -n "$VERCEL_TOKEN"
+          main_head() {
+            git ls-remote --exit-code origin refs/heads/main | cut -f1
+          }
+          if [[ "$(main_head)" != "$GITHUB_SHA" ]]; then
+            echo "Skipping outdated production run."
+            exit 0
           fi
 
-      - name: Smoke test — /api/cron rejects unauthenticated requests
-        if: steps.deploy.outputs.deployment_url != ''
-        run: |
-          BASE="${{ env.NEXT_PUBLIC_APP_URL }}"
-          status=$(curl -s -o /dev/null -w "%{http_code}" \
-            --max-time 15 \
-            -X POST \
-            "$BASE/api/cron" || echo "000")
+          # Remote build uses Vercel's production settings. Do not pull secrets to disk.
+          url=$(vercel deploy --prod --skip-domain --yes | tail -1)
+          [[ "$url" == https://* ]]
+          node scripts/ops/release-smoke.mjs "$url"
 
-          if [ "$status" = "401" ]; then
-            echo "OK: /api/cron correctly returned 401 (Unauthorized) without token"
-          else
-            echo "FAIL: /api/cron should return 401 without auth — got $status"
-            exit 1
+          if [[ "$(main_head)" != "$GITHUB_SHA" ]]; then
+            echo "Skipping promotion because main changed during verification."
+            exit 0
           fi
+          vercel promote "$url" --yes
+          echo "deployment_url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check the public domain after promotion
+        if: steps.deploy.outputs.deployment_url != ''
+        run: node scripts/ops/release-smoke.mjs --live
 
       - name: Report deployment URL
         if: steps.deploy.outputs.deployment_url != ''
