@@ -143,7 +143,50 @@ describe('SMS credit reservation (migration 123)', () => {
       expect(b.reserved).toBeCloseTo(1, 2);
     });
 
-    it('refuses a group with no active subscription', async () => {
+    it.each(['expired coverage', 'no subscription'])(
+      'uses only verified purchased credits with %s',
+      async (coverage) => {
+        await provision(groupId, 2, 50);
+        if (coverage === 'expired coverage') {
+          await rawQuery(`UPDATE subscriptions SET expires_at = now() - interval '1 day' WHERE group_id = $1`, [
+            groupId,
+          ]);
+        } else {
+          await rawQuery(`DELETE FROM subscriptions WHERE group_id = $1`, [groupId]);
+        }
+        const [payment] = await rawQuery<{ id: string }>(
+          `INSERT INTO payments (group_id, amount, payment_method, status, payment_date)
+           VALUES ($1, 1.80, 'mpesa', 'completed', NOW()) RETURNING id`,
+          [groupId],
+        );
+        await rawQuery(
+          `INSERT INTO sms_credits (group_id, billing_account_id, amount_paid, credits_added, rate_applied, payment_id)
+           SELECT group_id, id, 1.80, 2, 0.90, $2 FROM billing_accounts WHERE group_id = $1`,
+          [groupId, payment.id],
+        );
+
+        await rawQuery(`UPDATE billing_accounts SET sms_credits = 3 WHERE group_id = $1`, [groupId]);
+        await expect(reserve(groupId, 1)).rejects.toThrow(/no active subscription/i);
+        await rawQuery(`UPDATE billing_accounts SET sms_credits = 2 WHERE group_id = $1`, [groupId]);
+
+        const res = await reserve(groupId, 2);
+        expect(res.fromAllowanceCount).toBe(0);
+        expect(res.fromPaidCount).toBe(2);
+        await expect(reserve(groupId, 1)).rejects.toThrow(/insufficient/i);
+        expect(await balances(groupId)).toMatchObject({ credits: 2, reserved: 2, allowanceReserved: 0 });
+
+        const logId = await reservedLog(groupId, 2);
+        await settleReservation([logId], 'consume');
+        expect(await balances(groupId)).toMatchObject({ credits: 0, reserved: 0, allowanceReserved: 0 });
+        const [lot] = await rawQuery<{ remaining_credits: string }>(
+          `SELECT remaining_credits FROM sms_credits WHERE group_id = $1 AND payment_id = $2`,
+          [groupId, payment.id],
+        );
+        expect(Number(lot.remaining_credits)).toBe(0);
+      },
+    );
+
+    it('refuses a group without coverage or a purchase-backed balance', async () => {
       const { groupId: other } = await createTestGroup('treasurer');
       await rawQuery(
         `INSERT INTO billing_accounts (group_id, sms_credits) VALUES ($1, 50)
