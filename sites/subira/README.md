@@ -10,12 +10,12 @@ The hero carousel uses AI-generated preview imagery. Replace these images with a
 
 The public address is [subirainternational.kitabuyetu.co.ke](https://subirainternational.kitabuyetu.co.ke/). In the `EZZAHCOMM KITABU YETU` Vercel team, select the `subirainternational` project. Kitabu Yetu’s `main` branch serves the `/subira` redirect. The website source and its release branch are in `EzzahComm/kitabuyetu` on `main`.
 
-1. Branch from `subira/onboarding`, edit `sites/subira`, and target the pull request back to `subira/onboarding`.
+1. Branch from `main`, edit `sites/subira`, and target the pull request back to `main`.
 2. From `sites/subira`, run `npm ci`, `npm run build` and `npm run typecheck`. Check the changed sections and links on a preview built from the proposed commit.
-3. When publishing an approved update, merge the pull request and record the resulting commit SHA. In the dedicated project, look for a production deployment of that exact SHA. If automatic deployment does not pick it up, create a production deployment from `subira/onboarding` pinned to that SHA. Use project root `sites/subira` and static output `out`.
+3. When publishing an approved update, merge the pull request and record the resulting commit SHA. In the dedicated project, look for a production deployment of that exact SHA. If automatic deployment does not pick it up, create a production deployment from the approved release ref pinned to that SHA. Use project root `sites/subira` and static output `out`.
 4. Wait for Vercel to report Ready, then resolve the public domain to its deployment. Confirm that its project and commit match the release, and fetch the public page to check the expected content and links. Record the commit, deployment and verification in the release pull request.
 
-The site uses `noindex, nofollow` in its page metadata and HTTP headers during pre-launch. Publishing a content update and opening the site to search engines are separate decisions. [Issue #276](https://github.com/EzzahComm/kitabuyetu/issues/276) tracks automatic production builds attempted from `main`, which lacks the website directory.
+The site uses `noindex, nofollow` in its page metadata and HTTP headers during pre-launch. Publishing a content update and opening the site to search engines are separate decisions. [Issue #276](https://github.com/EzzahComm/kitabuyetu/issues/276) tracks the earlier branch configuration. The ignore command skips revisions with no changes in this site directory.
 
 ## Enterprise workspace
 

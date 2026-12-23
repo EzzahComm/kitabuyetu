@@ -66,6 +66,12 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_tenant;
 -- The website migrations may predate creation of this role. Preserve their
 -- narrower grants after the blanket DML grant, including on re-provision.
 DO $website_grants$ BEGIN
+  -- Reapply the column-level permissions in 256 after the blanket grant.
+  IF to_regclass('public.managed_websites') IS NOT NULL THEN
+    REVOKE ALL ON public.managed_websites, public.website_edits FROM app_tenant;
+    GRANT SELECT, UPDATE (revision,draft,published,previous,published_at) ON public.managed_websites TO app_tenant;
+    GRANT INSERT ON public.website_edits TO app_tenant;
+  END IF;
   IF to_regclass('public.enterprise_sites') IS NOT NULL THEN
     REVOKE DELETE ON public.enterprise_sites FROM app_tenant;
   END IF;
