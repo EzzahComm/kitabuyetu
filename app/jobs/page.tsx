@@ -4,7 +4,7 @@ import { marketingMetadata } from '@/components/marketing/page-metadata';
 import { CareersOpenings, type BoardJob } from '@/components/marketing/careers-openings';
 import { openVacancies } from '@/lib/services/hr-vacancies';
 import { publicNotices } from '@/lib/services/opportunity-review';
-import { noticeDate } from '@/lib/opportunity-review';
+import { noticeDate, noticeDeadline } from '@/lib/opportunity-review';
 
 export const dynamic = 'force-dynamic';
 const description =
@@ -38,7 +38,7 @@ export default async function Jobs() {
       employmentType: i.employment_type || 'Not specified',
       location: i.location,
       checked: noticeDate(i.reviewed_at),
-      deadline: noticeDate(i.closes_at),
+      deadline: noticeDeadline(i),
     })),
   ];
   return (

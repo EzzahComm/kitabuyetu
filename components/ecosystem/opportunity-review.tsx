@@ -8,7 +8,14 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useSources, useQueue, useReviewMutation } from '@/hooks/use-opportunity-review';
-import { matchesBase, queueStates, type ReviewItem, type Source, type ReviewStatus } from '@/lib/opportunity-review';
+import {
+  isNairobiMidnight,
+  matchesBase,
+  queueStates,
+  type ReviewItem,
+  type Source,
+  type ReviewStatus,
+} from '@/lib/opportunity-review';
 import { NoticeEditor, SourceEditor } from './opportunity-editors';
 
 const labels: Record<ReviewStatus, string> = {
@@ -177,6 +184,7 @@ function Reference({ address, base }: { address: string | null; base?: string })
 export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Source[] }) {
   const save = useReviewMutation();
   const [checked, check] = useState(false);
+  const [dateOnly, setDateOnly] = useState(false);
   const [publish, setPublish] = useState(false);
   const [department, setDepartment] = useState('');
   const [employmentType, setEmploymentType] = useState<'' | 'full-time' | 'part-time' | 'contract' | 'internship'>('');
@@ -269,6 +277,13 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
                 Publish on the {item.kind === 'job' ? 'jobs board' : 'Opportunities hub'}. I confirmed permission for
                 public reuse and checked the public text and links.
               </label>
+              {publish && item.closes_at && isNairobiMidnight(item.closes_at) && (
+                <label className="flex gap-2">
+                  <input type="checkbox" checked={dateOnly} onChange={(e) => setDateOnly(e.target.checked)} />
+                  The issuer gives a date only. Show “time unspecified” and remove the notice at the start of that day
+                  in Nairobi.
+                </label>
+              )}
               {publish && item.kind === 'job' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
@@ -316,6 +331,7 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
                       ? {
                           publication: {
                             permissionConfirmed: true,
+                            dateOnly,
                             department: department.trim() || undefined,
                             employmentType: employmentType || undefined,
                           },
