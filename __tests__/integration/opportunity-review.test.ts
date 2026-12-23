@@ -1,3 +1,4 @@
+import { publicNotices } from '@/lib/services/opportunity-review';
 import { GET as sources, POST as save } from '@/app/api/admin/ecosystem/opportunities/sources/route';
 import { GET as queue, POST as write } from '@/app/api/admin/ecosystem/opportunities/imports/route';
 import { GET as publicOffers } from '@/app/api/v1/ecosystem/opportunities/route';
@@ -106,6 +107,7 @@ it('deduplicates by reference and canonical notice, rejects forged state, and ap
   expect((await Promise.all([approve(), approve()])).map((r) => r.status).sort()).toEqual([200, 409]);
   const { items } = await list('?status=approved&search=bungoma&source=' + payload.source_id);
   expect(items).toHaveLength(1);
+  expect(await publicNotices('grant')).toEqual([]);
   expect(items[0].history.map((h) => h.action)).toEqual(['approved', 'staged']);
   expect(items[0].closes_at).toBe('2099-05-03T13:00:00.000Z');
   expect((await list('?status=pending_review')).items).toHaveLength(0);
@@ -156,3 +158,23 @@ it('refuses approval after the deadline even when the admin opened the listing e
   expect((await post({ ...ref, action: 'approve', verified: true })).status).toBe(422);
   expect((await list('?status=expired')).items[0].history).toHaveLength(1);
 });
+
+it.each(['job', 'grant'] as const)(
+  'only publishes the specified %s revision and withdraws it on reopening',
+  async (kind) => {
+    const { ref } = await stage({ kind });
+    const approval = { action: 'approve', ...ref, verified: true };
+    expect((await post({ ...approval, publication: { permissionConfirmed: false } })).status).toBe(400);
+    const result = await post({ ...approval, publication: { permissionConfirmed: true } });
+    expect(result.status).toBe(200);
+    const [row] = await publicNotices(kind, ref.id);
+    expect(row.notice_url).toBe(notice.notice_url);
+    expect(row).not.toHaveProperty('kenya_evidence');
+    expect(row).not.toHaveProperty('history');
+    expect(await publicNotices(kind === 'grant' ? 'job' : 'grant', ref.id)).toEqual([]);
+    expect((await list()).items[0].published).toBe(true);
+    const { data } = await result.json();
+    expect((await post({ ...ref, version: data.version, action: 'reopen', reason: 'Correction' })).status).toBe(200);
+    expect(await publicNotices(kind, ref.id)).toEqual([]);
+  },
+);
