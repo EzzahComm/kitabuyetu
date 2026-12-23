@@ -8,7 +8,8 @@ const logoOrigins = (process.env.ENTERPRISE_LOGO_HOSTS || '')
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  transpilePackages: ['jose'],
+  // next/jest must also transform the ESM-only HTML utilities used by both mail parsers.
+  transpilePackages: ['jose', 'domutils', 'domhandler', 'domelementtype', 'dom-serializer', 'entities'],
   serverExternalPackages: [
     // These packages use Node.js native modules / dynamic requires — exclude from bundling.
     'pg',
