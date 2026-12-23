@@ -125,11 +125,11 @@
     "exceljs": {
       "unzipper": "0.12.5"
     },
-    "glob": "14.0.9",
     "semver@6": "6.3.2",
     "htmlparser2": {
       "domutils": "4.1.2"
-    }
+    },
+    "glob@13": "14.0.9"
   },
   "resolutions": {
     "follow-redirects": "1.16.2",
