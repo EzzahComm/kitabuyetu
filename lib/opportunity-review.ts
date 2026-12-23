@@ -146,6 +146,34 @@ export function matchesBase(link: string, base: string) {
     (candidate.pathname === prefix || candidate.pathname.startsWith(prefix + '/'))
   );
 }
+export function greenhouseForm(
+  source: Pick<Source, 'endpoint' | 'kind'>,
+  notice: Pick<Notice, 'kind' | 'application_url' | 'notice_url'>,
+) {
+  if (
+    source.kind !== 'api' ||
+    notice.kind !== 'job' ||
+    !notice.application_url ||
+    notice.notice_url !== notice.application_url
+  )
+    return null;
+  const board = /^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/([a-z0-9_-]+)\/jobs$/i.exec(
+    source.endpoint ?? '',
+  )?.[1];
+  if (!board) return null;
+  const url = notice.application_url;
+  const id =
+    board === 'oneacrefund'
+      ? /^https:\/\/oneacrefund\.org\/vacancies\/\?gh_jid=(\d+)$/.exec(url)?.[1]
+      : new RegExp('^https://job-boards\\.greenhouse\\.io/' + board + '/jobs/([0-9]+)$').exec(url)?.[1];
+  if (!id) return null;
+  return {
+    id,
+    api: source.endpoint + '/' + id + '?questions=true',
+    embed: 'https://job-boards.greenhouse.io/embed/job_app?for=' + board + '&token=' + id,
+  };
+}
+
 export function screenNotice(source: Source, notice: Notice) {
   const blocked: string[] = [],
     missing: string[] = [];
@@ -168,7 +196,7 @@ export function screenNotice(source: Source, notice: Notice) {
   if (/\b(?:m[ -]?pesa|paybill|(?:processing|application|registration) fee|pay to apply|send money)\b/i.test(content))
     blocked.push('Possible fee or payment request. Check the original wording.');
   if (!notice.application_url) missing.push('Add the official application link.');
-  if (!notice.closes_at) missing.push('Confirm the closing date and time.');
+  if (!notice.closes_at && !greenhouseForm(source, notice)) missing.push('Confirm the closing date and time.');
   if (!notice.location || !notice.audience || !notice.summary)
     missing.push('Complete the location, eligible applicants and summary.');
   if (
@@ -196,7 +224,8 @@ export function isNairobiMidnight(value: Date | string) {
   return Number.isFinite(date.getTime()) && date.toISOString().endsWith('T21:00:00.000Z');
 }
 
-export function noticeDeadline(item: { closes_at: Date; deadline_date_only?: boolean }) {
+export function noticeDeadline(item: { closes_at: Date | null; deadline_date_only?: boolean }) {
+  if (!item.closes_at) return 'Closing date not specified';
   if (!item.deadline_date_only) return noticeDate(item.closes_at);
   return (
     new Date(item.closes_at).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }) +
