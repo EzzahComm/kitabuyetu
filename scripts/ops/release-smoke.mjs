@@ -44,6 +44,22 @@ const checks = [
     200,
     (body) => body.includes('Search roles') && !/(?:vacancies|External jobs) are temporarily unavailable/i.test(body),
   ],
+  [
+    '/careers',
+    200,
+    (body) =>
+      body.includes('Open Positions') &&
+      body.includes('href="/jobs"') &&
+      !body.includes('Open roles are temporarily unavailable'),
+  ],
+  [
+    '/opportunities',
+    200,
+    (body) =>
+      body.includes('aria-label="Explore opportunities"') &&
+      body.includes('href="/jobs"') &&
+      !body.includes('Some listings are temporarily unavailable'),
+  ],
   ['/api/cron', 401, (body) => JSON.parse(body).error === 'Unauthorized', 'POST'],
 ];
 
@@ -68,5 +84,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const target = process.argv[2];
   if (target !== '--live' && !candidate.test(target)) throw new Error('Expected a Kitabu Yetu deployment URL');
   await verify(target === '--live' ? live : target);
-  console.log('Health, county data, landing page, jobs and unauthenticated cron denial passed.');
+  console.log(
+    'Health, county data, landing page, jobs, careers, opportunities and unauthenticated cron denial passed.',
+  );
 }

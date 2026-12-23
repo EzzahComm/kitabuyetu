@@ -119,7 +119,13 @@ Required variables:
 
 ### 4e. Verify the deployment
 
-Confirm the public alias points to the promoted ID. The checks require application health, 47 distinct county codes, the Kitabu Yetu home page, a working Jobs board, and an application-level 401 from unauthenticated cron. A login challenge or a jobs fallback fails verification. If checks fail after promotion, restore the previous deployment in this project, verify the alias and confirm database compatibility before resuming background jobs.
+Confirm the public alias points to the promoted ID. The checks require application health, 47 distinct county codes, the Kitabu Yetu home page, a working Jobs board, Careers and Opportunities pages linking to Jobs, and an application-level 401 from unauthenticated cron. A login challenge or a temporary service error on any of the three listings pages fails verification. If checks fail after promotion, restore the previous deployment in this project, verify the alias and confirm database compatibility before resuming background jobs.
+
+### 4f. Rotary and Subira static sites
+
+The separate Verify public sites workflow checks both sites when their source or checks change. It does not deploy them. To reproduce a job with Node 26, start in `sites/rotary` or `sites/subira`. Run `npm ci`, `npm audit --omit=dev --audit-level=high`, `npm run typecheck`, `npm run build`, then `python3 ../../scripts/ops/verify-site.py`. Check the exported site identity, local assets, section links and Subira's pre-launch robots directives before promotion.
+
+For Rotary, match the approved commit to the `rotarybungoma` deployment and verify `rotarybungoma.kitabuyetu.co.ke`. For Subira, check both the `subirainternational.vercel.app` origin and the public hostname. See [Subira publishing](sites/subira/README.md). Keep the previous deployment ID for each site so it can be restored independently.
 
 ---
 

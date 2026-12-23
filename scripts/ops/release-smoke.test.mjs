@@ -11,6 +11,8 @@ const routes = {
   },
   '/': { status: 200, body: '<title>Kitabu Yetu</title>' },
   '/jobs': { status: 200, body: 'Search roles No open roles right now' },
+  '/careers': { status: 200, body: 'Open Positions <a href="/jobs">Explore all employers</a>' },
+  '/opportunities': { status: 200, body: '<nav aria-label="Explore opportunities"><a href="/jobs">Jobs</a></nav>' },
   '/api/cron': { status: 401, body: '{"error":"Unauthorized"}' },
 };
 
@@ -45,6 +47,10 @@ test('rejects misleading responses and stops immediately without logging content
     ['/', 302, '<title>Kitabu Yetu</title>'],
     ['/jobs', 200, 'Kitabu Yetu vacancies are temporarily unavailable.'],
     ['/jobs', 200, 'Search roles External jobs are temporarily unavailable.'],
+    ['/careers', 200, routes['/careers'].body + 'Open roles are temporarily unavailable.'],
+    ['/careers', 200, 'Open Positions'],
+    ['/opportunities', 200, routes['/opportunities'].body + 'Some listings are temporarily unavailable.'],
+    ['/opportunities', 200, '<a href="/jobs">Jobs</a>'],
     ['/api/cron', 401, 'Sign in to Vercel'],
     ['/api/cron', 200, '{}'],
   ]) {
