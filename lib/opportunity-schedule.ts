@@ -1,8 +1,14 @@
 import { z } from 'zod';
 
+export const noticeStatuses = {
+  upcoming: 'Upcoming · Applications have not opened',
+  unverified: 'Application status unverified',
+} as const;
+
 const date = z.iso.date().optional();
 export const scheduleSchema = z
   .strictObject({
+    noticeStatus: z.enum(['upcoming', 'unverified']).optional(),
     start: date,
     end: date,
     opens: date,
@@ -39,11 +45,13 @@ export function opportunityTiming(s: Schedule = {}, today = nairobiDay()) {
       : deadline
         ? 'Apply by ' + label(deadline)
         : 'Applications open';
+  const notice = s.noticeStatus ? noticeStatuses[s.noticeStatus] : undefined;
   return {
-    phase,
-    applications,
+    phase: s.noticeStatus === 'upcoming' ? 'Upcoming' : phase,
+    applications: notice ?? applications,
+    informational: Boolean(notice),
     closed,
-    canApply: !closed && !pending,
+    canApply: !notice && !closed && !pending,
     dates: s.start ? label(s.start) + (s.end ? ' – ' + label(s.end) : '') : null,
   };
 }

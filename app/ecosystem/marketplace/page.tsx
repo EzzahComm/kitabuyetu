@@ -1,11 +1,12 @@
 export const dynamic = 'force-dynamic';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Banknote, GraduationCap, HandCoins, Handshake, ShieldCheck, Store } from 'lucide-react';
+import { ArrowRight, Banknote, GraduationCap, HandCoins, Handshake, Info, ShieldCheck, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PageShell } from '@/components/marketing/page-shell';
 import { FinanzaHeading, FinanzaSection, IconBadge, btnPrimary } from '@/components/marketing/finanza';
 import { opportunityTiming, nairobiDay } from '@/lib/opportunity-schedule';
+import { getRelatedPosts } from '@/lib/cms/sanity';
 import { ROUTES } from '@/components/marketing/routes';
 import { withAdminDb } from '@/lib/db';
 import {
@@ -42,6 +43,7 @@ function amountLabel(o: PublicOpportunity): string | null {
 async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const { show } = await searchParams;
   const filter = show && ['Applications open', 'Upcoming', 'Ongoing', 'Grants'].includes(show) ? show : 'All';
+  const fundingWatch = getRelatedPosts(['d-prize-2027-funding-watch']).catch(() => []);
   const today = nairobiDay();
   let failed = false;
   let opportunities: Opportunity[] = [];
@@ -60,6 +62,7 @@ async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?
     return filter === 'All' || filter === t.phase;
   });
 
+  const notices = await fundingWatch;
   return (
     <PageShell
       title="Opportunities"
@@ -112,8 +115,11 @@ async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?
                       </span>
                     </div>
                     <h3 className="font-display text-xl font-semibold leading-snug text-finanza-dark">{o.title}</h3>
-                    <p className="mt-2 text-sm font-semibold text-brand-700">
-                      {[timing.phase, timing.applications].filter(Boolean).join(' · ')}
+                    <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-brand-700">
+                      {timing.informational && <Info aria-hidden="true" className="size-4 shrink-0" />}
+                      {timing.informational
+                        ? timing.applications
+                        : [timing.phase, timing.applications].filter(Boolean).join(' · ')}
                     </p>
                     <p className="text-sm">{[timing.dates, o.schedule?.location].filter(Boolean).join(' · ')}</p>
                     {o.category && <p className="mt-1 text-sm text-finanza-text">{o.category}</p>}
@@ -136,6 +142,24 @@ async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?
           </ul>
         )}
       </FinanzaSection>
+
+      {notices.length > 0 && (
+        <FinanzaSection labelledBy="funding-watch-heading">
+          <FinanzaHeading id="funding-watch-heading" title="Funding watch" className="mb-4" />
+          <ul className="grid gap-4">
+            {notices.map((notice) => (
+              <li key={notice.slug} className="rounded-lg border border-brand-100 bg-white p-5">
+                <h3 className="font-display text-lg font-semibold text-finanza-dark">
+                  <Link className="hover:underline" href={`/resources/${notice.slug}`}>
+                    {notice.title}
+                  </Link>
+                </h3>
+                <p className="mt-2 text-sm text-finanza-text">{notice.excerpt}</p>
+              </li>
+            ))}
+          </ul>
+        </FinanzaSection>
+      )}
 
       <FinanzaSection labelledBy="partners-heading">
         <div className="flex flex-col items-start gap-8 rounded-lg border border-brand-100 p-8 lg:flex-row lg:items-center lg:justify-between">

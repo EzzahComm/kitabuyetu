@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { opportunityTiming } from '@/lib/opportunity-schedule';
 import Link from 'next/link';
+import { Info } from 'lucide-react';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PageShell } from '@/components/marketing/page-shell';
@@ -59,7 +60,7 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
   return (
     <PageShell
       title={opportunity.title}
-      description={`${TYPE_LABELS[opportunity.opportunity_type] || opportunity.opportunity_type}${partner ? ` · Offered by ${partner.name}` : ''}`}
+      description={`${TYPE_LABELS[opportunity.opportunity_type] || opportunity.opportunity_type}${partner ? ` · ${timing.informational ? 'Source' : 'Offered by'} ${partner.name}` : ''}`}
     >
       <div className="not-prose grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
@@ -68,7 +69,7 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
               {[timing.phase, timing.dates, opportunity.schedule?.location].filter(Boolean).join(' · ')}
             </p>
             <p>{opportunity.description}</p>
-            {opportunity.schedule?.eligibility && (
+            {!timing.informational && opportunity.schedule?.eligibility && (
               <>
                 <h2>Who can apply</h2>
                 <p>{opportunity.schedule.eligibility}</p>
@@ -85,7 +86,9 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
 
           {partner && (
             <div className="rounded-lg border border-brand-100 p-6">
-              <h2 className="font-display text-xl font-semibold text-finanza-dark">About {partner.name}</h2>
+              <h2 className="font-display text-xl font-semibold text-finanza-dark">
+                {timing.informational ? 'Source' : 'About'} {partner.name}
+              </h2>
               {partner.description && <p className="mt-2 text-sm text-finanza-text">{partner.description}</p>}
               {partner.website_url && (
                 <a
@@ -103,13 +106,27 @@ async function OpportunityDetailPage({ params }: OpportunityDetailPageProps) {
 
         <div className="lg:col-span-1">
           <div className="sticky top-4 space-y-4 rounded-lg border border-brand-100 p-6">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-finanza-text">Amount</p>
-              <p className="mt-1 text-lg font-semibold text-finanza-dark">{amountDisplay}</p>
-            </div>
+            {!timing.informational && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-finanza-text">Amount</p>
+                <p className="mt-1 text-lg font-semibold text-finanza-dark">{amountDisplay}</p>
+              </div>
+            )}
 
-            <p className="font-semibold text-brand-700">{timing.applications}</p>
-            {!timing.canApply ? (
+            <p className="flex items-center gap-2 font-semibold text-brand-700">
+              {timing.informational && <Info aria-hidden="true" className="size-4 shrink-0" />}
+              {timing.applications}
+            </p>
+            {timing.informational && opportunity.application_url ? (
+              <a
+                href={opportunity.application_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand-700 underline"
+              >
+                Read the official notice
+              </a>
+            ) : !timing.canApply ? (
               <Link href="/ecosystem/marketplace">Browse opportunities</Link>
             ) : opportunity.application_url ? (
               <a

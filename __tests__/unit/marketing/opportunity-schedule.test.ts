@@ -26,3 +26,18 @@ it('rejects invalid dates, reversed windows and unknown public fields', () => {
     expect(scheduleSchema.safeParse(schedule).success).toBe(false);
   }
 });
+
+it('keeps informational notices out of the open applications filter even with open dates', () => {
+  const dates = { opens: '2027-01-01', closes: '2027-01-31' };
+  expect(opportunityTiming({ ...dates, noticeStatus: 'unverified' }, '2027-01-15')).toMatchObject({
+    informational: true,
+    canApply: false,
+    applications: 'Application status unverified',
+  });
+  expect(opportunityTiming({ noticeStatus: 'upcoming' })).toMatchObject({
+    phase: 'Upcoming',
+    informational: true,
+    canApply: false,
+  });
+  expect(opportunityTiming(dates, '2027-01-15').canApply).toBe(true);
+});
