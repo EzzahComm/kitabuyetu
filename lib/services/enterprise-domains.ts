@@ -1,4 +1,5 @@
 import { graceEndSql } from './enterprise-period';
+import { siteSchema } from '@/lib/enterprise-site';
 import { Resolver } from 'node:dns/promises';
 import { z } from 'zod';
 import { withAdminDb, withDb, type TenantContext } from '@/lib/db';
@@ -113,23 +114,44 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
 
 // Public projection is resolved afresh. A hostname never establishes identity.
 export async function publicBrand(input: string): Promise<PortalBrand | null> {
+  return (await publicEntry(input))?.brand ?? null;
+}
+export async function publicEntry(input: string) {
   const host = domainName(input);
   if (!host) return null;
   const managedOwner = managedDomainOrganization(host) ?? null;
   if (!managedOwner && !platformHosts().length) return null;
   return withAdminDb(async (db) => {
     const row = (
-      await db.query<PortalBrand>(
-        `SELECT o.name,o.logo_url AS "logoUrl",o.primary_color AS "primaryColor"
+      await db.query<PortalBrand & { published: unknown }>(
+        `SELECT site.published,o.name,o.logo_url AS "logoUrl",o.primary_color AS "primaryColor"
  FROM enterprise_domains d JOIN organizations o ON o.id=d.organization_id AND o.is_active
  JOIN organization_subscriptions s ON s.organization_id=o.id AND s.status='active' AND s.plan_type='premium_plus' AND s.white_label_branding
  JOIN enterprise_coverage c ON c.organization_id=o.id
+ LEFT JOIN enterprise_sites site ON site.organization_id=o.id
  WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
  AND (s.monthly_fee=0 OR ${graceEndSql()}>now())
  AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)`,
         [host, managedOwner],
       )
     ).rows[0];
-    return row ? { ...row, logoUrl: safeLogo(row.logoUrl) } : null;
+    if (!row) return null;
+    const { published, ...brand } = row;
+    const parsed = siteSchema.safeParse(published);
+    const site = parsed.success ? parsed.data : null;
+    if (site?.campaign) {
+      const active = await db.query(
+        "SELECT 1 FROM campaigns WHERE slug=$1 AND status='active' AND (ends_at IS NULL OR ends_at>now())",
+        [site.campaign],
+      );
+      if (!active.rowCount) site.campaign = '';
+    }
+    const now = Date.now();
+    // Client props must omit embargoed recaps and expired checkout destinations.
+    for (const event of site?.events ?? []) {
+      if (Date.parse(event.end) <= now) event.url = '';
+      else event.replay = '';
+    }
+    return { brand: { ...brand, logoUrl: safeLogo(brand.logoUrl) }, site, now };
   });
 }

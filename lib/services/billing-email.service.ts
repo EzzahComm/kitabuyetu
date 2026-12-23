@@ -1,3 +1,4 @@
+import { billingToday } from '@/lib/billing/subscription-window';
 import { billingAttachment, invoiceInstructions } from '@/components/pdf/billing-document';
 import { insertJob } from '@/lib/jobs/db';
 import { departmentEmail } from '@/lib/departments';
@@ -206,7 +207,7 @@ export async function sendOverdueInvoiceReminders(): Promise<void> {
               g.name AS group_name,
               COALESCE(ac.full_name, g.name)  AS recipient_name,
               COALESCE(ac.email,    g.email)  AS recipient_email,
-              EXTRACT(DAY FROM NOW() - i.due_date)::int AS days_overdue
+              ${billingToday} - i.due_date AS days_overdue
        FROM invoices i
        JOIN groups g ON g.id = i.group_id
        LEFT JOIN LATERAL (
@@ -215,7 +216,7 @@ export async function sendOverdueInvoiceReminders(): Promise<void> {
        ) ac ON true
        WHERE i.status = 'pending'
          AND i.paid_amount < i.total_amount
-         AND i.due_date < CURRENT_DATE
+         AND i.due_date < ${billingToday}
          AND (i.overdue_notice_level < 3 OR i.overdue_notice_level IS NULL)
        ORDER BY i.due_date ASC`,
       [],
@@ -250,14 +251,15 @@ export async function sendOverdueInvoiceReminders(): Promise<void> {
       adminEmail: departmentEmail('billing'),
     };
 
-    await sendTemplatedEmail({
+    const delivery = await sendTemplatedEmail({
       templateKey,
       to: inv.recipient_email,
       vars,
       groupId: inv.group_id,
       referenceId: inv.id,
       referenceType: 'invoice',
-    }).catch(() => {});
+    }).catch(() => null);
+    if (!delivery?.success) continue;
 
     // CC admin at level 2 and beyond — only when there is somewhere to send it.
     // Previously this always "succeeded" into a domain we do not own.
@@ -409,12 +411,12 @@ export async function processRecurringInvoices(): Promise<void> {
               subtotal, tax_amount, total_amount, status, notes)
            VALUES (
              $1, $2,
-             'INV-' || TO_CHAR(NOW(), 'YYYYMMDD') || '-' || SUBSTR(gen_random_uuid()::text, 1, 6),
-             CURRENT_DATE,
-             (CURRENT_DATE + INTERVAL '30 days')::date,
+             'INV-' || TO_CHAR(${billingToday}, 'YYYYMMDD') || '-' || SUBSTR(gen_random_uuid()::text, 1, 6),
+             ${billingToday},
+             (${billingToday} + INTERVAL '30 days')::date,
              $3, 0, $3, 'pending', $4
            )
-           RETURNING id, invoice_number, invoice_date, due_date`,
+           RETURNING id, invoice_number, invoice_date::text, due_date`,
           [sched.group_id, billingAccountId, sched.amount, sched.description ?? null],
         );
 
@@ -433,7 +435,7 @@ export async function processRecurringInvoices(): Promise<void> {
                 group_id: sched.group_id,
                 status: 'pending',
                 total_amount: sched.amount,
-                invoice_date: new Date().toISOString().split('T')[0],
+                invoice_date: result.rows[0].invoice_date,
               }),
             ],
           );

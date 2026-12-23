@@ -69,15 +69,28 @@ describe('settlementsService.initiate', () => {
   const input = { bankAccountId: 'ba-1', amount: 5000, idempotencyKey: 'key-1' };
 
   it('replays the same row for a repeated idempotency key — never a second sweep', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'set-1', status: 'pending_approval' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'set-1',
+          status: 'pending_approval',
+          requested_by: maker.userId,
+          bank_account_id: input.bankAccountId,
+          amount: '5000.00',
+          notes: null,
+        },
+      ],
+    });
 
     const res = await settlementsService.initiate(maker, input);
     expect(res.id).toBe('set-1');
-    expect(mockQuery).toHaveBeenCalledTimes(1); // short-circuits before any reservation
+    expect(mockQuery.mock.calls[0][0]).toContain('pg_advisory_xact_lock');
+    expect(mockQuery).toHaveBeenCalledTimes(2); // short-circuits before any reservation
   });
 
   it('refuses a bank account that is not active', async () => {
     mockQuery
+      .mockResolvedValueOnce({ rows: [] }) // transaction lock
       .mockResolvedValueOnce({ rows: [] }) // no existing row
       .mockResolvedValueOnce({ rows: [{ id: 'ba-1', status: 'pending_approval' }] }); // bank not active
 
@@ -86,6 +99,7 @@ describe('settlementsService.initiate', () => {
 
   it('refuses when the reserved amount would exceed available balance', async () => {
     mockQuery
+      .mockResolvedValueOnce({ rows: [] }) // transaction lock
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: 'ba-1', status: 'active' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'acct-1', balance: '6000.00', reserved_amount: '2000.00' }] });
@@ -96,6 +110,7 @@ describe('settlementsService.initiate', () => {
 
   it('reserves the funds before the row is even approved', async () => {
     mockQuery
+      .mockResolvedValueOnce({ rows: [] }) // transaction lock
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: 'ba-1', status: 'active' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'acct-1', balance: '10000.00', reserved_amount: '0.00' }] })
@@ -105,7 +120,7 @@ describe('settlementsService.initiate', () => {
     const res = await settlementsService.initiate(maker, input);
     expect(res.status).toBe('pending_approval');
 
-    const reserveCall = mockQuery.mock.calls[3];
+    const reserveCall = mockQuery.mock.calls[4];
     expect(reserveCall[0]).toContain('adjust_account_reserved_amount');
     expect(reserveCall[1]).toEqual(['acct-1', '5000.00']); // positive = reserve
   });

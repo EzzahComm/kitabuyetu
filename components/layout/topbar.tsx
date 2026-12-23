@@ -1,5 +1,6 @@
 'use client';
 
+import { WebsiteManagerLink } from '@/components/layout/website-manager-link';
 import { Menu, Bell } from 'lucide-react';
 import Link from 'next/link';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -30,6 +31,7 @@ export function TopBar({ onMenuClick }: TopBarProps) {
       <SearchTrigger variant="dashboard" onOpen={openCommandPalette} placeholder="Search or jump to…" />
 
       <div className="flex items-center gap-3">
+        <WebsiteManagerLink />
         <Link
           href="/me/notifications"
           aria-label="Notifications"

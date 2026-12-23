@@ -240,9 +240,23 @@ export async function analytics(db: PoolClient) {
  union all select t.id::text,'payment',t.created_at from communications.topups t where t.state='reconciliation_required'
  and not exists(select 1 from communications.mpesa_cases c where c.topup_id=t.id)
  union all select event_key,'event',received_at from communications.events where resolution in ('review','unmatched') order by created_at limit 100`);
+  const unlinkedInbound = await query(
+    'select kind,received_at from communications.inbox where group_id is null order by received_at desc limit 20',
+  );
   const templates = await query(
     'select id,group_id,name,category,language,version,verified_at from communications.templates where archived_at is null order by verified_at desc limit 100',
   );
   const groups = await groupReadiness(db, null);
-  return { totals, breakdown, wallets, prices, approvals, exceptions, templates, groups, rollout: groupRollout() };
+  return {
+    totals,
+    breakdown,
+    wallets,
+    prices,
+    approvals,
+    exceptions,
+    unlinkedInbound,
+    templates,
+    groups,
+    rollout: groupRollout(),
+  };
 }

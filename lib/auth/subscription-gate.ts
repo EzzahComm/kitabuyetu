@@ -1,4 +1,4 @@
-import { CURRENT_SUBSCRIPTION_SQL } from '@/lib/auth/subscription-period';
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import type { NextRequest } from 'next/server';
 import { withAdminDb } from '@/lib/db';
 import { PaymentRequiredError, ProductNotEntitledError } from '@/lib/utils/errors';
@@ -64,6 +64,8 @@ export const ENTITLEMENT_RULES: ReadonlyArray<readonly [string, RouteEntitlement
   // payment. A group with ZERO subscriptions has to reach this to render its
   // own subscribe page, which is why /billing/entitlements lives here too.
   ['/api/v1/billing', 'open'],
+  // The website route checks its own purchased entitlement and active membership.
+  ['/api/v1/website', 'open'],
   // Send the STK prompt, poll its status, and receive Safaricom's callback —
   // the actual act of paying.
   ['/api/v1/mpesa/stk-push', 'open'],
@@ -129,8 +131,8 @@ export function requiredEntitlement(path: string): RouteEntitlement {
 async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProduct>> {
   return withAdminDb(async (db) => {
     const { rows } = await db.query<{ product: SubscriptionProduct }>(
-      `SELECT DISTINCT product FROM subscriptions
-       WHERE group_id = $1 AND ${CURRENT_SUBSCRIPTION_SQL}`,
+      `SELECT DISTINCT product FROM subscriptions s
+       WHERE s.group_id = $1 AND s.status IN ('active', 'trial') AND ${inSubscriptionWindow}`,
       [groupId],
     );
     return new Set(rows.map((r) => r.product));

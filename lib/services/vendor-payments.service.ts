@@ -1,3 +1,4 @@
+import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
  * Vendor payments — a group paying an external supplier via Daraja B2C
  * (phone) or B2B (paybill/till shortcode + account). Same spine as
@@ -348,7 +349,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
     }>(
       `UPDATE vendor_payments
        SET    status = 'processing'
-       WHERE  id = $1 AND status = 'approved'
+       WHERE  id = $1 AND status = 'approved' AND ${hasCurrentKitabuPlan('vendor_payments.group_id')}
        RETURNING id, group_id, amount, channel, payee_name, payee_phone,
                  payee_shortcode, payee_account, b2b_command`,
       [id],

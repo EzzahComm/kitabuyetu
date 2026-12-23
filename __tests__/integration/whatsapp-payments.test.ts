@@ -243,7 +243,7 @@ it('keeps member payouts behind platform sign-off and refuses a different releas
   process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = chair.groupId;
   const payment = await memberPayoutsService
     .initiate(chair, {
-      amount: 200,
+      amount: 500,
       memberId,
       purpose: 'other',
       description: 'Emergency support',
@@ -296,6 +296,88 @@ it('approves a B2C vendor payment and holds ambiguous outcomes without retry', a
     { status: 'timed_out' },
   ]);
 });
+it('reserves settlement funds once after a lost response and an unchanged retry', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-1234','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 200, bankAccountId, idempotencyKey: randomUUID() };
+  const reserved = async () =>
+    (
+      await rawQuery<{ amount: string }>("SELECT reserved_amount AS amount FROM lock_group_cash_account($1, '1001')", [
+        chair.groupId,
+      ])
+    )[0].amount;
+  const before = Number(await reserved());
+  const first = await settlementsService.initiate(chair, input);
+  const retry = await settlementsService.initiate(chair, input);
+  expect(retry.id).toBe(first.id);
+  expect(Number(await reserved())).toBe(before + 200);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('serializes concurrent settlement retries and records one reservation and audit entry', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9876','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 215, bankAccountId, idempotencyKey: randomUUID() };
+  const reserved = async () =>
+    Number(
+      (await rawQuery("SELECT reserved_amount FROM lock_group_cash_account($1, '1001')", [chair.groupId]))[0]
+        .reserved_amount,
+    );
+  const before = await reserved();
+  const results = await Promise.allSettled(Array.from({ length: 4 }, () => settlementsService.initiate(chair, input)));
+  expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
+  const ids = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.id] : []));
+  expect(new Set(ids).size).toBe(1);
+  expect(await reserved()).toBe(before + 215);
+  expect(
+    await rawQuery("SELECT id FROM audit_logs WHERE group_id=$1 AND resource_id=$2 AND action='settlement.initiate'", [
+      chair.groupId,
+      ids[0],
+    ]),
+  ).toHaveLength(1);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('rejects changed settlement details or another officer reusing the same key', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9877','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 250, bankAccountId, idempotencyKey: randomUUID(), notes: 'First' };
+  const first = await settlementsService.initiate(chair, input);
+  for (const change of [{ amount: 251 }, { bankAccountId: randomUUID() }, { notes: 'Second' }]) {
+    await expect(settlementsService.initiate(chair, { ...input, ...change })).rejects.toMatchObject({
+      statusCode: 409,
+    });
+  }
+  await expect(settlementsService.initiate(treasurer, input)).rejects.toMatchObject({ statusCode: 409 });
+  await expect(settlementsService.initiate(chair, input)).resolves.toMatchObject({ id: first.id });
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('keeps the same settlement key independent across groups', async () => {
+  await fundGroupCashAccount(other.groupId, 1000);
+  const idempotencyKey = randomUUID();
+  const create = async (actor: Actor) => {
+    const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+      "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9878','active') RETURNING id",
+      [actor.groupId],
+    );
+    const input = { amount: 200, bankAccountId, idempotencyKey };
+    const row = await settlementsService.initiate(actor, input);
+    expect(row.group_id).toBe(actor.groupId);
+    await expect(settlementsService.initiate(actor, input)).resolves.toMatchObject({ id: row.id });
+    return row.id;
+  };
+  const [first, second] = await Promise.all([create(chair), create(other)]);
+  expect(first).not.toBe(second);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
 it('freezes a settlement bank destination before releasing a B2B payment', async () => {
   const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
     "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-1234','active') RETURNING id",
@@ -536,4 +618,79 @@ it('keeps an incomplete B2B acknowledgement on hold without a second dispatch', 
   expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
     { status: 'timed_out' },
   ]);
+});
+
+it('reconciles a B2C transfer once after coverage expires in flight', async () => {
+  const payment = await vendorPaymentsService.initiate(chair, {
+    channel: 'b2c',
+    amount: 500,
+    payeeName: 'Sandbox',
+    payeePhone: '254700000111',
+    idempotencyKey: randomUUID(),
+  });
+  await both((await request(payment.id)).id);
+  const orig = randomUUID(),
+    conv = randomUUID(),
+    ip = '196.201.214.200';
+  (initiateB2C as jest.Mock).mockResolvedValueOnce({
+    originatorConversationId: orig,
+    conversationId: conv,
+    responseCode: '0',
+  });
+  await sweepWhatsAppPayments();
+  expect(initiateB2C).toHaveBeenCalledTimes(1);
+  const body = {
+    Result: {
+      OriginatorConversationID: orig,
+      ConversationID: conv,
+      ResultCode: 0,
+      TransactionID: randomUUID(),
+      ResultParameters: { ResultParameter: [{ Key: 'TransactionAmount', Value: 500 }] },
+    },
+  };
+  await rawQuery("UPDATE subscriptions SET expires_at=now() WHERE group_id=$1 AND product='kitabu_yetu'", [
+    chair.groupId,
+  ]);
+  try {
+    await persistGroupPaymentResult('b2c', 'result', body, ip);
+    await replayGroupPaymentResults();
+    await handleVendorPaymentResult(body, ip, 'b2c');
+    expect(await rawQuery('SELECT status,journal_entry_id FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
+      { status: 'completed', journal_entry_id: expect.any(String) },
+    ]);
+    expect(
+      await rawQuery('SELECT receipt FROM private.group_payment_receipts WHERE subject_id=$1', [payment.id]),
+    ).toEqual([{ receipt: body.Result.TransactionID }]);
+    expect(initiateB2C).toHaveBeenCalledTimes(1);
+  } finally {
+    await rawQuery("UPDATE subscriptions SET expires_at=NULL WHERE group_id=$1 AND product='kitabu_yetu'", [
+      chair.groupId,
+    ]);
+  }
+});
+
+it('blocks an outstanding WhatsApp challenge and queued payout when an active plan lapses', async () => {
+  const pending = await vendor();
+  const pendingId = (await request(pending.id)).id;
+  const reply = await message(chair, pendingId);
+  const queued = await vendor();
+  await both((await request(queued.id)).id);
+  await rawQuery("UPDATE subscriptions SET expires_at=now() WHERE group_id=$1 AND product='kitabu_yetu'", [
+    chair.groupId,
+  ]);
+  try {
+    expect((await prepare(treasurer, pendingId)).status).toBe(402);
+    expect(await receive(reply)).toBe(0);
+    await sweepWhatsAppPayments();
+    const { dispatchVendorPayment } = await import('@/lib/services/vendor-payments.service');
+    await dispatchVendorPayment(queued.id);
+    expect(initiateB2B).not.toHaveBeenCalled();
+    expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [queued.id])).toEqual([
+      { status: 'approved' },
+    ]);
+  } finally {
+    await rawQuery("UPDATE subscriptions SET expires_at=NULL WHERE group_id=$1 AND product='kitabu_yetu'", [
+      chair.groupId,
+    ]);
+  }
 });

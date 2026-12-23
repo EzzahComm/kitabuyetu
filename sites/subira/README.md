@@ -10,12 +10,12 @@ The hero carousel uses AI-generated preview imagery. Replace these images with a
 
 The public address is [subirainternational.kitabuyetu.co.ke](https://subirainternational.kitabuyetu.co.ke/). In the `EZZAHCOMM KITABU YETU` Vercel team, select the `subirainternational` project. Kitabu Yetu’s `main` branch serves the `/subira` redirect. The website source and its release branch are in `EzzahComm/kitabuyetu` on `main`.
 
-1. Branch from `subira/onboarding`, edit `sites/subira`, and target the pull request back to `subira/onboarding`.
+1. Branch from `main`, edit `sites/subira`, and target the pull request back to `main`.
 2. From `sites/subira`, run `npm ci`, `npm run build` and `npm run typecheck`. Check the changed sections and links on a preview built from the proposed commit.
-3. When publishing an approved update, merge the pull request and record the resulting commit SHA. In the dedicated project, look for a production deployment of that exact SHA. If automatic deployment does not pick it up, create a production deployment from `subira/onboarding` pinned to that SHA. Use project root `sites/subira` and static output `out`.
-4. Wait for Vercel to report Ready, then resolve the public domain to its deployment. Confirm that its project and commit match the release, and fetch the public page to check the expected content and links. Record the commit, deployment and verification in the release pull request.
+3. When publishing an approved update, merge the pull request and record the resulting commit SHA. In the dedicated project, look for a production deployment of that exact SHA. If automatic deployment does not pick it up, create a production deployment from the approved release ref pinned to that SHA. Use project root `sites/subira` and static output `out`.
+4. Wait for Vercel to report Ready, then resolve the public domain to its deployment. Verify the approved commit on the dedicated `subirainternational.vercel.app` origin. The public hostname belongs to the Kitabu Yetu project, which rewrites the homepage and assets to that origin. Confirm that the rewrite is active and compare the public title, links, robots directives and assets with the origin. The two project deployment IDs will differ. Record the commit, deployment and verification in the release pull request.
 
-The site uses `noindex, nofollow` in its page metadata and HTTP headers during pre-launch. Publishing a content update and opening the site to search engines are separate decisions. [Issue #276](https://github.com/EzzahComm/kitabuyetu/issues/276) tracks automatic production builds attempted from `main`, which lacks the website directory.
+The site uses `noindex, nofollow` in its page metadata and HTTP headers during pre-launch. Publishing a content update and opening the site to search engines are separate decisions. [Issue #276](https://github.com/EzzahComm/kitabuyetu/issues/276) tracks the earlier branch configuration. The ignore command skips revisions with no changes in this site directory.
 
 ## Enterprise workspace
 
@@ -51,3 +51,5 @@ Confirm the record with the organization administrator if the search is ambiguou
 - Add the client entry to `ENTERPRISE_INTEGRATIONS` in the **central Kitabu Yetu** project under the target environment, preserving existing entries. Keep the OAuth client secret in the calling backend's server-side secret settings. Subira's static website needs no secret.
 - Deploy the central configuration, verify that the plan API rejects a request without a token, then verify that an approved `billing.read` token returns the expected organization and plan. If the API returns 503 before authentication, check for an empty integration client list. If an authenticated request returns 503, check the shared rate limiter.
 - Add an approved product grant and webhook receiver only after the plan check. Record the endpoint ID and receiver owner in the integration record, keep the signing secret in server-side settings, and confirm that revoking the client or disabling its endpoint takes effect after deployment.
+
+The ignored build step compares the site directory from the repository root. It builds when the previous commit is unavailable or the same revision is requested again. It skips a different revision only when Git confirms that no site files changed.

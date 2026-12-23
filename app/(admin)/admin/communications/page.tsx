@@ -44,6 +44,7 @@ type Report = {
   }[];
   prices: { id: string; version: string; market: string; category: string; expires_at: string }[];
   exceptions: { id: string; kind: string; created_at: string }[];
+  unlinkedInbound: { kind: string; received_at: string }[];
   approvals: { id: string; kind: string; reason: string; cents: string; requested_by: string; wallet_id: string }[];
   wallets: { id: string; status: string; available: string; reserved: string }[];
 };
@@ -98,6 +99,20 @@ export default function Page() {
             <Panel title="Reconciliation">
               <p>{t.discrepancies} wallet discrepancies</p>
               <p>{t.inbound_unmatched} unlinked inbound WhatsApp events</p>
+              {!!d.unlinkedInbound.length && (
+                <div>
+                  <p className="text-sm text-muted-foreground">
+                    Most recent 20. No phone numbers or message content shown.
+                  </p>
+                  <ul aria-label="Recent unlinked WhatsApp events">
+                    {d.unlinkedInbound.map((event, index) => (
+                      <li key={`${event.received_at}-${event.kind}-${index}`}>
+                        {when(event.received_at)} · {event.kind}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {!d.exceptions.length && <p>No pending exceptions.</p>}
               {d.exceptions.map((r) => (
                 <p key={r.id} className="break-all">

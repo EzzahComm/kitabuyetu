@@ -1,3 +1,4 @@
+import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod/v3';
@@ -81,7 +82,7 @@ export async function assertWhatsAppRelease(db: PoolClient, table: string, id: s
     rows: [request],
   } = await db.query<{ environment: string; enabled: boolean }>(
     `
-    SELECT q.environment,b.enabled AND b.environment=q.environment AND q.authorized_at IS NOT NULL AS enabled
+    SELECT q.environment,b.enabled AND b.environment=q.environment AND q.authorized_at IS NOT NULL AND ${hasCurrentKitabuPlan('q.group_id')} AS enabled
       FROM private.wa_payment_requests q JOIN private.wa_payment_groups b ON b.group_id=q.group_id
      WHERE q.source_table=$1 AND q.subject_id=$2 FOR SHARE OF q,b`,
     [table, id],
@@ -99,7 +100,7 @@ async function officers(db: PoolClient, group: string) {
         AND (r.group_id=gm.group_id OR (r.is_system AND r.group_id IS NULL AND r.code=gm.role::text))
       WHERE gm.group_id=$1 AND gm.status='active' AND gm.is_active AND m.is_active
         AND gm.role IN ('chairperson','treasurer') AND g.is_active AND g.suspended_at IS NULL
-        AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.group_id=g.id AND s.product='kitabu_yetu' AND s.status IN ('active','trial'))
+        AND ${hasCurrentKitabuPlan('g.id')}
       ORDER BY gm.id FOR SHARE OF gm,m,g,r`,
     [group],
   );

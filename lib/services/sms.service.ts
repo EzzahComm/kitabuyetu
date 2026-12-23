@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 /**
  * SMS orchestration layer.
  *
@@ -1253,7 +1254,7 @@ export const smsService = {
                 COALESCE(SUM(s.sms_allowance_included), 0)::int   AS allowance_included,
                 COALESCE(MAX(ba.sms_allowance_used), 0)::int      AS allowance_used
          FROM billing_accounts ba
-         LEFT JOIN subscriptions s ON s.group_id=ba.group_id AND s.status='active'
+         LEFT JOIN subscriptions s ON s.group_id=ba.group_id AND s.status='active' AND ${inSubscriptionWindow}
          WHERE ba.group_id=$1
          GROUP BY ba.sms_credits`,
         [ctx.groupId],
