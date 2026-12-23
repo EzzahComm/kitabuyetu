@@ -21,8 +21,8 @@ export function OpportunityCards({ offers }: { offers: FeaturedOpportunity[] | n
             </p>
           )}
         </div>
-        <Link href={ROUTES.ecosystemMarketplace} className={btnOutline}>
-          All opportunities <ArrowRight aria-hidden className="h-4 w-4" />
+        <Link href={offers?.length ? ROUTES.opportunities : ROUTES.ecosystemMarketplace} className={btnOutline}>
+          {offers?.length ? 'All opportunities' : 'Marketplace'} <ArrowRight aria-hidden className="h-4 w-4" />
         </Link>
       </div>
       {!!offers?.length && (

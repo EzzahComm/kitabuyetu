@@ -59,7 +59,9 @@ export function listImports(query: z.infer<typeof queueQuery>): Promise<ReviewPa
     const size = 25;
     const { rows } = await db.query<ReviewItem>(
       `
-      SELECT q.*, history.entries AS history FROM (
+      SELECT q.*, history.entries AS history,
+        (q.status='approved' AND EXISTS (SELECT 1 FROM private.opportunity_history a
+        WHERE a.import_id=q.id AND a.import_version=q.version AND a.publish)) AS published FROM (
         SELECT * FROM private.opportunity_queue
         WHERE ($1='all' OR status=$1) AND ($2::uuid IS NULL OR source_id=$2)
           AND strpos(lower(concat_ws(' ',title,issuer,external_id,location)),lower($3))>0
@@ -78,12 +80,31 @@ export function listImports(query: z.infer<typeof queueQuery>): Promise<ReviewPa
 }
 
 type Revision = { id: string; version: number };
-async function record(db: PoolClient, actor: string, source: Source, revision: Revision, action: string, reason = '') {
+async function record(
+  db: PoolClient,
+  actor: string,
+  source: Source,
+  revision: Revision,
+  action: string,
+  reason = '',
+  publication?: Extract<ReviewWrite, { action: 'approve' }>['publication'],
+) {
   await db.query(
     `INSERT INTO private.opportunity_history
-    (source_id,source_version,import_id,import_version,actor_id,action,reason)
-    VALUES($1,$2,$3,$4,$5,$6,$7)`,
-    [source.id, source.version, revision.id, revision.version, actor, action, reason],
+    (source_id,source_version,import_id,import_version,actor_id,action,reason,publish,job_department,employment_type)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [
+      source.id,
+      source.version,
+      revision.id,
+      revision.version,
+      actor,
+      action,
+      reason,
+      !!publication,
+      publication?.department ?? null,
+      publication?.employmentType ?? null,
+    ],
   );
   return revision;
 }
@@ -167,6 +188,8 @@ export function reviewImport(actor: string, input: ReviewWrite) {
       ) {
         throw new ValidationError('Resolve the flags and recheck the source before approval.');
       }
+      if (item.kind !== 'job' && (input.publication?.department || input.publication?.employmentType))
+        throw new ValidationError('Only jobs can have employment details.');
       state = action = 'approved';
     } else if (input.action === 'reject') {
       if (item.state === 'rejected') throw stale();
@@ -192,6 +215,42 @@ export function reviewImport(actor: string, input: ReviewWrite) {
       result.rows[0],
       action,
       input.action === 'approve' ? 'Eligibility, issuer, deadline and application link verified.' : input.reason,
+      input.action === 'approve' ? input.publication : undefined,
     );
   });
+}
+
+// Never send source permissions, eligibility evidence or review history to public pages.
+export interface PublicNotice {
+  id: string;
+  kind: 'job' | 'grant';
+  title: string;
+  issuer: string;
+  summary: string;
+  audience: string;
+  location: string;
+  notice_url: string;
+  application_url: string;
+  closes_at: Date;
+  reviewed_at: Date;
+  job_department: string | null;
+  employment_type: string | null;
+}
+export function publicNotices(kind: PublicNotice['kind'], id?: string) {
+  return withAdminDb(
+    async (db) =>
+      (
+        await db.query<PublicNotice>(
+          `
+ SELECT q.id,q.kind,q.title,q.issuer,q.summary,q.audience,q.location,q.notice_url,q.application_url,q.closes_at,
+        h.created_at AS reviewed_at,h.job_department,h.employment_type
+ FROM private.opportunity_queue q
+ JOIN private.opportunity_history h ON h.import_id=q.id AND h.import_version=q.version
+ WHERE q.status='approved' AND h.action='approved' AND h.publish AND q.kind=$1
+ AND ($2::uuid IS NULL OR q.id=$2)
+ ORDER BY h.created_at DESC,q.id`,
+          [kind, id ?? null],
+        )
+      ).rows,
+  );
 }

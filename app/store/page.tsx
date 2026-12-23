@@ -1,3 +1,4 @@
+import { productPrice } from '@/lib/cms/community';
 import { CommerceUpdates } from '@/components/marketing/commerce-updates';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -22,7 +23,6 @@ export default async function Store() {
         ) : (
           <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {products.map((p) => {
-              const available = p.variants.filter((v) => v.inStock);
               return (
                 <li key={p.slug}>
                   <Link
@@ -39,11 +39,7 @@ export default async function Store() {
                     <div className="p-5">
                       <p className="text-sm text-brand-700">{p.category}</p>
                       <h2 className="my-2 font-display text-xl font-bold">{p.title}</h2>
-                      <p>
-                        {available.length
-                          ? 'From KES ' + Math.min(...available.map((v) => v.priceKes)).toLocaleString('en-KE')
-                          : 'Sold out'}
-                      </p>
+                      <p>{productPrice(p)}</p>
                     </div>
                   </Link>
                 </li>

@@ -245,6 +245,9 @@ export default async function CareersPage() {
             {jobs.length > 0 && <p className="mt-6 font-medium text-finanza-dark">{roleCount} currently published.</p>}
           </div>
           <CareersOpenings jobs={jobs} />
+          <Link className="mt-5 inline-block font-medium text-brand-700 underline" href={ROUTES.jobs}>
+            Explore all employers on the jobs board →
+          </Link>
         </div>
       </FinanzaSection>
 
