@@ -3,6 +3,7 @@ import { withAdminDb } from '@/lib/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/utils/errors';
 import {
   screenNotice,
+  isNairobiMidnight,
   type Source,
   type SourceWrite,
   type ReviewItem,
@@ -91,8 +92,8 @@ async function record(
 ) {
   await db.query(
     `INSERT INTO private.opportunity_history
-    (source_id,source_version,import_id,import_version,actor_id,action,reason,publish,job_department,employment_type)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    (source_id,source_version,import_id,import_version,actor_id,action,reason,publish,job_department,employment_type,deadline_date_only)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [
       source.id,
       source.version,
@@ -104,6 +105,7 @@ async function record(
       !!publication,
       publication?.department ?? null,
       publication?.employmentType ?? null,
+      publication?.dateOnly ?? false,
     ],
   );
   return revision;
@@ -188,6 +190,8 @@ export function reviewImport(actor: string, input: ReviewWrite) {
       ) {
         throw new ValidationError('Resolve the flags and recheck the source before approval.');
       }
+      if (input.publication?.dateOnly && (!item.closes_at || !isNairobiMidnight(item.closes_at)))
+        throw new ValidationError('Use midnight in Nairobi on the closing date for a date-only notice.');
       if (item.kind !== 'job' && (input.publication?.department || input.publication?.employmentType))
         throw new ValidationError('Only jobs can have employment details.');
       state = action = 'approved';
@@ -233,6 +237,7 @@ export interface PublicNotice {
   application_url: string;
   closes_at: Date;
   reviewed_at: Date;
+  deadline_date_only: boolean;
   job_department: string | null;
   employment_type: string | null;
 }
@@ -243,7 +248,7 @@ export function publicNotices(kind: PublicNotice['kind'], id?: string) {
         await db.query<PublicNotice>(
           `
  SELECT q.id,q.kind,q.title,q.issuer,q.summary,q.audience,q.location,q.notice_url,q.application_url,q.closes_at,
-        h.created_at AS reviewed_at,h.job_department,h.employment_type
+        h.created_at AS reviewed_at,h.deadline_date_only,h.job_department,h.employment_type
  FROM private.opportunity_queue q
  JOIN private.opportunity_history h ON h.import_id=q.id AND h.import_version=q.version
  WHERE q.status='approved' AND h.action='approved' AND h.publish AND q.kind=$1

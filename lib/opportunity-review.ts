@@ -98,6 +98,7 @@ export const reviewWrite = z.discriminatedUnion('action', [
     publication: z
       .strictObject({
         permissionConfirmed: z.literal(true),
+        dateOnly: z.boolean().optional(),
         department: required(100).optional(),
         employmentType: z.enum(['full-time', 'part-time', 'contract', 'internship']).optional(),
       })
@@ -187,5 +188,18 @@ export function noticeDate(date: Date) {
   return (
     new Date(date).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }) +
     ' EAT'
+  );
+}
+
+export function isNairobiMidnight(value: Date | string) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().endsWith('T21:00:00.000Z');
+}
+
+export function noticeDeadline(item: { closes_at: Date; deadline_date_only?: boolean }) {
+  if (!item.deadline_date_only) return noticeDate(item.closes_at);
+  return (
+    new Date(item.closes_at).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'Africa/Nairobi' }) +
+    ' (time unspecified)'
   );
 }

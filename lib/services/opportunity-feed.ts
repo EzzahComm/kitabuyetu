@@ -94,8 +94,29 @@ async function fetchFeed(endpoint: string) {
 
 export async function syncOpportunityFeed() {
   if (process.env.OPPORTUNITY_FEED_ENABLED !== 'true') return { staged: 0, revised: 0, skipped: 0 };
-  const endpoint = new URL(process.env.OPPORTUNITY_FEED_URL ?? '');
-  const kind = process.env.OPPORTUNITY_FEED_KIND;
+  const primary = new URL(process.env.OPPORTUNITY_FEED_URL ?? '');
+  const tasks = [
+    syncSource(
+      primary,
+      process.env.OPPORTUNITY_FEED_KIND,
+      process.env.OPPORTUNITY_FEED_FORMAT === 'greenhouse' ? 'api' : 'rss',
+    ),
+  ];
+  if (primary.href !== oneAcreBoard) tasks.push(syncSource(new URL(oneAcreBoard), 'job', 'api', true));
+  const results = await Promise.allSettled(tasks);
+  const totals = { staged: 0, revised: 0, skipped: 0 };
+  for (const result of results) {
+    if (result.status === 'rejected') throw result.reason;
+    totals.staged += result.value.staged;
+    totals.revised += result.value.revised;
+    totals.skipped += result.value.skipped;
+  }
+  return totals;
+}
+
+// The secondary endpoint is fixed in code and must also be enabled in Sources.
+const oneAcreBoard = 'https://boards-api.greenhouse.io/v1/boards/oneacrefund/jobs';
+async function syncSource(endpoint: URL, kind: string | undefined, sourceKind: 'api' | 'rss', optional = false) {
   if (
     endpoint.protocol !== 'https:' ||
     endpoint.username ||
@@ -107,7 +128,6 @@ export async function syncOpportunityFeed() {
   )
     throw new Error('Invalid opportunity feed configuration');
 
-  const sourceKind = process.env.OPPORTUNITY_FEED_FORMAT === 'greenhouse' ? 'api' : 'rss';
   if (
     sourceKind === 'api' &&
     (kind !== 'job' ||
@@ -119,6 +139,7 @@ export async function syncOpportunityFeed() {
   const getSource = 'SELECT * FROM private.opportunity_sources WHERE endpoint=$1 AND enabled AND kind=$2';
   const sourceParams = [endpoint.href, sourceKind];
   const source = await withAdminDb(async (db) => (await db.query<Source>(getSource, sourceParams)).rows[0]);
+  if (!source && optional) return { staged: 0, revised: 0, skipped: 0 };
   if (!source) throw new Error('No enabled source matches the configured opportunity feed');
   const body = await fetchFeed(endpoint.href);
   const entries = sourceKind === 'api' ? parseGreenhouseJobs(body) : parseOpportunityFeed(body);
@@ -186,6 +207,22 @@ export async function syncOpportunityFeed() {
       );
       if (staged) result.staged++;
       else result.revised++;
+    }
+    // Rolling vacancies can be withdrawn early. Never infer removal from an RSS page.
+    if (endpoint.href === oneAcreBoard) {
+      const seen = entries.map((entry) => noticeFields.shape.notice_url.parse(entry.url));
+      const withdrawn = await db.query(
+        `WITH changed AS (
+          UPDATE private.opportunity_imports SET state='needs_evidence',flags=ARRAY['No longer listed on the employer board.'],
+            version=version+1,updated_at=now(),feed_snapshot='{"withdrawn":true}'::jsonb
+          WHERE source_id=$1 AND source_version=$2 AND state='approved' AND feed_snapshot IS NOT NULL
+            AND closes_at>now() AND NOT (notice_url=ANY($3::text[]))
+          RETURNING id,version)
+          INSERT INTO private.opportunity_history(source_id,source_version,import_id,import_version,action,reason)
+          SELECT $1,$2,id,version,'feed_revised','Employer removed vacancy. Recheck before publishing again.' FROM changed`,
+        [source.id, source.version, seen],
+      );
+      result.revised += withdrawn.rowCount ?? 0;
     }
     return result;
   });

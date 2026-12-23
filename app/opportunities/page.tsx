@@ -7,7 +7,7 @@ import { marketingMetadata } from '@/components/marketing/page-metadata';
 import { ROUTES } from '@/components/marketing/routes';
 import { getFundingWatch, getStoreProducts, getCommunityEvents, urlForImage } from '@/lib/cms/sanity';
 import { eventClock, eventGroups, productPrice } from '@/lib/cms/community';
-import { noticeDate } from '@/lib/opportunity-review';
+import { noticeDate, noticeDeadline } from '@/lib/opportunity-review';
 import { publicNotices } from '@/lib/services/opportunity-review';
 import { opportunityTiming } from '@/lib/opportunity-schedule';
 import { RegistrationStatus } from '@/components/marketing/community-events';
@@ -112,7 +112,7 @@ export default async function Hub({
       group: 'Grants',
       location: g.location,
       issuer: 'External grant · ' + g.issuer,
-      date: 'Closes ' + noticeDate(g.closes_at),
+      date: 'Closes ' + noticeDeadline(g),
       verified: 'Reviewed ' + noticeDate(g.reviewed_at),
     })),
     ...(market ?? []),

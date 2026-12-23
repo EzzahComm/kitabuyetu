@@ -69,3 +69,9 @@ with its public jobs endpoint staged two Kenya-listed notices and a second run
 created no duplicates. Confirm source permissions before enabling shared
 staging. Both the review migration (250) and the importer migration (257) must
 be present before enabling the scheduled worker.
+
+### Date-only vacancies and concurrent intake
+
+Apply migration 260 before updating the app. When an issuer gives only a closing date, use 00:00 Nairobi on that date as the internal retirement time and select the date-only checkbox during publication. Readers see the date and “time unspecified”. Use the exact converted time when one is available. Missing dates still block approval.
+
+The primary RSS or Atom feed and the fixed One Acre Fund Greenhouse endpoint can run in the same hourly job. Enable the API source in Sources with the exact endpoint `https://boards-api.greenhouse.io/v1/boards/oneacrefund/jobs` and notice and application base `https://oneacrefund.org/vacancies`. Pausing this secondary source leaves the primary feed running. Importing never publishes a new vacancy. A removed Greenhouse job returns to review. Missing items on paginated RSS feeds do not imply withdrawal.
