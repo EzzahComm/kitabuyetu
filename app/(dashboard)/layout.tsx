@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { ChurchServices } from '@/components/groups/church-services';
 import { FocusedDashboard } from '@/components/groups/focused-dashboard';
 import { canUseWorkspacePage } from '@/lib/groups/workspace';
 import { Sidebar } from '@/components/layout/sidebar';
@@ -90,8 +91,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <Link href="/dashboard">Back to dashboard</Link>
               </Button>
             </div>
-          ) : pathname === '/dashboard' && workspaceModules ? (
-            <FocusedDashboard modules={workspaceModules} templateId={templateId} />
+          ) : pathname === '/dashboard' ? (
+            <>
+              <ChurchServices modules={workspaceModules} templateId={templateId} />
+              {workspaceModules ? <FocusedDashboard modules={workspaceModules} templateId={templateId} /> : children}
+            </>
           ) : (
             children
           )}
