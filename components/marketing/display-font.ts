@@ -1,4 +1,4 @@
-import { Jost } from 'next/font/google';
+import localFont from 'next/font/local';
 
 /**
  * Display face for the marketing surface, read via the `font-display` Tailwind
@@ -15,9 +15,9 @@ import { Jost } from 'next/font/google';
  * (docs/audits/optimization-2026-09). SiteHeader also exposes the variable at
  * the document root, so public pages without their own wrapper still get it.
  */
-export const displayFont = Jost({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
+export const displayFont = localFont({
+  src: '../../app/fonts/jost-latin-wght-normal.woff2',
+  weight: '500 700',
   variable: '--font-display',
   display: 'swap',
 });

@@ -1,4 +1,4 @@
-import { Jost, Open_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 
 /**
  * The two faces the logo lockup is set in (lib/ui/brand-mark.ts BRAND_FONTS):
@@ -8,14 +8,14 @@ import { Jost, Open_Sans } from 'next/font/google';
  * them, so the cost is ~2 small woff2 files where the logo appears, never the
  * marketing display face's three weights (components/marketing/display-font.ts).
  */
-export const wordmarkFont = Jost({
-  subsets: ['latin'],
+export const wordmarkFont = localFont({
+  src: '../../app/fonts/jost-latin-wght-normal.woff2',
   weight: '800',
   display: 'swap',
 });
 
-export const taglineFont = Open_Sans({
-  subsets: ['latin'],
+export const taglineFont = localFont({
+  src: '../../app/fonts/open-sans-latin-wght-normal.woff2',
   weight: '600',
   display: 'swap',
 });

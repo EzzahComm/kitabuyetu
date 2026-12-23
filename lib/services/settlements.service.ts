@@ -13,7 +13,7 @@
  */
 import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
-import { NotFoundError, ValidationError } from '@/lib/utils/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
 import { recordApproval } from './settlement-approvals.service';
 import { triggerDisbursementWatchdog } from '@/lib/queue/qstash';
@@ -54,11 +54,27 @@ export const settlementsService = {
     }
 
     return withTransaction(ctx, async (db) => {
+      // Wait before the lookup so a concurrent retry sees the committed row
+      // under READ COMMITTED. The unique index remains the final safeguard.
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        'settlement:' + ctx.groupId.toLowerCase() + ':' + input.idempotencyKey,
+      ]);
       const { rows: existing } = await db.query<SettlementRow>(
         `SELECT * FROM settlement_requests WHERE group_id = $1 AND idempotency_key = $2`,
         [ctx.groupId, input.idempotencyKey],
       );
-      if (existing[0]) return existing[0];
+      const prior = existing[0];
+      if (prior) {
+        if (
+          prior.requested_by !== ctx.userId.toLowerCase() ||
+          prior.bank_account_id !== input.bankAccountId.toLowerCase() ||
+          prior.amount !== input.amount.toFixed(2) ||
+          prior.notes !== (input.notes ?? null)
+        ) {
+          throw new ConflictError('This request key is already in use. Check Settlements before submitting again.');
+        }
+        return prior;
+      }
       if (!Number.isFinite(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES) {
         throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
       }

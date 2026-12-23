@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, DM_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { Providers } from '@/providers';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { HOME_DESCRIPTION, HOME_TITLE, OG_FALLBACK } from '@/components/marketing/page-metadata';
 import { finanzaDark } from '@/lib/ui/finanza-palette';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+const inter = localFont({ src: './fonts/inter-latin-wght-normal.woff2', variable: '--font-inter' });
 
 // The marketing display face (Jost) is NOT loaded here — it lives in
 // components/marketing/display-font.ts, applied only at marketing entry
@@ -16,10 +16,12 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
 // Monospace for figures, account references, and receipt numbers — the ledger
 // detail that makes financial data feel precise.
-const dmMono = DM_Mono({
-  subsets: ['latin'],
+const dmMono = localFont({
+  src: [
+    { path: './fonts/dm-mono-latin-400-normal.woff2', weight: '400' },
+    { path: './fonts/dm-mono-latin-500-normal.woff2', weight: '500' },
+  ],
   variable: '--font-dm-mono',
-  weight: ['400', '500'],
   display: 'swap',
 });
 

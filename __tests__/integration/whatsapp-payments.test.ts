@@ -296,6 +296,88 @@ it('approves a B2C vendor payment and holds ambiguous outcomes without retry', a
     { status: 'timed_out' },
   ]);
 });
+it('reserves settlement funds once after a lost response and an unchanged retry', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-1234','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 200, bankAccountId, idempotencyKey: randomUUID() };
+  const reserved = async () =>
+    (
+      await rawQuery<{ amount: string }>("SELECT reserved_amount AS amount FROM lock_group_cash_account($1, '1001')", [
+        chair.groupId,
+      ])
+    )[0].amount;
+  const before = Number(await reserved());
+  const first = await settlementsService.initiate(chair, input);
+  const retry = await settlementsService.initiate(chair, input);
+  expect(retry.id).toBe(first.id);
+  expect(Number(await reserved())).toBe(before + 200);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('serializes concurrent settlement retries and records one reservation and audit entry', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9876','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 215, bankAccountId, idempotencyKey: randomUUID() };
+  const reserved = async () =>
+    Number(
+      (await rawQuery("SELECT reserved_amount FROM lock_group_cash_account($1, '1001')", [chair.groupId]))[0]
+        .reserved_amount,
+    );
+  const before = await reserved();
+  const results = await Promise.allSettled(Array.from({ length: 4 }, () => settlementsService.initiate(chair, input)));
+  expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
+  const ids = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.id] : []));
+  expect(new Set(ids).size).toBe(1);
+  expect(await reserved()).toBe(before + 215);
+  expect(
+    await rawQuery("SELECT id FROM audit_logs WHERE group_id=$1 AND resource_id=$2 AND action='settlement.initiate'", [
+      chair.groupId,
+      ids[0],
+    ]),
+  ).toHaveLength(1);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('rejects changed settlement details or another officer reusing the same key', async () => {
+  const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+    "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9877','active') RETURNING id",
+    [chair.groupId],
+  );
+  const input = { amount: 250, bankAccountId, idempotencyKey: randomUUID(), notes: 'First' };
+  const first = await settlementsService.initiate(chair, input);
+  for (const change of [{ amount: 251 }, { bankAccountId: randomUUID() }, { notes: 'Second' }]) {
+    await expect(settlementsService.initiate(chair, { ...input, ...change })).rejects.toMatchObject({
+      statusCode: 409,
+    });
+  }
+  await expect(settlementsService.initiate(treasurer, input)).rejects.toMatchObject({ statusCode: 409 });
+  await expect(settlementsService.initiate(chair, input)).resolves.toMatchObject({ id: first.id });
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
+it('keeps the same settlement key independent across groups', async () => {
+  await fundGroupCashAccount(other.groupId, 1000);
+  const idempotencyKey = randomUUID();
+  const create = async (actor: Actor) => {
+    const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
+      "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9878','active') RETURNING id",
+      [actor.groupId],
+    );
+    const input = { amount: 100, bankAccountId, idempotencyKey };
+    const row = await settlementsService.initiate(actor, input);
+    expect(row.group_id).toBe(actor.groupId);
+    await expect(settlementsService.initiate(actor, input)).resolves.toMatchObject({ id: row.id });
+    return row.id;
+  };
+  const [first, second] = await Promise.all([create(chair), create(other)]);
+  expect(first).not.toBe(second);
+  expect(initiateB2B).not.toHaveBeenCalled();
+});
+
 it('freezes a settlement bank destination before releasing a B2B payment', async () => {
   const [{ id: bankAccountId }] = await rawQuery<{ id: string }>(
     "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-1234','active') RETURNING id",
