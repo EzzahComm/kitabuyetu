@@ -1,7 +1,7 @@
 // A frozen serverless instance can hold session slots long after a request.
 // Supavisor transaction mode releases the backend at COMMIT/ROLLBACK.
-// Admin queries must remain unnamed and must not rely on session state.
-export function adminPoolUrl(dsn: string | undefined, vercel: boolean): string | undefined {
+// Keep queries unnamed and any request-specific state transaction-local.
+export function vercelPoolUrl(dsn: string | undefined, vercel: boolean): string | undefined {
   if (!vercel || !dsn) return dsn;
   try {
     const url = new URL(dsn);

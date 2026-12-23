@@ -74,6 +74,24 @@ describe('lib/db pool construction at build time', () => {
 
     expect(db.tenantPool).not.toBe(db.pool);
   });
+
+  it('uses transaction pooling on Vercel while keeping the restricted tenant DSN separate', async () => {
+    process.env.NEXT_PHASE = 'phase-production-build';
+    process.env.VERCEL = '1';
+    const endpoint = 'aws-0-test.pooler.supabase.com:5432/postgres?sslmode=require';
+    process.env.DATABASE_URL = `postgresql://postgres.example:admin@${endpoint}`;
+    process.env.TENANT_DATABASE_URL = `postgresql://app_tenant.example:tenant@${endpoint}`;
+
+    const db = await import('@/lib/db');
+
+    expect(db.tenantPool).not.toBe(db.pool);
+    expect(db.pool).toMatchObject({
+      options: { connectionString: process.env.DATABASE_URL.replace(':5432', ':6543') },
+    });
+    expect(db.tenantPool).toMatchObject({
+      options: { connectionString: process.env.TENANT_DATABASE_URL.replace(':5432', ':6543') },
+    });
+  });
 });
 
 /**

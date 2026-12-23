@@ -1,4 +1,4 @@
-import { adminPoolUrl } from './admin-url';
+import { vercelPoolUrl } from './supavisor-url';
 import { Pool, PoolClient } from 'pg';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
@@ -11,8 +11,8 @@ const globalWithPool = globalThis as typeof globalThis & {
 };
 
 // SUPABASE connection guidance:
-//   • Vercel admin traffic uses transaction pooling. Keep the restricted
-//     tenant pool on its explicitly configured endpoint.
+//   • Vercel uses transaction pooling for both roles. Supavisor pins one
+//     backend through COMMIT/ROLLBACK, including the tenant's SET LOCAL.
 //   • TLS verification relaxed for Supabase pooler hosts: the pooler cert chain
 //     isn't fully present in Node's default CA bundle on Lambda. The connection
 //     remains TLS-encrypted; we just stop pinning the chain.
@@ -59,10 +59,11 @@ function buildPool(connectionString: string | undefined): Pool {
   // feature it guards. Nothing is weakened by tolerating it: at real runtime
   // validateEnv() has already proven DATABASE_URL is a valid URL, and pg does
   // not dial until .connect(), so a placeholder is never used to open a socket.
-  const isSupabase = isSupabaseHost(connectionString);
+  const poolUrl = vercelPoolUrl(connectionString, process.env.VERCEL === '1');
+  const isSupabase = isSupabaseHost(poolUrl);
 
   const newPool = new Pool({
-    connectionString,
+    connectionString: poolUrl,
     max: env.DB_POOL_MAX,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 8_000,
@@ -81,7 +82,7 @@ function buildPool(connectionString: string | undefined): Pool {
 }
 
 if (!globalWithPool._kyPool) {
-  globalWithPool._kyPool = buildPool(adminPoolUrl(env.DATABASE_URL, process.env.VERCEL === '1'));
+  globalWithPool._kyPool = buildPool(env.DATABASE_URL);
 }
 
 // Tenant-context pool — used by withDb()/withTransaction() for real tenant
