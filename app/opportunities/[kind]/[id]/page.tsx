@@ -5,7 +5,7 @@ import { Container } from '@/components/marketing/primitives';
 import { btnPrimary } from '@/components/marketing/finanza';
 import { SITE_URL } from '@/components/marketing/page-metadata';
 import { publicNotices } from '@/lib/services/opportunity-review';
-import { noticeDate } from '@/lib/opportunity-review';
+import { noticeDate, noticeDeadline } from '@/lib/opportunity-review';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +43,7 @@ export default async function Detail({ params }: { params: Promise<{ kind: strin
           </a>
         </article>
         <aside className="space-y-5 rounded-2xl border border-brand-100 bg-brand-50 p-6">
-          <h2 className="font-display text-2xl font-semibold">Apply by {noticeDate(item.closes_at)}</h2>
+          <h2 className="font-display text-2xl font-semibold">Apply by {noticeDeadline(item)}</h2>
           <p>Reviewed {noticeDate(item.reviewed_at)}</p>
           <a className="block break-all text-brand-700 underline" href={item.notice_url}>
             Original notice · {new URL(item.notice_url).hostname} ↗
