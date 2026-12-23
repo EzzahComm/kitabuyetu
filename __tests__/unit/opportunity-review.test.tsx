@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ReviewCard } from '@/components/ecosystem/opportunity-review';
 import {
   deadlineFromEAT,
+  isNairobiMidnight,
+  noticeDeadline,
   noticeFields,
   screenNotice,
   sourceFields,
@@ -114,4 +116,12 @@ it('handles Nairobi datetime-local inputs with and without seconds', () => {
     const parsed = noticeFields.parse({ ...notice, closes_at: deadlineFromEAT(time) });
     expect(Date.parse(parsed.closes_at!)).toBe(Date.parse(notice.closes_at));
   }
+});
+
+it('shows the issuer date without presenting the Nairobi retirement time as an issuer deadline', () => {
+  const closes_at = new Date('2027-01-07T21:00:00Z');
+  expect(isNairobiMidnight(closes_at)).toBe(true);
+  expect(isNairobiMidnight('2027-01-08T01:59:00+03:00')).toBe(false);
+  expect(noticeDeadline({ closes_at, deadline_date_only: true })).toBe('8 January 2027 (time unspecified)');
+  expect(noticeDeadline({ closes_at })).toContain('EAT');
 });
