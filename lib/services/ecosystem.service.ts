@@ -384,15 +384,25 @@ export type FeaturedOpportunity = Pick<Opportunity, 'id' | 'title' | 'opportunit
 
 /** Small anonymous projection. Never load applicant data or eligibility rules on the homepage. */
 export async function listFeaturedOpportunities(): Promise<FeaturedOpportunity[]> {
+  return (await listOpportunityCards(true)).map(({ id, title, opportunity_type, schedule, partner_name }) => ({
+    id,
+    title,
+    opportunity_type,
+    schedule,
+    partner_name,
+  }));
+}
+
+export function listOpportunityCards(featuredOnly = false) {
   return withAdminDb(async (db) => {
     const hasScheduleColumn = await supportsSchedule(db);
-    const { rows } = await db.query<FeaturedOpportunity>(
-      `SELECT o.id, o.title, o.opportunity_type, ${hasScheduleColumn ? 'o.schedule' : "'{}'::jsonb"} AS schedule, p.name AS partner_name
+    const { rows } = await db.query<FeaturedOpportunity & Pick<Opportunity, 'description' | 'featured'>>(
+      `SELECT o.id, o.title, o.opportunity_type, o.description, o.featured, ${hasScheduleColumn ? 'o.schedule' : "'{}'::jsonb"} AS schedule, p.name AS partner_name
        FROM ecosystem_opportunities o
        JOIN ecosystem_partners p ON p.id = o.partner_id AND p.is_active
-       WHERE o.status = 'published' AND o.featured AND o.published_at <= now()
+       WHERE o.status = 'published' AND ${featuredOnly ? 'o.featured AND o.published_at <= now()' : '(o.published_at IS NULL OR o.published_at <= now())'}
          ${hasScheduleColumn ? `AND ${withinListingDates}` : ''}
-       ORDER BY o.published_at DESC, o.id LIMIT 3`,
+       ORDER BY o.published_at DESC, o.id ${featuredOnly ? 'LIMIT 3' : ''}`,
     );
     return rows;
   });
