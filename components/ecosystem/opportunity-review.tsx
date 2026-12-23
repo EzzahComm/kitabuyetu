@@ -224,7 +224,11 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
       </div>
       <h2 className="mt-2 text-lg font-semibold">{item.title}</h2>
       <p className="text-muted-foreground">
-        {[item.issuer, item.location, item.closes_at ? 'Deadline ' + displayTime(item.closes_at) : 'Deadline unknown']
+        {[
+          item.issuer,
+          item.location,
+          item.closes_at ? 'Deadline ' + displayTime(item.closes_at) : 'Closing date not specified',
+        ]
           .filter(Boolean)
           .join(' · ')}
       </p>
@@ -266,8 +270,11 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
           {canApprove && (
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => check(e.target.checked)} />I
-              verified the issuer, applicant eligibility in Kenya, deadline and application destination against the
-              original notice.
+              verified the issuer, applicant eligibility in Kenya,{' '}
+              {item.closes_at
+                ? 'deadline and application destination'
+                : 'absence of a closing date and active application form'}{' '}
+              against the original notice.
             </label>
           )}
           {canApprove && (

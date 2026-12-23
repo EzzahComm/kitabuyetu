@@ -1,3 +1,4 @@
+import { checkJobForm } from './job-form';
 import { SaxesParser } from 'saxes';
 import { withAdminDb } from '@/lib/db';
 import { matchesBase, noticeFields, screenNotice, type Source } from '@/lib/opportunity-review';
@@ -96,6 +97,7 @@ export async function syncOpportunityFeed() {
   if (process.env.OPPORTUNITY_FEED_ENABLED !== 'true') return { staged: 0, revised: 0, skipped: 0 };
   const primary = new URL(process.env.OPPORTUNITY_FEED_URL ?? '');
   const tasks = [
+    refreshForms(),
     syncSource(
       primary,
       process.env.OPPORTUNITY_FEED_KIND,
@@ -216,7 +218,7 @@ async function syncSource(endpoint: URL, kind: string | undefined, sourceKind: '
           UPDATE private.opportunity_imports SET state='needs_evidence',flags=ARRAY['No longer listed on the employer board.'],
             version=version+1,updated_at=now(),feed_snapshot='{"withdrawn":true}'::jsonb
           WHERE source_id=$1 AND source_version=$2 AND state='approved' AND feed_snapshot IS NOT NULL
-            AND closes_at>now() AND NOT (notice_url=ANY($3::text[]))
+            AND (closes_at IS NULL OR closes_at>now()) AND NOT (notice_url=ANY($3::text[]))
           RETURNING id,version)
           INSERT INTO private.opportunity_history(source_id,source_version,import_id,import_version,action,reason)
           SELECT $1,$2,id,version,'feed_revised','Employer removed vacancy. Recheck before publishing again.' FROM changed`,
@@ -226,4 +228,54 @@ async function syncSource(endpoint: URL, kind: string | undefined, sourceKind: '
     }
     return result;
   });
+}
+
+// Check outside the transaction. A concurrent edit or withdrawal wins over an old response.
+async function refreshForms() {
+  const jobs = await withAdminDb(
+    async (db) =>
+      (
+        await db.query<{ id: string; version: number; endpoint: string; notice_url: string; application_url: string }>(`
+ SELECT q.id,q.version,s.endpoint,q.notice_url,q.application_url
+ FROM private.opportunity_queue q JOIN private.opportunity_sources s ON s.id=q.source_id
+ WHERE q.status='approved' AND q.kind='job' AND q.closes_at IS NULL AND s.kind='api'`)
+      ).rows,
+  );
+  const counts = { staged: 0, revised: 0, skipped: 0 };
+  for (let i = 0; i < jobs.length; i += 5) {
+    await Promise.all(
+      jobs.slice(i, i + 5).map(async (job) => {
+        const active = await checkJobForm({ kind: 'api', endpoint: job.endpoint }, { ...job, kind: 'job' }).catch(
+          () => null,
+        );
+        if (active === null) {
+          counts.skipped++;
+          return;
+        }
+        await withAdminDb(async (db) => {
+          const args = [job.id, job.version];
+          if (active) {
+            await db.query(
+              `UPDATE private.opportunity_imports SET form_checked_at=clock_timestamp()
+ WHERE id=$1 AND version=$2 AND state='approved' AND closes_at IS NULL`,
+              args,
+            );
+            return;
+          }
+          const result = await db.query(
+            `WITH changed AS (
+ UPDATE private.opportunity_imports SET state='needs_evidence',flags=ARRAY['Recheck the application form and closing date.'],
+ form_checked_at=NULL,version=version+1,updated_at=now()
+ WHERE id=$1 AND version=$2 AND state='approved' AND closes_at IS NULL
+ RETURNING source_id,source_version,id,version)
+ INSERT INTO private.opportunity_history(source_id,source_version,import_id,import_version,action,reason)
+ SELECT source_id,source_version,id,version,'feed_revised','Undated application form closed or changed. Review before republication.' FROM changed`,
+            args,
+          );
+          counts.revised += result.rowCount ?? 0;
+        });
+      }),
+    );
+  }
+  return counts;
 }
