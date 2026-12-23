@@ -389,6 +389,13 @@ it('does not bill an ambiguous status or expose unmatched inbound', async () => 
   });
   expect(await balance(w.id)).toEqual({ available: '10000', reserved: '0' });
 });
+it('shows unlinked inbound metadata to platform reporting without contact details', async () => {
+  await setup();
+  await inbound({ id: 'wamid.unlinked', from: '254712345678', type: 'text', text: { body: 'private' } }, 'test-phone');
+  const report = await run(analytics);
+  expect(report.totals.inbound_unmatched).toBe('1');
+  expect(report.unlinkedInbound).toEqual([{ kind: 'text', received_at: expect.any(Date) }]);
+});
 it('requires active organization access and never falls back to group funds', async () => {
   const { ctx, p, w } = await setup();
   await fund(ctx);
