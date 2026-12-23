@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import { withAdminDb } from '@/lib/db';
 import { AppError, NotFoundError } from '@/lib/utils/errors';
 import type { EnterpriseIntegrationClient } from './config';
@@ -31,7 +32,7 @@ export async function readEnterpriseGroupProducts(client: EnterpriseIntegrationC
        JOIN groups g ON g.id = a.group_id
        LEFT JOIN subscriptions s ON s.group_id = g.id
          AND s.product = ANY($3::subscription_product[])
-         AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > NOW())
+         AND s.status = 'active' AND ${inSubscriptionWindow}
        WHERE a.organization_id = $1 AND a.group_id = $2 AND a.status = 'approved' AND a.is_active
        GROUP BY g.id`,
       [client.organizationId, groupId, client.products],

@@ -1,3 +1,4 @@
+import { accessUntil, inSubscriptionWindow, paidUntil, billingToday } from '@/lib/billing/subscription-window';
 import crypto from 'crypto';
 import { withAdminDb } from '@/lib/db';
 import { DatabaseError, type PoolClient } from 'pg';
@@ -215,7 +216,7 @@ const ACTIVE_ENTERPRISE_PLANS_SQL = `
 `;
 
 const OPEN_INVOICE_SQL = `i.status = 'pending' AND i.total_amount > COALESCE(i.paid_amount, 0)`;
-const OVERDUE_INVOICE_SQL = `i.due_date < (NOW() AT TIME ZONE 'Africa/Nairobi')::date`;
+const OVERDUE_INVOICE_SQL = `i.due_date < ${billingToday}`;
 
 const PLATFORM_SUBSCRIPTION_SUMMARY_SQL = `
   WITH group_plans AS (
@@ -224,9 +225,12 @@ const PLATFORM_SUBSCRIPTION_SUMMARY_SQL = `
       COUNT(*) FILTER (WHERE status = 'expired') AS expired,
       COUNT(*) FILTER (WHERE status = 'suspended') AS suspended,
       COUNT(*) FILTER (WHERE status IN ('expired', 'suspended')) AS at_risk,
-      COUNT(*) FILTER (WHERE expires_at < NOW() AND status = 'active') AS overdue_count,
+      COUNT(*) FILTER (WHERE boundary <= NOW() AND status = 'active') AS overdue_count,
       COALESCE(SUM(monthly_fee) FILTER (WHERE status = 'active'), 0) AS monthly_value
-    FROM public.subscriptions
+    FROM (SELECT monthly_fee, ${paidUntil} AS boundary,
+            CASE WHEN status = 'active' AND ${accessUntil} <= now() THEN 'expired'
+                 WHEN status = 'active' AND started_at > now() THEN NULL ELSE status END AS status
+          FROM public.subscriptions s) p
   ), enterprise_plans AS (
     SELECT COUNT(*) AS active, COALESCE(SUM(monthly_fee), 0) AS monthly_value
     FROM (${ACTIVE_ENTERPRISE_PLANS_SQL}) AS enterprise
@@ -364,8 +368,8 @@ export async function getProductRevenueBreakdown() {
         SELECT product, plan_type,
                COUNT(*)                          AS active_subscriptions,
                COALESCE(SUM(monthly_fee), 0)     AS mrr
-        FROM public.subscriptions
-        WHERE status = 'active'
+        FROM public.subscriptions s
+        WHERE status = 'active' AND ${inSubscriptionWindow}
         GROUP BY product, plan_type
         ORDER BY product, plan_type
       `),
@@ -725,8 +729,8 @@ export async function listGroups(params: GroupListParams) {
         -- kept counting it once, silently desynchronising the pagination.
         -- Same shape the governance-health join below already uses.
         LEFT JOIN LATERAL (
-          SELECT sub.plan_type, sub.status FROM public.subscriptions sub
-          WHERE sub.group_id = g.id AND sub.status = 'active' AND sub.product = $1
+          SELECT s.plan_type, s.status FROM public.subscriptions s
+          WHERE s.group_id = g.id AND s.status = 'active' AND s.product = $1 AND ${inSubscriptionWindow}
           LIMIT 1
         ) s ON true
         -- LATERAL per child table, not a flat multi-table LEFT JOIN: joining
@@ -771,8 +775,8 @@ export async function listGroups(params: GroupListParams) {
         SELECT COUNT(DISTINCT g.id) AS total
         FROM public.groups g
         LEFT JOIN LATERAL (
-          SELECT sub.plan_type, sub.status FROM public.subscriptions sub
-          WHERE sub.group_id = g.id AND sub.status = 'active' AND sub.product = $1
+          SELECT s.plan_type, s.status FROM public.subscriptions s
+          WHERE s.group_id = g.id AND s.status = 'active' AND s.product = $1 AND ${inSubscriptionWindow}
           LIMIT 1
         ) s ON true
         ${where}
@@ -799,7 +803,7 @@ export async function getGroupById(groupId: string) {
         -- enum, but no code path has created a trial subscription since the
         -- 2026-08-13 paid-only cutover (migration 139 stopped register_group()
         -- seeding one) — in practice this only ever matches 'active' today.
-        LEFT JOIN public.subscriptions s ON s.group_id = g.id AND s.status IN ('active','trial')
+        LEFT JOIN public.subscriptions s ON s.group_id = g.id AND s.status IN ('active','trial') AND ${inSubscriptionWindow}
         LEFT JOIN public.group_members gm ON gm.group_id = g.id AND gm.role = 'chairperson'
         LEFT JOIN public.members m ON m.id = gm.member_id
         WHERE g.id = $1
@@ -1270,7 +1274,7 @@ export async function createGroupMember(groupId: string, input: CreateGroupMembe
   const result = await withAdminDb(async (db: PoolClient) => {
     const { rows: sub } = await db.query<{ unlimited: boolean; cap: number | null }>(
       `SELECT bool_or(max_members IS NULL) AS unlimited, MAX(max_members) AS cap
-       FROM subscriptions WHERE group_id = $1 AND status = 'active'`,
+       FROM subscriptions s WHERE group_id = $1 AND status = 'active' AND ${inSubscriptionWindow}`,
       [groupId],
     );
     const cap = sub[0]?.cap;
@@ -1455,7 +1459,7 @@ export async function getBillingOverview() {
       db.query(`
         WITH active_plans AS (
           SELECT product::text AS product, plan_type::text AS plan, monthly_fee
-          FROM public.subscriptions WHERE status = 'active'
+          FROM public.subscriptions s WHERE status = 'active' AND ${inSubscriptionWindow}
           UNION ALL
           SELECT 'enterprise' AS product, plan, monthly_fee FROM (${ACTIVE_ENTERPRISE_PLANS_SQL}) AS enterprise
         )

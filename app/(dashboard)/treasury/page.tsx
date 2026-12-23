@@ -1027,7 +1027,9 @@ function SettlementForm({ groupId, officerId }: { groupId: string; officerId: st
                 createMut.mutate({ bankAccountId, amount: Number(amount) });
               }}
               loading={createMut.isPending}
-              disabled={!bankAccountId || !Number.isFinite(Number(amount)) || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES}
+              disabled={
+                !bankAccountId || !Number.isFinite(Number(amount)) || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES
+              }
             >
               Request
             </Button>

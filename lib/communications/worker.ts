@@ -1,3 +1,4 @@
+import { inSubscriptionWindow } from '@/lib/billing/subscription-window';
 import { decodeParameter } from './merge-fields';
 import { withAdminDb, type TenantContext } from '@/lib/db';
 import type { PoolClient } from 'pg';
@@ -31,7 +32,7 @@ async function claim(): Promise<TemplateRequest | false | null> {
  gm.role,q.quantity,q.unit_cents,q.cost_mills,q.recipients,r.expires_at,i.deadline,
  exists(select 1 from subscriptions s join groups g on g.id=s.group_id where s.group_id=q.group_id
  and (g.workspace_modules is null or 'outreach'=any(g.workspace_modules))
- and s.status in ('active','trial') and s.product='kitabu_yetu') entitled
+ and s.status in ('active','trial') AND ${inSubscriptionWindow} and s.product='kitabu_yetu') entitled
  from communications.intents i join communications.quotes q on q.id=i.quote_id
  join communications.rates r on r.id=q.rate_id join group_members gm on gm.group_id=q.group_id and gm.member_id=q.actor
  where i.dispatch='queued' and i.billing='reserved' and i.run_at<=now() order by i.run_at,i.id limit 1 for update of i skip locked`);

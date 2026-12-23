@@ -247,5 +247,16 @@ export async function analytics(db: PoolClient) {
     'select id,group_id,name,category,language,version,verified_at from communications.templates where archived_at is null order by verified_at desc limit 100',
   );
   const groups = await groupReadiness(db, null);
-  return { totals, breakdown, wallets, prices, approvals, exceptions, unlinkedInbound, templates, groups, rollout: groupRollout() };
+  return {
+    totals,
+    breakdown,
+    wallets,
+    prices,
+    approvals,
+    exceptions,
+    unlinkedInbound,
+    templates,
+    groups,
+    rollout: groupRollout(),
+  };
 }

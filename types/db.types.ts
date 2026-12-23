@@ -219,6 +219,7 @@ export interface JournalEntry {
 }
 
 export interface JournalLine {
+  entry_date: Date;
   id: string;
   group_id: string;
   journal_entry_id: string;
@@ -284,6 +285,7 @@ export interface Invoice {
   group_id: string;
   billing_account_id: string;
   invoice_number: string;
+  is_overdue?: boolean;
   invoice_date: Date;
   due_date: Date;
   status: PaymentStatus;

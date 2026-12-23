@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useAuth } from '@/lib/auth/context';
 import { safeLogo } from '@/lib/enterprise-host';
 import { PortalMark } from '@/components/enterprise/brand';
@@ -186,6 +187,9 @@ function BrandEditor({ id }: { id: string }) {
             </CardContent>
           </Card>
           <DomainSettings organizationId={id} />
+          <Link className="underline" href="/enterprise/site">
+            Manage website, events and products →
+          </Link>
         </>
       )}
     </div>

@@ -20,6 +20,7 @@
 import { readFileSync } from 'fs';
 import { basename } from 'path';
 import { pool } from '../../lib/db';
+import { migrationTransactionBody } from './migration-transaction';
 
 function parseName(file: string): { version: string; name: string } {
   const base = basename(file).replace(/\.sql$/, '');
@@ -59,8 +60,9 @@ async function main() {
       return;
     }
 
+    const body = migrationTransactionBody(sql);
     await client.query('BEGIN');
-    await client.query(sql);
+    await client.query(body);
     await client.query(
       `INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
        VALUES ($1, $2, $3)`,

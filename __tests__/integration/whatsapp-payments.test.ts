@@ -243,7 +243,7 @@ it('keeps member payouts behind platform sign-off and refuses a different releas
   process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = chair.groupId;
   const payment = await memberPayoutsService
     .initiate(chair, {
-      amount: 200,
+      amount: 500,
       memberId,
       purpose: 'other',
       description: 'Emergency support',
@@ -367,7 +367,7 @@ it('keeps the same settlement key independent across groups', async () => {
       "INSERT INTO group_bank_accounts(group_id,bank_name,shortcode,account_number,status) VALUES($1,'Test Bank','456789','A-9878','active') RETURNING id",
       [actor.groupId],
     );
-    const input = { amount: 100, bankAccountId, idempotencyKey };
+    const input = { amount: 200, bankAccountId, idempotencyKey };
     const row = await settlementsService.initiate(actor, input);
     expect(row.group_id).toBe(actor.groupId);
     await expect(settlementsService.initiate(actor, input)).resolves.toMatchObject({ id: row.id });
@@ -618,4 +618,79 @@ it('keeps an incomplete B2B acknowledgement on hold without a second dispatch', 
   expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
     { status: 'timed_out' },
   ]);
+});
+
+it('reconciles a B2C transfer once after coverage expires in flight', async () => {
+  const payment = await vendorPaymentsService.initiate(chair, {
+    channel: 'b2c',
+    amount: 500,
+    payeeName: 'Sandbox',
+    payeePhone: '254700000111',
+    idempotencyKey: randomUUID(),
+  });
+  await both((await request(payment.id)).id);
+  const orig = randomUUID(),
+    conv = randomUUID(),
+    ip = '196.201.214.200';
+  (initiateB2C as jest.Mock).mockResolvedValueOnce({
+    originatorConversationId: orig,
+    conversationId: conv,
+    responseCode: '0',
+  });
+  await sweepWhatsAppPayments();
+  expect(initiateB2C).toHaveBeenCalledTimes(1);
+  const body = {
+    Result: {
+      OriginatorConversationID: orig,
+      ConversationID: conv,
+      ResultCode: 0,
+      TransactionID: randomUUID(),
+      ResultParameters: { ResultParameter: [{ Key: 'TransactionAmount', Value: 500 }] },
+    },
+  };
+  await rawQuery("UPDATE subscriptions SET expires_at=now() WHERE group_id=$1 AND product='kitabu_yetu'", [
+    chair.groupId,
+  ]);
+  try {
+    await persistGroupPaymentResult('b2c', 'result', body, ip);
+    await replayGroupPaymentResults();
+    await handleVendorPaymentResult(body, ip, 'b2c');
+    expect(await rawQuery('SELECT status,journal_entry_id FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
+      { status: 'completed', journal_entry_id: expect.any(String) },
+    ]);
+    expect(
+      await rawQuery('SELECT receipt FROM private.group_payment_receipts WHERE subject_id=$1', [payment.id]),
+    ).toEqual([{ receipt: body.Result.TransactionID }]);
+    expect(initiateB2C).toHaveBeenCalledTimes(1);
+  } finally {
+    await rawQuery("UPDATE subscriptions SET expires_at=NULL WHERE group_id=$1 AND product='kitabu_yetu'", [
+      chair.groupId,
+    ]);
+  }
+});
+
+it('blocks an outstanding WhatsApp challenge and queued payout when an active plan lapses', async () => {
+  const pending = await vendor();
+  const pendingId = (await request(pending.id)).id;
+  const reply = await message(chair, pendingId);
+  const queued = await vendor();
+  await both((await request(queued.id)).id);
+  await rawQuery("UPDATE subscriptions SET expires_at=now() WHERE group_id=$1 AND product='kitabu_yetu'", [
+    chair.groupId,
+  ]);
+  try {
+    expect((await prepare(treasurer, pendingId)).status).toBe(402);
+    expect(await receive(reply)).toBe(0);
+    await sweepWhatsAppPayments();
+    const { dispatchVendorPayment } = await import('@/lib/services/vendor-payments.service');
+    await dispatchVendorPayment(queued.id);
+    expect(initiateB2B).not.toHaveBeenCalled();
+    expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [queued.id])).toEqual([
+      { status: 'approved' },
+    ]);
+  } finally {
+    await rawQuery("UPDATE subscriptions SET expires_at=NULL WHERE group_id=$1 AND product='kitabu_yetu'", [
+      chair.groupId,
+    ]);
+  }
 });

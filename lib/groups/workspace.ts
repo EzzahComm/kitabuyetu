@@ -74,6 +74,7 @@ const coreApi = new Set([
   'analytics',
   'reports',
   'settings',
+  'website',
   'treasury',
   'payment-requests',
   'jurisdictions',

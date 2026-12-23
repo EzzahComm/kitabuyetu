@@ -1,3 +1,4 @@
+import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
  * Settlement sweeps — a group moving M-Pesa float to one of its own
  * (activated) bank accounts, via Daraja B2B. Structurally mirrors
@@ -339,7 +340,7 @@ export async function dispatchSettlement(id: string): Promise<void> {
       `UPDATE settlement_requests sr
        SET    status = 'processing'
        FROM   group_bank_accounts ba
-       WHERE  sr.id = $1 AND sr.status = 'approved' AND ba.id = sr.bank_account_id AND ba.group_id=sr.group_id AND ba.status='active'
+       WHERE  sr.id = $1 AND sr.status = 'approved' AND ${hasCurrentKitabuPlan('sr.group_id')} AND ba.id = sr.bank_account_id AND ba.group_id=sr.group_id AND ba.status='active'
        RETURNING sr.id, sr.group_id, sr.amount, sr.bank_account_id,
                  ba.shortcode AS bank_shortcode, ba.account_number AS bank_account_number`,
       [id],

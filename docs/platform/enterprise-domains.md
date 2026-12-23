@@ -36,3 +36,36 @@ for rollback.
 ## Removal and rollback
 
 Remove the address in the organisation settings, then detach it in Vercel and remove the corresponding DNS records. If necessary, support can detach the host at the provider immediately. Before disabling routing or rolling back the proxy, detach **all** customer hostnames from the shared project so they cannot render normal application routes. Retain the table and audit records. A downgrade suppresses white-label rendering without erasing stored settings.
+
+## Optional public website
+
+Apply migration 250 **before deploying this release**, including on environments with no published sites. The shared domain resolver reads the new table. No existing address is published automatically. Check the Premium+ plan, billing coverage, domain verification and HTTPS as above.
+
+In Enterprise → White-label, save the logo and colour first. Open **Enterprise → Website CMS** to add a headline, a short introduction, a list or card layout and up to 30 events or webinars. Save draft keeps the previous published version visible. Preview uses inactive buttons. Publish replaces the staff welcome page on the organisation’s verified address. Staff sign-in remains on the canonical origin. The page retains the portal’s search engine exclusion. A replacement verified domain serves the same organisation’s published content.
+
+- Enter start and end times in the editor device’s time zone. Public times display in East Africa Time. On page load, ongoing and upcoming events appear first. Ended events move to the archive with the optional recap link.
+- Use approved public HTTPS destinations for registration, tickets and recaps. Never paste private meeting credentials. The linked provider handles registration, ticket issuance, capacity, payment and refunds.
+- Enter the slug of a public Changi$ha campaign accepting donations. Confirm the beneficiary before publishing. This may be any active public campaign. Checkout opens on the canonical platform and the button disappears on subsequent page loads once donations close.
+- In staging, verify draft privacy on a second organisation, check the public page on a phone and confirm the ticket destination changes to the recap after the event. Test a second editor’s stale save. Reload to obtain the current revision if that save is rejected.
+- To withdraw the site, choose **Unpublish**. The saved draft remains available and the address returns to staff welcome. Keep the migration in place if rolling back the app.
+
+### Client CMS access
+
+Each organisation has one CMS at `/enterprise/website`. Use the existing individual staff invitation and sign-in flow. Only grant coordinator access to staff authorised to manage the wider enterprise workspace. There is no restricted content-only login in this release. Staff who serve multiple organisations must select the right workspace and verify the displayed organisation name before editing. Changes require active membership, coverage and white-label access. The signed-in organisation determines the site. The submitted ID and revision prevent saving to another workspace or overwriting a newer edit.
+
+The dashboard reports verified address, saved revision, last save, pending changes and published content counts. It does not track visitors, purchases or WhatsApp conversations. Confirm the site actually loads over HTTPS after DNS verification.
+
+1. Under **Content**, set the headline, introduction and optional campaign. Under **Events**, manage the public programme.
+2. Under **Products & prices**, add up to 50 products, variants or services. Set KES prices to at most two decimal places. Host optional photos on an approved HTTPS image origin configured in ENTERPRISE_LOGO_HOSTS. Check the preview for blocked images.
+3. Enter the organisation’s public WhatsApp number in international format. Confirm ownership before publishing. Leave it empty to disable enquiries. Unavailable items remain visible without an enquiry link. The link opens a prepared message. No order is recorded or payment collected by the website.
+4. Preview and save a draft. Publishing applies all three sections. Confirm the live price and WhatsApp recipient without sending the message. Check another client’s CMS and site remain unchanged. The platform store, SaaS prices, subscriptions and ledger are independent.
+
+## Websites purchased by groups
+
+Apply migration 251 after the enterprise CMS migration. Under Admin → Groups, open the verified customer account and find **Website access**. Match the purchase or website ownership to that group before enabling it. Choose the unique hosted slug and optionally enter the client's existing HTTPS site address. Disable access from the same card when the website entitlement ends. The draft and order records remain available on reactivation.
+
+The chairperson uses **Website manager** with their group sign-in and assigns roles to active group members. Administrators publish and unpublish. Editors save content and events. Store managers save product and price changes and manage order enquiries. Analysts can see publication status and counts. Only the chairperson assigns roles.
+
+The hosted version is available at `/client-sites/<slug>` after publication. For an existing site, connect its templates to `/client-sites/<slug>/content` and render the published fields using its existing design. This feed is public. Empty results or a 404 mean the site is unpublished or disabled. Keep drafts, payments and staff credentials outside the public template.
+
+The dashboard counts hosted page loads over 30 days. WhatsApp enquiries can be tracked by entering an order reference and status. Link clicks do not create orders.

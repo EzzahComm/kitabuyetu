@@ -68,11 +68,14 @@ async function activateGroup(groupId: string): Promise<void> {
   await rawQuery(`UPDATE groups SET status = 'active' WHERE id = $1`, [groupId]);
 }
 
-/** Pins the active subscription's fee and start date for a deterministic group-balance expectation. */
+/** A renewed plan keeps its original start date. Without a renewal boundary,
+ * the legacy one-cycle limit would expire this fixture before dispatch. */
 async function setSubscriptionFee(groupId: string, monthlyFee: number, startedMonthsAgo: number): Promise<void> {
   await rawQuery(
     `UPDATE subscriptions
-        SET monthly_fee = $2, started_at = date_trunc('month', now()) - make_interval(months => $3::int)
+        SET monthly_fee = $2,
+            started_at = date_trunc('month', now()) - make_interval(months => $3::int),
+            next_billing_date = (date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') + interval '1 month')::date
       WHERE group_id = $1 AND status = 'active'`,
     [groupId, monthlyFee, startedMonthsAgo],
   );
@@ -339,6 +342,22 @@ describe('notify_contribution_reminders (monthly arrears statement)', () => {
     const message = statementFor(await phoneOf(behind));
     // 60 (contributions) + 0 (welfare) - 9 (10 paid credits x 0.90 sms_rate) - 3000 (subscription) = -2949.
     expect(message).toMatch(/Group balance KES -2,949\.$/);
+  });
+
+  it('does not send or spend SMS credits after an undated monthly plan has lapsed', async () => {
+    await resetDatabase();
+    const { groupId } = await setupGroup(1);
+    await setPlan(groupId, { monthlyContribution: 1000, welfareAmount: 0 }, 2);
+    await setJoined(groupId, 6);
+    await rawQuery(
+      `UPDATE subscriptions SET started_at = now() - interval '2 months',
+       billing_cycle = 'monthly', expires_at = NULL, next_billing_date = NULL WHERE group_id = $1`,
+      [groupId],
+    );
+    const before = await smsCreditsOf(groupId);
+    await handleJob(await makeJob());
+    expect(statements()).toHaveLength(0);
+    expect(await smsCreditsOf(groupId)).toBe(before);
   });
 
   it('sends once per month: a second run skips everyone and never bills twice', async () => {

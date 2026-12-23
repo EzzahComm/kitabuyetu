@@ -15,10 +15,7 @@ import type { SubscriptionProduct } from '@/types/enums';
  * stamping, AuthContext and four token-issuance sites, against one route and
  * one hook here.
  *
- * 30s staleTime rather than 0: the portal shells call this on every navigation,
- * and buying a plan invalidates the key explicitly (see useUpgradePlan), so the
- * only thing the stale window can delay is an entitlement change made in
- * another tab or by support.
+ * Recheck mounted sessions and returning tabs even when the token is unchanged.
  */
 export function useEntitlements() {
   const { user } = useAuth();
@@ -27,8 +24,10 @@ export function useEntitlements() {
     queryKey: [...billingKeys.entitlements, groupId],
     enabled: Boolean(groupId),
     queryFn: billingApi.entitlements,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
 
   const products = query.data?.products ?? [];

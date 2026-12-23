@@ -101,7 +101,9 @@ export default function Page() {
               <p>{t.inbound_unmatched} unlinked inbound WhatsApp events</p>
               {!!d.unlinkedInbound.length && (
                 <div>
-                  <p className="text-sm text-muted-foreground">Most recent 20. No phone numbers or message content shown.</p>
+                  <p className="text-sm text-muted-foreground">
+                    Most recent 20. No phone numbers or message content shown.
+                  </p>
                   <ul aria-label="Recent unlinked WhatsApp events">
                     {d.unlinkedInbound.map((event, index) => (
                       <li key={`${event.received_at}-${event.kind}-${index}`}>

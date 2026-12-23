@@ -1,3 +1,4 @@
+import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
  * Unified B2C disbursement spine (payment architecture; closes
  * B2C_DISBURSEMENT_AUDIT.md blockers C1-C5).
@@ -550,7 +551,7 @@ export async function dispatchDisbursement(id: string): Promise<void> {
     }>(
       `UPDATE disbursement_requests
        SET    status = 'dispatched', dispatched_at = NOW()
-       WHERE  id = $1 AND status = 'approved' AND member_id IS NULL
+       WHERE  id = $1 AND status = 'approved' AND member_id IS NULL AND ${hasCurrentKitabuPlan('disbursement_requests.group_id')}
        RETURNING id, group_id, loan_id, phone, amount, command_id, occasion,
                  initiated_by`,
       [id],

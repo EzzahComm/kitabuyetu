@@ -1,0 +1,26 @@
+[
+  { "id": "ab328f00", "type": "tab", "label": "Finance notices", "disabled": false },
+  {
+    "id": "ab328f01",
+    "z": "ab328f00",
+    "type": "http in",
+    "url": "/finance/notices",
+    "method": "post",
+    "name": "Signed notice",
+    "x": 140,
+    "y": 100,
+    "wires": [["ab328f02"]]
+  },
+  {
+    "id": "ab328f02",
+    "z": "ab328f00",
+    "type": "function",
+    "name": "Verify, deduplicate and notify Zapier",
+    "func": "try { msg.statusCode = await global.get('financeRelay')(msg.payload, context); } catch { msg.statusCode = 503; }\nmsg.payload = '';\nreturn msg;",
+    "outputs": 1,
+    "x": 430,
+    "y": 100,
+    "wires": [["ab328f03"]]
+  },
+  { "id": "ab328f03", "z": "ab328f00", "type": "http response", "name": "Acknowledge", "x": 710, "y": 100, "wires": [] }
+]
