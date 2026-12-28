@@ -8,7 +8,7 @@ import { isTenantUser, useAuth } from '@/lib/auth/context';
 import { settlementAttempt, treasuryAttempt, type TreasuryAttempt } from '@/lib/api/treasury-attempt';
 import { Suspense, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Wallet, Landmark, Receipt, RefreshCw, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Send, RefreshCw, Plus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,7 +17,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { StatCard } from '@/components/shared/stat-card';
 import { PaginatedTable, singlePage } from '@/components/shared/paginated-table';
 import { ExpandableText } from '@/components/shared/expandable-text';
 import { StatusPill } from '@/components/shared/status-pill';
@@ -183,43 +182,74 @@ function TypeBadge({ type, direction }: { type: string; direction: string }) {
 }
 
 const accounts = [
-  { label: 'Working Account', key: 'workingAccountBalance', icon: Wallet },
-  { label: 'Utility Account', key: 'utilityAccountBalance', icon: Landmark },
-  { label: 'Charges Account', key: 'chargesAccountBalance', icon: Receipt },
+  { label: 'Working Account', key: 'workingAccountBalance' },
+  { label: 'Utility Account', key: 'utilityAccountBalance' },
+  { label: 'Charges Account', key: 'chargesAccountBalance' },
 ] as const;
+
+const sections = [
+  ['transactions', 'Transactions'],
+  ['vendor-payments', 'Payments'],
+  ['settlements', 'Settlements'],
+  ['bank-accounts', 'Bank accounts'],
+  ['funding', 'Funding'],
+  ['reconciliation', 'Reconciliation'],
+  ['reversals', 'Reversals'],
+] as const;
+type TreasurySection = (typeof sections)[number][0];
+
+function transactionStatus(r: MpesaTransaction) {
+  return (
+    <div>
+      <StatusPill status={r.status} size="sm" />
+      {r.failure_reason && (
+        <ExpandableText lines={2} className="text-[10px] text-destructive mt-0.5 max-w-[180px]">
+          {r.failure_reason}
+        </ExpandableText>
+      )}
+    </div>
+  );
+}
 
 const txColumns = [
   {
     key: 'type',
     header: 'Type',
-    render: (r: MpesaTransaction) => <TypeBadge type={r.transaction_type} direction={r.direction} />,
+    render: (r: MpesaTransaction) => (
+      <div className="space-y-1">
+        <TypeBadge type={r.transaction_type} direction={r.direction} />
+        <div className="text-xs text-muted-foreground md:hidden">
+          <div>{formatDate(r.created_at)}</div>
+          {r.phone_number && <div>{r.phone_number}</div>}
+          {r.mpesa_receipt_number && <div className="font-mono">{r.mpesa_receipt_number}</div>}
+        </div>
+      </div>
+    ),
   },
   {
     key: 'amount',
     header: 'Amount',
-    render: (r: MpesaTransaction) => <span className="font-medium">{formatKES(r.amount)}</span>,
+    render: (r: MpesaTransaction) => (
+      <div className="space-y-1">
+        <span className="font-medium tabular-nums">{formatKES(r.amount)}</span>
+        <div className="md:hidden">{transactionStatus(r)}</div>
+      </div>
+    ),
   },
-  { key: 'phone', header: 'Phone', render: (r: MpesaTransaction) => r.phone_number ?? '—' },
+  { key: 'phone', header: 'Phone', hideBelow: 'md' as const, render: (r: MpesaTransaction) => r.phone_number ?? '—' },
   {
     key: 'receipt',
     header: 'Receipt',
+    hideBelow: 'md' as const,
     render: (r: MpesaTransaction) => <span className="font-mono text-xs">{r.mpesa_receipt_number ?? '—'}</span>,
   },
   {
     key: 'status',
     header: 'Status',
-    render: (r: MpesaTransaction) => (
-      <div>
-        <StatusPill status={r.status} size="sm" />
-        {r.failure_reason && (
-          <ExpandableText lines={2} className="text-[10px] text-destructive mt-0.5 max-w-[180px]">
-            {r.failure_reason}
-          </ExpandableText>
-        )}
-      </div>
-    ),
+    hideBelow: 'md' as const,
+    render: transactionStatus,
   },
-  { key: 'date', header: 'Date', render: (r: MpesaTransaction) => formatDate(r.created_at) },
+  { key: 'date', header: 'Date', hideBelow: 'md' as const, render: (r: MpesaTransaction) => formatDate(r.created_at) },
 ];
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -243,15 +273,15 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [paymentOpen, setPaymentOpen] = useState(send);
-  const [tab, setTab] = useState<
-    'transactions' | 'reconciliation' | 'reversals' | 'funding' | 'bank-accounts' | 'settlements' | 'vendor-payments'
-  >(send ? 'vendor-payments' : 'transactions');
+  const [tab, setTab] = useState<TreasurySection>(send ? 'vendor-payments' : 'transactions');
+  const visibleSections = sections.filter(([id]) => canSend || id !== 'vendor-payments');
   const [reconcileMsg, setReconcileMsg] = useState<string | null>(null);
 
   const balanceQ = useQuery({ queryKey: ['mpesa-balance'], queryFn: fetchBalance, staleTime: 60_000 });
   const txQ = useQuery({
     queryKey: ['mpesa-transactions', page],
     queryFn: () => fetchTransactions(page),
+    enabled: tab === 'transactions',
     staleTime: 30_000,
   });
   const reversalQ = useQuery({
@@ -275,7 +305,10 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
 
   const balanceMut = useMutation({
     mutationFn: triggerBalance,
-    onSuccess: () => setTimeout(() => qc.invalidateQueries({ queryKey: ['mpesa-balance'] }), 35_000),
+    onSuccess: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 35000));
+      await qc.invalidateQueries({ queryKey: ['mpesa-balance'] });
+    },
   });
 
   const reconcileMut = useMutation({
@@ -292,48 +325,83 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
   const balance = balanceQ.data;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Treasury"
-        description="M-Pesa balance, transactions, and reconciliation"
+        className="[&>div]:flex-row [&>div]:flex-wrap [&>div]:items-center [&>div]:justify-between"
         actions={
-          <Button variant="outline" size="sm" onClick={() => balanceMut.mutate()} loading={balanceMut.isPending}>
-            <RefreshCw size={15} /> Refresh balance
-          </Button>
+          canSend && (
+            <Button
+              onClick={() => {
+                setTab('vendor-payments');
+                setPaymentOpen(true);
+              }}
+            >
+              <Send size={16} aria-hidden /> Send money
+            </Button>
+          )
         }
       />
-
+      <Card>
+        <CardContent className="p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">M-Pesa balances</h2>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Refresh balance"
+              onClick={() => balanceMut.mutate()}
+              loading={balanceMut.isPending}
+            >
+              <RefreshCw size={14} aria-hidden /> Refresh
+            </Button>
+          </div>
+          <dl className="my-3 divide-y sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {accounts.map(({ label, key }) => (
+              <div
+                key={key}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 sm:block sm:px-4 sm:first:pl-0 sm:last:pr-0"
+              >
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="break-all font-semibold tabular-nums sm:mt-1 sm:text-lg lg:text-xl">
+                  {balanceQ.isLoading ? '…' : balance ? formatKES(balance[key]) : '—'}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p role="status" className="text-xs text-muted-foreground">
+            {balanceMut.isPending
+              ? 'Checking M-Pesa. This can take about 35 seconds.'
+              : balanceMut.isError || balanceQ.isError
+                ? 'Unable to refresh. Any balances shown may be out of date.'
+                : balance?.queriedAt
+                  ? 'Last updated ' + formatDateTime(balance.queriedAt)
+                  : balanceQ.isLoading
+                    ? 'Loading balances…'
+                    : 'No balance available yet.'}
+          </p>
+        </CardContent>
+      </Card>
       <WhatsAppPaymentApprovals />
-
-      {/* Balance cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {accounts.map(({ label, key, icon }) => (
-          <StatCard
-            key={key}
-            title={label}
-            icon={icon}
-            value={balanceQ.isLoading ? '…' : balance ? formatKES(balance[key]) : '—'}
-            description={balance?.queriedAt ? `As of ${formatDateTime(balance.queriedAt)}` : undefined}
-          />
-        ))}
-      </div>
-
-      {balanceMut.isSuccess && (
-        <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-4 py-2">
-          Balance query sent. Results appear within ~30 s — refresh to see updated figures.
-        </p>
-      )}
-
-      {/* Tabs */}
-      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList className="flex h-auto flex-wrap justify-start gap-1 [&>button]:min-h-11">
-          <TabsTrigger value="transactions">Transactions</TabsTrigger>
-          <TabsTrigger value="reconciliation">Reconciliation</TabsTrigger>
-          <TabsTrigger value="reversals">Reversals</TabsTrigger>
-          <TabsTrigger value="funding">External funding</TabsTrigger>
-          <TabsTrigger value="bank-accounts">Bank Accounts</TabsTrigger>
-          <TabsTrigger value="settlements">Settlements</TabsTrigger>
-          {canSend && <TabsTrigger value="vendor-payments">Send money</TabsTrigger>}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as TreasurySection)}>
+        <select
+          aria-label="Treasury section"
+          className="min-h-11 w-full rounded-md border bg-background px-3 text-sm font-medium xl:hidden"
+          value={tab}
+          onChange={(e) => setTab(e.target.value as TreasurySection)}
+        >
+          {visibleSections.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <TabsList aria-label="Treasury sections" className="hidden xl:flex">
+          {visibleSections.map(([id, label]) => (
+            <TabsTrigger key={id} value={id}>
+              {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
         {/* Transactions */}
@@ -356,12 +424,11 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
         {/* Reconciliation */}
         <TabsContent value="reconciliation" className="space-y-4">
           <Card>
-            <CardContent className="p-5 flex items-start justify-between gap-4">
+            <CardContent className="p-5 flex flex-wrap items-start justify-between gap-4">
               <div className="flex-1 space-y-1">
                 <h3 className="font-semibold">Run reconciliation</h3>
                 <p className="text-sm text-muted-foreground">
-                  Finds STK Push requests pending for &gt;5 minutes, queries Daraja for their actual status, and
-                  resolves mismatches automatically.
+                  Check M-Pesa requests pending over 5 minutes and correct mismatches automatically.
                 </p>
                 {reconcileMsg && (
                   <Alert className="mt-2 border-green-200 bg-green-50/50">
@@ -495,11 +562,8 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
             <CardContent className="p-5">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h3 className="font-semibold">Funding received from partner organizations</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Grants, revolving funds and other capital injected by organizations linked to this group. Each
-                    receipt is posted to your books automatically (Cash / External Funding).
-                  </p>
+                  <h3 className="font-semibold">Partner funding</h3>
+                  <p className="text-sm text-muted-foreground">Partner contributions are recorded automatically.</p>
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-xs uppercase text-muted-foreground tracking-wide">Total received</p>
@@ -1228,12 +1292,6 @@ function VendorPaymentsTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus size={15} /> Send money
-        </Button>
-      </div>
-
       <Card>
         <CardContent className="p-4">
           <PaginatedTable
