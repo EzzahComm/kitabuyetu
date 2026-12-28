@@ -1,5 +1,5 @@
 'use client';
-import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
+import { DEFAULT_MIN_WITHDRAWAL_KES, VENDOR_B2C_PLATFORM_REVIEW_KES } from '@/types/enums';
 
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { useSearchParams } from 'next/navigation';
@@ -126,6 +126,8 @@ interface SettlementRow {
 }
 
 interface VendorPaymentRow {
+  requested_by: string | null;
+  daraja_conversation_id: string | null;
   id: string;
   channel: 'b2c' | 'b2b';
   payee_name: string;
@@ -1096,6 +1098,11 @@ function VendorPaymentsTab({
   createOpen: boolean;
   setCreateOpen: (open: boolean) => void;
 }) {
+  const { user } = useAuth();
+  const isChair = isTenantUser(user) && user.groupRole === 'chairperson';
+  const canManage = useHasPermission('treasury.manage');
+  const eligible = (r: VendorPaymentRow) =>
+    Number.isSafeInteger(Number(r.amount)) && Number(r.amount) >= DEFAULT_MIN_WITHDRAWAL_KES;
   const qc = useQueryClient();
   const { toast } = useToast();
   const [review, setReview] = useState(false);
@@ -1180,15 +1187,18 @@ function VendorPaymentsTab({
       ? 'Enter a shortcode with 3 to 10 digits.'
       : undefined;
   const amountError =
-    amount &&
-    (!Number.isFinite(Number(amount)) ||
-      Number(amount) < (channel === 'b2c' ? DEFAULT_MIN_WITHDRAWAL_KES : 1) ||
-      (channel === 'b2b' && !Number.isSafeInteger(Number(amount))))
-      ? channel === 'b2b'
-        ? 'Enter a positive amount in whole shillings.'
-        : `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES}.`
+    amount && (!Number.isSafeInteger(Number(amount)) || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES)
+      ? `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings.`
       : undefined;
+  const phonePolicyError =
+    channel === 'b2c' &&
+    (!isChair
+      ? 'Only the group chairperson can make B2C vendor payments.'
+      : Number(amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES
+        ? 'Contact Kitabu Yetu for review of B2C payouts of KES 10,000 or more.'
+        : undefined);
   const canReview =
+    !phonePolicyError &&
     payeeName.trim() &&
     amount &&
     !amountError &&
@@ -1263,6 +1273,25 @@ function VendorPaymentsTab({
                 render: (r: VendorPaymentRow) => (
                   <div>
                     <StatusPill status={r.status} size="sm" />
+                    {r.status === 'pending_approval' && (
+                      <p>
+                        {eligible(r)
+                          ? r.channel === 'b2c'
+                            ? Number(r.amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES
+                              ? 'Kitabu Yetu review required. Contact support.'
+                              : 'Awaiting confirmation by the chairperson who requested this payout.'
+                            : 'Awaiting a different Treasury officer.'
+                          : `Below minimum or fractional. A second officer must reject this request. New minimum KES ${DEFAULT_MIN_WITHDRAWAL_KES}.`}
+                      </p>
+                    )}
+                    {r.status === 'approved' && <p>Approved. Awaiting dispatch.</p>}
+                    {r.status === 'processing' && (
+                      <p>
+                        {r.daraja_conversation_id
+                          ? 'M-Pesa acknowledged. Awaiting result.'
+                          : 'Dispatch in progress. Do not resend.'}
+                      </p>
+                    )}
                     {r.failure_reason && (
                       <ExpandableText lines={2} className="text-[10px] text-destructive mt-0.5 max-w-[180px]">
                         {r.failure_reason}
@@ -1281,15 +1310,31 @@ function VendorPaymentsTab({
                 key: 'actions',
                 header: '',
                 render: (r: VendorPaymentRow) =>
-                  r.status === 'pending_approval' ? (
+                  r.status === 'pending_approval' &&
+                  canManage &&
+                  isTenantUser(user) &&
+                  r.requested_by &&
+                  (user.id !== r.requested_by || (r.channel === 'b2c' && isChair)) ? (
                     <div className="flex gap-2 justify-end">
-                      <Button size="sm" variant="outline" onClick={() => setApproveTarget(r)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          !eligible(r) ||
+                          (r.channel === 'b2c' &&
+                            (!isChair ||
+                              user.id !== r.requested_by ||
+                              Number(r.amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES))
+                        }
+                        onClick={() => setApproveTarget(r)}
+                      >
                         Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
                         className="text-destructive"
+                        disabled={user.id === r.requested_by}
                         onClick={() => setRejectTarget(r.id)}
                       >
                         Reject
@@ -1440,15 +1485,14 @@ function VendorPaymentsTab({
                   </>
                 )}
                 <div className="space-y-1">
-                  <Label htmlFor="send-amount">
-                    Amount (KES{channel === 'b2c' && `, minimum ${DEFAULT_MIN_WITHDRAWAL_KES}`})
-                  </Label>
+                  <Label htmlFor="send-amount">Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
                   <Input
                     id="send-amount"
-                    error={amountError}
+                    error={phonePolicyError || amountError || undefined}
                     inputMode="decimal"
                     type="number"
-                    min={channel === 'b2c' ? DEFAULT_MIN_WITHDRAWAL_KES : 1}
+                    min={DEFAULT_MIN_WITHDRAWAL_KES}
+                    step={1}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                   />

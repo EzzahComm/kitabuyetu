@@ -42,6 +42,11 @@ const settings = {
   WHATSAPP_PAYMENTS_NUMBER: '254700000000',
   COMMUNICATION_TEST_SENDER_ID: 'test-id',
   MPESA_ENV: 'sandbox',
+  MPESA_SHORTCODE: '123456',
+  MPESA_B2C_SHORTCODE: '654321',
+  MPESA_B2C_SECURITY_CREDENTIAL: 'A'.repeat(342) + '==',
+  MPESA_CONSUMER_KEY: 'synthetic',
+  MPESA_CONSUMER_SECRET: 'synthetic',
   MPESA_CALLBACK_TOKEN: 'fixture-wa',
   MPESA_CALLBACK_BASE_URL: 'https://sandbox.invalid',
   VERCEL_ENV: 'preview',
@@ -287,9 +292,9 @@ it('approves a B2C vendor payment and holds ambiguous outcomes without retry', a
     payeePhone: '254700000111',
     idempotencyKey: randomUUID(),
   });
-  await both((await request(payment.id)).id);
+  expect(await rawQuery('SELECT id FROM private.wa_payment_requests WHERE subject_id=$1', [payment.id])).toEqual([]);
   (initiateB2C as jest.Mock).mockRejectedValueOnce(new Error('lost response'));
-  await sweepWhatsAppPayments();
+  await vendorPaymentsService.approve(chair, payment.id);
   await sweepWhatsAppPayments();
   expect(initiateB2C).toHaveBeenCalledTimes(1);
   expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
@@ -628,7 +633,7 @@ it('reconciles a B2C transfer once after coverage expires in flight', async () =
     payeePhone: '254700000111',
     idempotencyKey: randomUUID(),
   });
-  await both((await request(payment.id)).id);
+  expect(await rawQuery('SELECT id FROM private.wa_payment_requests WHERE subject_id=$1', [payment.id])).toEqual([]);
   const orig = randomUUID(),
     conv = randomUUID(),
     ip = '196.201.214.200';
@@ -637,7 +642,7 @@ it('reconciles a B2C transfer once after coverage expires in flight', async () =
     conversationId: conv,
     responseCode: '0',
   });
-  await sweepWhatsAppPayments();
+  await vendorPaymentsService.approve(chair, payment.id);
   expect(initiateB2C).toHaveBeenCalledTimes(1);
   const body = {
     Result: {
@@ -694,3 +699,73 @@ it('blocks an outstanding WhatsApp challenge and queued payout when an active pl
     ]);
   }
 });
+
+it.each(['b2c', 'b2b'] as const)(
+  'Treasury %s enforces KES 100 and posts one journal after two identical results',
+  async (channel) => {
+    const { groupId, officerId } = await createTestGroup('chairperson');
+    const maker = await actor(groupId, officerId, 'chairperson');
+    const checker = await actor(groupId, await addGroupOfficer(groupId, officerId, 'treasurer'), 'treasurer');
+    await fundGroupCashAccount(groupId, 1000);
+    const input = {
+      ...(channel === 'b2b' ? supplier : { channel: 'b2c' as const, payeeName: 'Fixture', payeePhone: '254700000111' }),
+      idempotencyKey: randomUUID(),
+      amount: 100,
+    };
+    for (const amount of [50, 99, 100.5])
+      await expect(vendorPaymentsService.initiate(maker, { ...input, amount })).rejects.toThrow();
+    try {
+      delete process.env.MPESA_CALLBACK_TOKEN;
+      await expect(vendorPaymentsService.initiate(maker, input)).rejects.toThrow(/callback/);
+      expect(await rawQuery('SELECT id FROM vendor_payments WHERE group_id=$1', [groupId])).toEqual([]);
+    } finally {
+      process.env.MPESA_CALLBACK_TOKEN = settings.MPESA_CALLBACK_TOKEN;
+    }
+    const row = await vendorPaymentsService.initiate(maker, input);
+    expect((await vendorPaymentsService.initiate(maker, input)).id).toBe(row.id);
+    if (channel === 'b2b') await expect(vendorPaymentsService.approve(maker, row.id)).rejects.toThrow(/initiator/);
+    else {
+      await expect(vendorPaymentsService.approve(checker, row.id)).rejects.toThrow(/chairperson/);
+      await expect(
+        vendorPaymentsService.initiate(maker, { ...input, idempotencyKey: randomUUID(), amount: 10000 }),
+      ).rejects.toThrow(/Kitabu Yetu/);
+    }
+    const send = channel === 'b2b' ? initiateB2B : initiateB2C;
+    expect(send).not.toHaveBeenCalled();
+    const orig = randomUUID(),
+      conv = randomUUID();
+    (send as jest.Mock).mockResolvedValueOnce({
+      originatorConversationId: orig,
+      conversationId: conv,
+      responseCode: '0',
+    });
+    expect((await vendorPaymentsService.approve(channel === 'b2c' ? maker : checker, row.id)).status).toBe(
+      'processing',
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    const body = {
+      Result: {
+        OriginatorConversationID: orig,
+        ConversationID: conv,
+        ResultCode: 0,
+        TransactionID: randomUUID(),
+        ResultParameters: { ResultParameter: [{ Key: 'TransactionAmount', Value: 100 }] },
+      },
+    };
+    const deliver = () => handleVendorPaymentResult(body, '196.201.214.200', channel);
+    await deliver();
+    const settled = await vendorPaymentsService.getById(maker, row.id);
+    expect(settled).toMatchObject({
+      status: 'completed',
+      journal_entry_id: expect.any(String),
+      platform_fee: channel === 'b2b' ? '3.00' : '0.00',
+    });
+    await deliver();
+    expect((await vendorPaymentsService.getById(maker, row.id)).journal_entry_id).toBe(settled.journal_entry_id);
+    expect(
+      await rawQuery("SELECT reserved_amount::numeric::float8 AS held FROM lock_group_cash_account($1,'1001')", [
+        groupId,
+      ]),
+    ).toEqual([{ held: 0 }]);
+  },
+);

@@ -1,4 +1,5 @@
-export const DEFAULT_MIN_WITHDRAWAL_KES = 200;
+export const VENDOR_B2C_PLATFORM_REVIEW_KES = 10_000;
+export const DEFAULT_MIN_WITHDRAWAL_KES = 100;
 
 export type PlanType = 'starter' | 'growth' | 'premium' | 'enterprise';
 /**

@@ -21,7 +21,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
 /**
  * POST /api/v1/treasury/vendor-payments — request a payment to an external
- * vendor. Reserves the funds immediately; a second officer must approve
+ * vendor. Reserves the funds immediately. Treasury approval is required
  * before anything reaches Daraja.
  */
 export async function POST(req: NextRequest): Promise<Response> {

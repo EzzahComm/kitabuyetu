@@ -575,6 +575,8 @@ export async function initiateB2C(
   const version = pilot ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
   if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
   const origId = pilot?.requestId ?? (version === 'v3' ? crypto.randomUUID() : originatorId());
+  const credential = getSecurityCredential();
+  if (!credential?.trim()) throw new Error('Daraja payout initiator credential missing');
   const c = await makeClient();
 
   const { data } = await withRetry(
@@ -589,7 +591,7 @@ export async function initiateB2C(
         {
           OriginatorConversationID: origId,
           InitiatorName: INITIATOR_NAME,
-          SecurityCredential: getSecurityCredential(),
+          SecurityCredential: credential,
           CommandID: input.commandId,
           Amount: amount,
           PartyA: pilot?.shortcode ?? B2C_SHORTCODE,
@@ -720,12 +722,14 @@ export interface B2BResponse {
 export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
   const amount = toMpesaAmount(input.amount);
   const origId = originatorId();
+  const credential = getSecurityCredential();
+  if (!credential?.trim()) throw new Error('Daraja payout initiator credential missing');
   const c = await makeClient();
 
   const payload: Record<string, unknown> = {
     OriginatorConversationID: origId,
     Initiator: INITIATOR_NAME,
-    SecurityCredential: getSecurityCredential(),
+    SecurityCredential: credential,
     CommandID: input.commandId,
     SenderIdentifierType: '4',
     RecieverIdentifierType: input.receiverIdentifier,

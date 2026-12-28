@@ -10,13 +10,15 @@
 4. The link lasts 10 minutes. Reopening replaces an unused link for that office. Both valid confirmations must occur within 30 minutes. Return to Kitabu Yetu to check confirmation status. For a mistake, reject the original pending request in Kitabu Yetu and submit a new one. No approval or payout is possible from a Slack reaction or ClickUp status.
 5. A requester who holds one of these offices confirms their own intent. A distinct officer must act as checker. Both officers must still be active and authorized when the second confirmation arrives. The server checks both membership and session versions, numbers and current permissions.
 
-| Request                                        | What happens after both confirmations                                                                                                                                        |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Member M-Pesa payout                           | Awaits Kitabu Yetu sign-off. The [member pilot](MEMBER_DISBURSEMENTS.md) applies a separate group list, KES 200 minimum, registered phone and sender balance check.          |
-| Loan or other eligible B2C disbursement        | The existing disbursement service claims the payment once. Even small payments wait for both officers. The member pilot blocks ad hoc phone payouts for its enrolled groups. |
-| Phone vendor, PayBill, till or bank settlement | The server submits the approved amount and destination through the existing treasury dispatchers. Bank details must still match at release.                                  |
-| B2C account top-up over B2B                    | Requires a mapped receiver shortcode, reference and active, dedicated asset account. Finance must verify ownership and accounting before mapping.                            |
-| Campaign withdrawal to phone, PayBill or till  | The secretary’s participation and Kitabu Yetu sign-off remain mandatory. The initiator’s office counts under the existing three-office rule.                                 |
+| Request                                 | What happens after both confirmations                                                                                                                                        |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Member M-Pesa payout                    | Awaits Kitabu Yetu sign-off. The [member pilot](MEMBER_DISBURSEMENTS.md) applies a separate group list, KES 100 minimum, registered phone and sender balance check.          |
+| Loan or other eligible B2C disbursement | The existing disbursement service claims the payment once. Even small payments wait for both officers. The member pilot blocks ad hoc phone payouts for its enrolled groups. |
+| PayBill, till or bank settlement        | The server submits the approved amount and destination through the existing treasury dispatchers. Bank details must still match at release.                                  |
+
+New B2C phone vendor payments below KES 10,000 use chairperson confirmation in Treasury. Existing WhatsApp requests retain their original authorization checks.
+| B2C account top-up over B2B | Requires a mapped receiver shortcode, reference and active, dedicated asset account. Finance must verify ownership and accounting before mapping. |
+| Campaign withdrawal to phone, PayBill or till | The secretary’s participation and Kitabu Yetu sign-off remain mandatory. The initiator’s office counts under the existing three-office rule. |
 
 The pilot covers new group-funded requests in these flows. Platform-funded payments to groups, inbound collections and reversals are outside this enrollment. Existing open requests retain their original controls. Review and clear them before enrollment. The member payout minimum and pre-dispatch float check are specific to that pilot. Verify backing and limits separately for other flows.
 

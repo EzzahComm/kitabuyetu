@@ -1,3 +1,4 @@
+import { assertPayoutReady } from './payout-readiness';
 import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
  * Vendor payments — a group paying an external supplier via Daraja B2C
@@ -12,10 +13,10 @@ import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
  * deferred to posting time, because by then the money has already left and a
  * bad code would only surface as a silently-skipped journal entry.
  */
-import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
+import { DEFAULT_MIN_WITHDRAWAL_KES, VENDOR_B2C_PLATFORM_REVIEW_KES } from '@/types/enums';
 import type { B2BCommandId } from './daraja.service';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
-import { NotFoundError, ValidationError } from '@/lib/utils/errors';
+import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
 import { recordApproval } from './settlement-approvals.service';
 import { triggerDisbursementWatchdog } from '@/lib/queue/qstash';
@@ -58,10 +59,17 @@ export interface VendorPaymentRow {
   reconciled_at: Date | null;
 }
 
+function assertPhoneVendorPolicy(ctx: TenantContext, amount: number) {
+  if (ctx.role !== 'chairperson') throw new ForbiddenError('Only the group chairperson can make B2C vendor payments');
+  if (amount >= VENDOR_B2C_PLATFORM_REVIEW_KES)
+    throw new ValidationError('B2C vendor payments of KES 10,000 or more require Kitabu Yetu review. Contact support.');
+}
+
 const DEFAULT_EXPENSE_CODE = '5001';
 
 export const vendorPaymentsService = {
   async initiate(ctx: TenantContext, input: InitiateVendorPaymentInput): Promise<VendorPaymentRow> {
+    if (input.channel === 'b2c') assertPhoneVendorPolicy(ctx, input.amount);
     if (!(input.amount > 0)) throw new ValidationError('Amount must be positive');
     if (!input.idempotencyKey || input.idempotencyKey.length > 128) {
       throw new ValidationError('A valid idempotency key is required');
@@ -94,9 +102,11 @@ export const vendorPaymentsService = {
         [ctx.groupId, input.idempotencyKey],
       );
       if (existing[0]) return existing[0];
-      if (input.channel === 'b2c' && (!Number.isFinite(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES)) {
+      if (!Number.isSafeInteger(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES) {
         throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
       }
+
+      assertPayoutReady(input.channel);
 
       // Validate the expense account NOW — see the file header for why this
       // can't wait until the GL posting runs.
@@ -183,12 +193,28 @@ export const vendorPaymentsService = {
       if (!rows[0]) throw new NotFoundError('Pending vendor payment', id);
 
       const prior = rows[0];
-      await recordApproval(db, ctx, {
-        subjectType: 'vendor_payment',
-        subjectId: id,
-        initiatedBy: prior.requested_by ?? '',
-        decision: 'approved',
-      });
+      if (!Number.isSafeInteger(Number(prior.amount)) || Number(prior.amount) < DEFAULT_MIN_WITHDRAWAL_KES)
+        throw new ValidationError(
+          `Reject and recreate this payment for at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings`,
+        );
+      assertPayoutReady(prior.channel);
+      if (prior.channel === 'b2c') {
+        assertPhoneVendorPolicy(ctx, Number(prior.amount));
+        if (prior.requested_by !== ctx.userId)
+          throw new ForbiddenError('Only the chairperson who requested this payout can approve it');
+        await db.query(
+          `INSERT INTO settlement_approvals(subject_type,subject_id,group_id,approver_id,approver_kind,decision)
+           VALUES ('vendor_payment',$1,$2,$3,'officer','approved')`,
+          [id, ctx.groupId, ctx.userId],
+        );
+      } else {
+        await recordApproval(db, ctx, {
+          subjectType: 'vendor_payment',
+          subjectId: id,
+          initiatedBy: prior.requested_by ?? '',
+          decision: 'approved',
+        });
+      }
 
       const { rows: updated } = await db.query<VendorPaymentRow>(
         `UPDATE vendor_payments SET status = 'approved' WHERE id = $1 RETURNING *`,
@@ -349,10 +375,10 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
     }>(
       `UPDATE vendor_payments
        SET    status = 'processing'
-       WHERE  id = $1 AND status = 'approved' AND ${hasCurrentKitabuPlan('vendor_payments.group_id')}
+       WHERE  id = $1 AND status = 'approved' AND amount >= $2 AND amount = trunc(amount) AND (channel <> 'b2c' OR amount < $3) AND ${hasCurrentKitabuPlan('vendor_payments.group_id')}
        RETURNING id, group_id, amount, channel, payee_name, payee_phone,
                  payee_shortcode, payee_account, b2b_command`,
-      [id],
+      [id, DEFAULT_MIN_WITHDRAWAL_KES, VENDOR_B2C_PLATFORM_REVIEW_KES],
     );
 
     // Record audit log for vendor payment dispatch — system-triggered
