@@ -45,7 +45,7 @@ try {
   });
   if (!prior.ok || !(await prior.json()).length) throw Error();
   const callback = (kind) =>
-    'https://kitabuyetu.vercel.app/api/v1/mpesa/b2c?type=balance_' +
+    'https://kitabuyetu.vercel.app/api/v1/mpesa/balance?type=' +
     kind +
     '&token=' +
     encodeURIComponent(e.MPESA_CALLBACK_TOKEN);
@@ -83,7 +83,7 @@ try {
       direction: 'outbound',
       amount: 0,
       status: 'initiated',
-      description: 'B2C initiator balance verification',
+      description: 'Standard callback balance verification',
       originator_conversation_id: d.OriginatorConversationID,
       conversation_id: d.ConversationID,
       is_test: false,
