@@ -1,4 +1,5 @@
 'use client';
+import BrandedSiteWorkspace from './branded-site-workspace';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth/context';
@@ -25,6 +26,7 @@ export function WebsiteEditor({ platform = false }: { platform?: boolean }) {
   const row = rows.find((r) => r.hostname === selected) ?? rows[0];
   const site = (Object.keys(websites) as Website[]).find((key) => websites[key].hostname === row?.hostname);
   if (query.isLoading) return <p>Loading websites…</p>;
+  if (!platform && org && query.isSuccess && rows.length === 0) return <BrandedSiteWorkspace key={org} />;
   if (!row || !site)
     return <p className="p-6">{query.error?.message ?? 'No public website is assigned to this account.'}</p>;
   return (
