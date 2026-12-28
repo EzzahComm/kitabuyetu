@@ -1488,7 +1488,7 @@ function VendorPaymentsTab({
                   <Label htmlFor="send-amount">Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
                   <Input
                     id="send-amount"
-                    error={amountError || phonePolicyError}
+                    error={phonePolicyError || amountError || undefined}
                     inputMode="decimal"
                     type="number"
                     min={DEFAULT_MIN_WITHDRAWAL_KES}
