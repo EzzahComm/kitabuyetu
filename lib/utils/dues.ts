@@ -1,4 +1,17 @@
+export const rotaryLabels = {
+  subscription: 'Annual subscriptions',
+  fellowship: 'Fellowship contributions',
+  fine: 'Fines',
+  happy_dollar: 'Happy Dollar',
+  project: 'Project fundraising',
+};
+export type RotaryKind = keyof typeof rotaryLabels;
+export type RotaryTotal = { plan_id: string; year: number; billed: string; matched: string };
 export type DuesPlan = {
+  rotary_kind?: RotaryKind | null;
+  project_id?: string | null;
+  fundraising_goal?: string | null;
+
   id: string;
   name: string;
   first_due: string;
@@ -26,6 +39,20 @@ export type DuesMatch = {
   state: 'matched' | 'reversed' | 'inactive';
 };
 export type DuesBook = {
+  rotary?: {
+    campaigns: { id: string; title: string; slug: string; status: string }[];
+    guests: {
+      id: string;
+      plan_id: string;
+      guest_name: string;
+      amount: string;
+      donation_id: string | null;
+      receipt: string | null;
+      year: number;
+    }[];
+    projects: { id: string; name: string }[];
+    totals: RotaryTotal[];
+  };
   group: string;
   plans: DuesPlan[];
   members: { id: string; name: string; active: boolean; outstanding: string }[];

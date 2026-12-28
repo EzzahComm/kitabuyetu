@@ -32,13 +32,13 @@ export const ClubAction = z.discriminatedUnion('action', [
 ]);
 type Action = z.infer<typeof ClubAction>;
 
-async function checkPilot(db: PoolClient, groupId: string) {
+export async function checkPilot(db: PoolClient, groupId: string) {
   if ((await readWorkspaceTemplate(db, groupId)).templateId !== 'rotary-club@1')
     throw new ForbiddenError('Club service is unavailable for this workspace.');
 }
 
 export type ClubData = {
-  members: { id: string; name: string; attended: number; marked: number }[];
+  members: { id: string; role: string; name: string; attended: number; marked: number }[];
   rosters: {
     id: string;
     title: string;
@@ -55,14 +55,14 @@ export function clubOverview(ctx: TenantContext): Promise<ClubData> {
     const args = [ctx.groupId];
     await checkPilot(db, ctx.groupId);
     const members = await db.query(
-      `SELECT m.id,concat_ws(' ',m.first_name,m.last_name) AS name,
+      `SELECT m.id,gm.role,concat_ws(' ',m.first_name,m.last_name) AS name,
  count(mt.id) FILTER (WHERE a.status IN ('present','late'))::int AS attended,count(mt.id)::int AS marked
  FROM group_members gm JOIN members m ON m.id=gm.member_id
  LEFT JOIN meeting_attendance a ON a.group_id=gm.group_id AND a.member_id=m.id
  LEFT JOIN meetings mt ON mt.id=a.meeting_id AND mt.group_id=a.group_id AND mt.status='completed'
  AND mt.scheduled_at BETWEEN now()-interval '90 days' AND now()
  WHERE gm.group_id=$1 AND gm.is_active AND gm.status='active' AND m.is_active
- GROUP BY m.id,m.first_name,m.last_name ORDER BY name,m.id`,
+ GROUP BY m.id,gm.role,m.first_name,m.last_name ORDER BY name,m.id`,
       args,
     );
     const rosters = await db.query(

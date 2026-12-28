@@ -1,3 +1,6 @@
+import { withAdminDb } from '@/lib/db';
+import { postSystemJournal } from '@/lib/services/accounting.service';
+import { duesBook, updateDues } from '@/lib/services/dues.service';
 import { GET, POST } from '@/app/api/v1/meetings/club/route';
 import { PATCH } from '@/app/api/v1/settings/workspace/route';
 import { authHeaders, buildRequest } from './helpers/request';
@@ -88,4 +91,111 @@ it('serializes the last slot and preserves marked and archived service', async (
     .data.rosterId;
   expect((await club(a, { ...assign, rosterId: future })).status).toBe(200);
   expect((await club(a, { ...record, rosterId: future, memberId })).status).toBe(422);
+});
+
+it('keeps Rotary profiles and appointments scoped without granting account roles', async () => {
+  const { GET: read, POST: write } = await import('@/app/api/v1/meetings/club/records/route');
+  const { a, b, memberId } = await pilot();
+  function records(group: Group, body?: unknown, permissions = ['meetings.manage', 'members.manage']) {
+    const headers = authHeaders({ groupId: group.groupId, userId: group.officerId, role: 'chairperson', permissions });
+    return (body ? write : read)(
+      buildRequest('/api/v1/meetings/club/records', { headers, method: body ? 'POST' : 'GET', body }),
+    );
+  }
+  const profile = {
+    action: 'profile',
+    memberId,
+    classification: 'Education',
+    inductionDate: '2020-02-29',
+    rotaryNumber: '00123',
+    revision: 0,
+  };
+  expect((await records(a, undefined, ['meetings.manage'])).status).toBe(403);
+  expect((await records(a, profile)).status).toBe(200);
+  expect((await records(a, profile)).status).toBe(409);
+  expect((await records(a, { ...profile, memberId: a.officerId })).status).toBe(409);
+  const term = { action: 'term', memberId, office: 'President', year: 2026, previous: null };
+  expect((await records(a, term)).status).toBe(200);
+  expect((await records(a, { ...term, year: 2027 })).status).toBe(200);
+  expect((await records(a, term)).status).toBe(409);
+  expect((await (await records(b)).json()).data).toEqual({ profiles: [], terms: [] });
+  expect((await (await records(a)).json()).data.terms).toHaveLength(2);
+  expect((await (await club(a)).json()).data.members).toContainEqual(
+    expect.objectContaining({ id: memberId, role: 'member' }),
+  );
+  expect((await records(a, { ...term, previous: memberId, memberId: null })).status).toBe(200);
+  expect((await (await records(a)).json()).data.terms).toHaveLength(1);
+});
+
+it('keeps Happy Dollar guests off member statements and prevents bulk charges', async () => {
+  const { a, b } = await pilot();
+  const ctx = { groupId: a.groupId, userId: a.officerId, role: 'chairperson' };
+  const other = { ...ctx, groupId: b.groupId, userId: b.officerId };
+  const create = {
+    action: 'create',
+    name: 'July fellowship',
+    firstDue: '2026-07-01',
+    amount: '100',
+    cadence: 'once',
+    rotary: { kind: 'happy_dollar' },
+  } as const;
+  await expect(updateDues(ctx, { ...create, cadence: 'monthly' })).rejects.toThrow(/frequency/);
+  await updateDues(ctx, create);
+  const book = await duesBook(ctx);
+  const planId = book.plans[0].id;
+  const issue = { action: 'issue', cycle: 0, expectedAmount: '100', membershipId: null, planId } as const;
+  await expect(updateDues(ctx, issue)).rejects.toThrow(/individual/);
+  const guest = { action: 'guest', planId, amount: '50', requestId: crypto.randomUUID(), name: 'Visitor' } as const;
+  await updateDues(ctx, guest);
+  await expect(updateDues(ctx, guest)).rejects.toThrow(/already/);
+  expect((await duesBook(other)).rotary?.guests).toEqual([]);
+  const after = await duesBook(ctx);
+  expect(after.members).toEqual(book.members);
+  expect(after.rotary?.guests[0]).toMatchObject({ guest_name: 'Visitor', receipt: null, year: 2026 });
+  await updateDues(ctx, { ...issue, membershipId: book.members[0].id });
+  expect((await duesBook(ctx)).rotary?.totals[0]).toMatchObject({ year: 2026, billed: '100.00' });
+  const [campaign] = await rawQuery<{ id: string }>(
+    `INSERT INTO campaigns(group_id,title,slug,account_code,story,target_amount,status,created_by,reviewed_by,reviewed_at)
+  VALUES ($1,'Happy Dollar','guest-'||gen_random_uuid()::text,'CH'||upper(substr(gen_random_uuid()::text,1,6)),'Club fellowship',5000,'active',$2,$2,now()) RETURNING id`,
+    [a.groupId, a.officerId],
+  );
+  const receipt = 'GUEST12345';
+  const [donation] = await rawQuery<{ id: string }>(
+    `INSERT INTO campaign_donations(group_id,campaign_id,donor_name,donor_phone,amount,mpesa_receipt_number,status)
+  VALUES ($1,$2,'Guest','254700000000',50,$3,'completed') RETURNING id`,
+    [a.groupId, campaign.id, receipt],
+  );
+  const match = { action: 'guestMatch', pledgeId: guest.requestId, campaignId: campaign.id, receipt } as const;
+  await expect(updateDues(ctx, match)).rejects.toThrow(/eligible/);
+  const journal = await withAdminDb((db) =>
+    postSystemJournal(
+      db,
+      a.groupId,
+      null,
+      'Happy Dollar fixture',
+      [
+        { accountCode: '1001', debit: 50 },
+        { accountCode: '4006', credit: 50 },
+      ],
+      { reference: receipt, isTest: false },
+    ),
+  );
+  await rawQuery('UPDATE campaign_donations SET journal_entry_id=$1 WHERE id=$2', [journal, donation.id]);
+  await expect(updateDues(other, match)).rejects.toThrow(/eligible/);
+  await updateDues(ctx, match);
+  expect((await duesBook(ctx)).rotary?.guests[0].receipt).toBe(receipt);
+  await expect(updateDues(ctx, match)).rejects.toThrow(/already matched/);
+  await updateDues(ctx, {
+    action: 'guestUndo',
+    pledgeId: guest.requestId,
+    donationId: donation.id,
+    reason: 'Correction',
+  });
+  await updateDues(ctx, {
+    action: 'guestUndo',
+    pledgeId: guest.requestId,
+    donationId: null,
+    reason: 'Duplicate entry',
+  });
+  expect((await duesBook(ctx)).rotary?.guests).toEqual([]);
 });

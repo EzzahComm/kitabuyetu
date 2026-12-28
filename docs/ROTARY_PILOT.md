@@ -21,3 +21,23 @@ This focused release brings the Rotary club tools onto the current production br
 ## Pause access
 
 Deselect the template for that group or remove the group from the flag's allowed list. This also affects template terminology. Refresh the dashboard and verify the API denies access. Keep the tables and audit history for reactivation.
+
+## Rotary member profiles and annual leadership
+
+Apply migration 263 (`20261228184221_263_rotary_records.sql`) before deploying the records panel. Verify tenant isolation for both new tables. The panel appears at `/meetings/club` for Rotary workspaces with both `meetings.manage` and `members.manage`. Meeting managers without member management access retain their existing directory.
+
+- Select an active member under **Rotary member profiles**. Enter a classification, induction date and numeric Rotary membership number. Fields are optional. Clear a field and save to remove its value. Membership numbers retain leading zeros and must be unique within the club.
+- Open **Annual leadership terms** and select a year. Each year runs from 1 July to 30 June in Kenya. Save each office separately. Choose **Vacant** to clear an appointment. Verify the previous year's records remain intact.
+- Workspace officers reflect account roles. Annual appointments are independent records and never change access. Existing roles are not imported automatically. Inactive former officers remain visible on saved terms.
+- If someone else updates the same record, refresh before trying again. Check the audit log for rotary.profile and rotary.term actions.
+
+## Rotary finances
+
+Apply migration 264 (`20261228184448_264_rotary_finance.sql`) before deploying the updated dues service. It extends migration 238. Verify the restricted tenant role can read campaign donations and manage guest pledges. Enable Savings for the club and use an account with `accounting.manage`. Open **Accounting → Rotary finances → New dues plan**.
+
+- Select **Annual subscriptions** and set the first due date. Advance the yearly cycle before issuing the next year. Fellowship contributions support one-off, monthly, quarterly or annual cycles. Creating a plan never debits a member.
+- Use a unique event name for each fine or Happy Dollar collection. Issue each charge individually. A member can receive one invoice per plan and due date. To vary amounts, change future dues before issuing the next invoice. Existing invoices keep their amount. These are dues invoices, so avoid duplicating charges in the separate fines register.
+- For project fundraising, select an existing service project and a campaign goal. Issue only agreed member pledges. Progress measures matched member receipts for that plan. The project budget is unchanged.
+- For **Happy Dollar**, open the non-member section of the plan and record the guest name and pledge. Use a dedicated approved campaign to accept guest donations. Confirm the donor, purpose and full amount before matching the campaign and receipt. Only a completed donation with a posted, non-test journal can settle a pledge. One donation covers one pledge. Undo a match before voiding a pledge. Neither action refunds money.
+- For members, select a statement and allocate available posted M-Pesa contributions across invoices. The provider reconciliation page handles transaction mismatches. Matching links existing entries without posting income again.
+- The year selector filters the summary by due date, including Happy Dollar guest pledges. General dues are excluded. Statements and plan lists span all years. Guest pledges never appear in member balances. Confirm a reversed receipt stops counting in the summary and try rejecting duplicate matches in staging.

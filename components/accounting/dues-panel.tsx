@@ -1,4 +1,16 @@
 'use client';
+import { GuestPledges } from './happy-dollar';
+import { RotaryFinance } from './rotary-finance';
+import {
+  rotaryLabels,
+  type RotaryKind,
+  cents,
+  dueDate,
+  oldestFirst,
+  type DuesBook,
+  type DuesPlan,
+  type DuesInvoice,
+} from '@/lib/utils/dues';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
@@ -8,7 +20,6 @@ import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { formatKES } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { cents, dueDate, oldestFirst, type DuesBook, type DuesPlan, type DuesInvoice } from '@/lib/utils/dues';
 import type { DuesAction } from '@/lib/validators/dues.schema';
 
 const path = '/accounting/dues';
@@ -20,6 +31,11 @@ type Save = (data: DuesAction) => void;
 function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save }) {
   const [cycle, setCycle] = useState(0);
   const [target, setTarget] = useState('');
+  const individual =
+    plan.rotary_kind === 'happy_dollar' || plan.rotary_kind === 'fine' || plan.rotary_kind === 'project';
+  const project = book.rotary?.projects.find((p) => p.id === plan.project_id);
+  const raised =
+    book.rotary?.totals.filter((t) => t.plan_id === plan.id).reduce((n, t) => n + cents(t.matched), 0) ?? 0;
   const date = dueDate(plan, cycle);
   const active = book.members.filter((m) => m.active);
   const recipient = target ? active.find((m) => m.id === target)?.name : active.length + ' active members';
@@ -29,12 +45,26 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
         {plan.name} · {formatKES(plan.amount)}{' '}
         <span className="text-sm text-muted-foreground">{plan.active ? plan.cadence : 'Paused'}</span>
       </h3>
+      {plan.rotary_kind && <p>{rotaryLabels[plan.rotary_kind]}</p>}
+      {project && plan.fundraising_goal && (
+        <div className="space-y-1">
+          <p>
+            {project.name} · {formatKES(raised / 100)} matched toward {formatKES(plan.fundraising_goal)} campaign goal
+          </p>
+          <progress
+            aria-label={project.name + ' fundraising'}
+            className="w-full"
+            value={Math.min(raised, cents(plan.fundraising_goal))}
+            max={cents(plan.fundraising_goal)}
+          />
+        </div>
+      )}
       {plan.active && (
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-0 flex-1 basis-48">
             Bill to
             <select className={select} value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="">All active members ({active.length})</option>
+              <option value="">{individual ? 'Choose a member' : 'All active members (' + active.length + ')'}</option>
               {active.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
@@ -69,7 +99,7 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
             </div>
           </label>
           <Button
-            disabled={!recipient || !active.length}
+            disabled={!recipient || !active.length || (individual && !target) || (!!plan.rotary_kind && !book.rotary)}
             onClick={() => {
               if (
                 confirm(
@@ -97,6 +127,9 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
           </Button>
         </div>
       )}
+      {plan.rotary_kind === 'happy_dollar' && book.rotary && (
+        <GuestPledges key={book.rotary.guests.length} plan={plan} rotary={book.rotary} save={save} />
+      )}
       <details>
         <summary className="cursor-pointer text-sm font-medium">Change future dues</summary>
         <form
@@ -108,7 +141,7 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
           }}
         >
           <label>
-            KES per member
+            {plan.rotary_kind === 'happy_dollar' ? 'Default Happy Dollar amount (KES)' : 'KES per member'}
             <Input {...money} name="amount" defaultValue={plan.amount} />
           </label>
           <label>
@@ -310,6 +343,7 @@ function Statement({ book, member, save }: { book: DuesBook; member: string; sav
 }
 
 export function DuesPanel({ groupId }: { groupId: string }) {
+  const [category, setCategory] = useState<RotaryKind | ''>('');
   const [member, setMember] = useState('');
   const client = useQueryClient();
   const { toast } = useToast();
@@ -332,9 +366,17 @@ export function DuesPanel({ groupId }: { groupId: string }) {
   const book = query.data;
   if (query.isError) return <p role="alert">{query.error.message}</p>;
   if (!book) return <p>Loading dues…</p>;
+  const kind = book.rotary ? category : '';
+  const fixed =
+    kind === 'subscription'
+      ? 'yearly'
+      : kind === 'happy_dollar' || kind === 'fine' || kind === 'project'
+        ? 'once'
+        : null;
   const selected = book.members.find((m) => m.id === member);
   return (
     <fieldset className="min-w-0 space-y-4 text-sm" disabled={action.isPending}>
+      {book.rotary && <RotaryFinance book={book} />}
       <h2 className="text-lg font-semibold">Member dues</h2>
       <p>Choose a cycle and issue invoices when ready. Plans never charge members automatically.</p>
       <details className="rounded-lg border p-4" open={!book.plans.length}>
@@ -348,26 +390,77 @@ export function DuesPanel({ groupId }: { groupId: string }) {
             action.mutate(
               {
                 action: 'create',
+                rotary:
+                  kind === 'project'
+                    ? { kind, goal: String(f.get('goal')), projectId: String(f.get('projectId')) }
+                    : kind
+                      ? { kind }
+                      : undefined,
                 name: String(f.get('name')),
                 amount: String(f.get('amount')),
-                cadence: f.get('cadence') as DuesPlan['cadence'],
+                cadence: fixed ?? (f.get('cadence') as DuesPlan['cadence']),
                 firstDue: String(f.get('firstDue')),
               },
               { onSuccess: () => form.reset() },
             );
           }}
         >
+          {book.rotary && (
+            <label>
+              Category
+              <select className={select} value={kind} onChange={(e) => setCategory(e.target.value as RotaryKind | '')}>
+                <option value="">General dues</option>
+                {Object.entries(rotaryLabels).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === 'project' && (
+            <>
+              <label>
+                Service project
+                <select required className={select} name="projectId">
+                  <option value="">Choose a project</option>
+                  {book.rotary?.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Campaign goal (KES)
+                <Input name="goal" {...money} />
+              </label>
+              <p>Issue only to members who pledged. Set the pledge amount before issuing each invoice.</p>
+            </>
+          )}
           <label>
-            Plan name
-            <Input required name="name" minLength={2} maxLength={100} placeholder="Membership dues" />
+            {kind === 'fine' ? 'Fine reason and event' : 'Plan name'}
+            <Input
+              required
+              name="name"
+              minLength={2}
+              maxLength={100}
+              placeholder={kind === 'fine' ? 'Late arrival · 12 July' : kind ? rotaryLabels[kind] : 'Membership dues'}
+            />
           </label>
           <label>
-            KES per member
+            {kind === 'happy_dollar' ? 'Default Happy Dollar amount (KES)' : 'KES per member'}
             <Input name="amount" {...money} />
           </label>
           <label>
             Frequency
-            <select name="cadence" className={select}>
+            <select
+              key={kind}
+              name="cadence"
+              className={select}
+              disabled={!!fixed}
+              defaultValue={fixed ?? (kind === 'fellowship' ? 'once' : 'monthly')}
+            >
               {['monthly', 'quarterly', 'yearly', 'once'].map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -380,6 +473,12 @@ export function DuesPanel({ groupId }: { groupId: string }) {
           <Button type="submit">Create plan</Button>
         </form>
       </details>
+      {book.rotary && (
+        <p>
+          Plans and member statements below cover all years. Use the cycle buttons to select the due date before
+          issuing.
+        </p>
+      )}
       {book.plans.map((p) => (
         <Plan key={p.id + p.active + p.amount} plan={p} book={book} save={action.mutate} />
       ))}
