@@ -14,7 +14,11 @@ console.log(
     cleanName: !!n && n === n.trim(),
     credentialShape: !!c && c.length >= 300 && /^[A-Za-z0-9+/]+={0,2}$/.test(c),
     passwordSet: !!e.MPESA_B2C_INITIATOR_PASSWORD?.trim(),
-    callbackOrigin: ['https://kitabuyetu.co.ke', 'https://www.kitabuyetu.co.ke'].includes(e.MPESA_CALLBACK_BASE_URL),
+    callbackOrigin: [
+      'https://kitabuyetu.co.ke',
+      'https://www.kitabuyetu.co.ke',
+      'https://kitabuyetu.vercel.app',
+    ].includes(e.MPESA_CALLBACK_BASE_URL),
     callbackToken: !!e.MPESA_CALLBACK_TOKEN?.trim(),
   }),
 );
