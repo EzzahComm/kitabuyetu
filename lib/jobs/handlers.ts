@@ -8,6 +8,7 @@ import { shouldPauseScheduledSmsJob, shouldPauseScheduledBulkSms } from '@/lib/s
  *   - Fast: Vercel Hobby functions time out at 10 s; keep handlers under 8 s
  */
 import { emitSmsBulkActivity } from '@/lib/notifications';
+import { classifyHealthTriage, recordHealthTriage } from '@/lib/notifications/health-triage';
 import { logger } from '@/lib/logger';
 import type { Job } from './types';
 import { pool } from '@/lib/db';
@@ -241,7 +242,7 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       return handleAdminAlertDigest();
 
     case 'system_health_check':
-      return handleSystemHealthCheck();
+      return handleSystemHealthCheck(job);
 
     case 'sms_low_balance_alert':
       return handleSmsLowBalanceAlert(job.payload);
@@ -1885,8 +1886,17 @@ async function handleAdminAlertDigest(): Promise<HandlerResult> {
   return { message: r.sent ? `Digest sent (${r.events} events)` : 'No digest due', ...r };
 }
 
-async function handleSystemHealthCheck(): Promise<HandlerResult> {
+async function handleSystemHealthCheck(job: Job): Promise<HandlerResult> {
   const { runSystemHealthCheck } = await import('@/lib/notifications/system-health');
   const r = await runSystemHealthCheck();
-  return { message: r.failing.length ? `Failing: ${r.failing.join(', ')}` : 'All checks healthy', ...r };
+  const triage = classifyHealthTriage(r.observations);
+  const receipt = await recordHealthTriage(job, r.observations);
+  const summary = r.failing.length
+    ? `Failing: ${r.failing.join(', ')}`
+    : triage.unknown.length
+      ? 'Health checks incomplete'
+      : 'All checks healthy';
+  const unknown = triage.unknown.length ? `; unknown: ${triage.unknown.join(', ')}` : '';
+  const shadow = receipt.outcome === 'disabled' ? '' : `; shadow triage: ${receipt.outcome}`;
+  return { message: summary + unknown + shadow, ...r, triage: receipt };
 }

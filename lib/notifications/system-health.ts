@@ -23,12 +23,13 @@ import { canAttempt } from '@/lib/sms/circuit-breaker';
 import { activeSmsProvider } from '@/lib/sms/provider';
 import { ActivityEventType } from './activity-events';
 import { emitActivity } from './activity-notifier';
+import type { HealthCheck, HealthObservation } from './health-triage';
 
 const HEARTBEAT_KEY = 'system_health_heartbeat';
 const GAP_MINUTES = 20; // job runs every 5 min
 
 interface CheckResult {
-  check: string;
+  check: HealthCheck;
   ok: boolean;
   type: ActivityEventType;
   detail?: string;
@@ -199,13 +200,20 @@ async function checkHeartbeat(): Promise<void> {
   }
 }
 
-export async function runSystemHealthCheck(): Promise<{ failing: string[] }> {
+function observations(results: CheckResult[]): HealthObservation[] {
+  return results.map(({ check, ok }) => ({
+    check,
+    status: check === 'redis' && !process.env.REDIS_URL ? 'unknown' : ok ? 'ok' : 'failed',
+  }));
+}
+
+export async function runSystemHealthCheck(): Promise<{ failing: string[]; observations: HealthObservation[] }> {
   const results: CheckResult[] = [];
   results.push(await checkDatabase());
   if (!results[0].ok) {
     // Cannot query the rest without a database; alert now (direct fallback covers persistence failure).
     await recordResult(results[0]).catch(() => {});
-    return { failing: ['database'] };
+    return { failing: ['database'], observations: observations(results) };
   }
   await checkHeartbeat().catch((e) => logger.warn('[system-health] heartbeat failed', { err: String(e) }));
   results.push(await checkRedis());
@@ -219,7 +227,7 @@ export async function runSystemHealthCheck(): Promise<{ failing: string[] }> {
     }
   }
   for (const r of results) await recordResult(r).catch(() => {});
-  return { failing: results.filter((r) => !r.ok).map((r) => r.check) };
+  return { failing: results.filter((r) => !r.ok).map((r) => r.check), observations: observations(results) };
 }
 
 // ── Server error spike (in-memory, per instance) ─────────────────────────────
