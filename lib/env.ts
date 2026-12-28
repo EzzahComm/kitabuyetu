@@ -146,6 +146,8 @@ const envObjectSchema = z.object({
   WORKER_SECRET: z.string().min(32, 'WORKER_SECRET must be at least 32 characters (use: openssl rand -hex 32)'),
   // CRON_SECRET: Vercel automatically sets this and includes it in cron GET requests
   CRON_SECRET: z.string().optional(),
+  // Optional UTC end of a reviewed, at-most-24-hour shadow health pilot. Unset/invalid = off.
+  SYSTEM_HEALTH_TRIAGE_SHADOW_UNTIL: z.string().optional(),
 
   // ── Rate limiting / auth policy ───────────────────────────────────────────
   MAX_LOGIN_ATTEMPTS: z.coerce.number().int().positive().default(5),

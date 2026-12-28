@@ -172,6 +172,7 @@ export enum ActivityEventType {
   UNUSUAL_TRANSACTION_ACTIVITY = 'UNUSUAL_TRANSACTION_ACTIVITY',
 
   // System health / availability
+  SYSTEM_HEALTH_TRIAGE = 'SYSTEM_HEALTH_TRIAGE',
   SYSTEM_DOWNTIME = 'SYSTEM_DOWNTIME',
   SYSTEM_RECOVERED = 'SYSTEM_RECOVERED',
   DATABASE_FAILURE = 'DATABASE_FAILURE',
@@ -367,6 +368,7 @@ const DEFS: Record<ActivityEventType, Def> = {
   [T.SUSPICIOUS_API_ACTIVITY]: ['Suspicious API Activity', 'HIGH'],
   [T.UNUSUAL_TRANSACTION_ACTIVITY]: ['Unusual Transaction Activity', 'CRITICAL'],
 
+  [T.SYSTEM_HEALTH_TRIAGE]: ['System Health Triage (Shadow)', 'INFO', { sms: false, email: false }],
   [T.SYSTEM_DOWNTIME]: ['System Downtime', 'CRITICAL'],
   [T.SYSTEM_RECOVERED]: ['System Recovered', 'INFO', SMS_EMAIL],
   [T.DATABASE_FAILURE]: ['Database Failure', 'CRITICAL'],
