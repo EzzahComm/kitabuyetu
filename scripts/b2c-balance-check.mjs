@@ -1,9 +1,8 @@
 // Explicit one-shot balance query. No disbursement client or payment endpoint.
-import pg from 'pg';
+
 const e = process.env;
 const group = process.argv[2];
 let stage = 'configuration';
-const db = new pg.Client({ connectionString: e.DATABASE_URL, connectionTimeoutMillis: 7000, ssl: true });
 const call = async (path, options) => {
   const res = await fetch('https://api.safaricom.co.ke' + path, {
     ...options,
@@ -31,12 +30,20 @@ try {
   )
     throw Error();
   stage = 'correlation setup';
-  await db.connect();
-  const prior = await db.query(
-    "SELECT 1 FROM mpesa_transactions WHERE group_id=$1 AND transaction_type='balance_query' LIMIT 1",
-    [group],
-  );
-  if (!prior.rowCount) throw Error();
+  const key = e.SUPABASE_SERVICE_ROLE_KEY;
+  const base = new URL(e.NEXT_PUBLIC_SUPABASE_URL);
+  if (!key || base.protocol !== 'https:' || !base.hostname.endsWith('.supabase.co')) throw Error();
+  const url = base.origin + '/rest/v1/mpesa_transactions';
+  const headers = {
+    apikey: key,
+    ...(key.startsWith('eyJ') ? { Authorization: 'Bearer ' + key } : {}),
+    'Content-Type': 'application/json',
+  };
+  const prior = await fetch(url + '?select=id&group_id=eq.' + group + '&transaction_type=eq.balance_query&limit=1', {
+    headers,
+    redirect: 'error',
+  });
+  if (!prior.ok || !(await prior.json()).length) throw Error();
   const callback = (kind) =>
     'https://kitabuyetu.vercel.app/api/v1/mpesa/b2c?type=balance_' +
     kind +
@@ -66,14 +73,25 @@ try {
   });
   if (String(d.ResponseCode) !== '0' || !d.OriginatorConversationID || !d.ConversationID) throw Error();
   stage = 'correlation';
-  await db.query(
-    "INSERT INTO mpesa_transactions(group_id,transaction_type,direction,amount,status,description,originator_conversation_id,conversation_id,is_test) VALUES ($1,'balance_query','outbound',0,'initiated','B2C initiator balance verification',$2,$3,false)",
-    [group, d.OriginatorConversationID, d.ConversationID],
-  );
+  const saved = await fetch(url, {
+    method: 'POST',
+    headers,
+    redirect: 'error',
+    body: JSON.stringify({
+      group_id: group,
+      transaction_type: 'balance_query',
+      direction: 'outbound',
+      amount: 0,
+      status: 'initiated',
+      description: 'B2C initiator balance verification',
+      originator_conversation_id: d.OriginatorConversationID,
+      conversation_id: d.ConversationID,
+      is_test: false,
+    }),
+  });
+  if (!saved.ok) throw Error();
   console.log('BALANCE_CHECK accepted');
 } catch (err) {
   console.log('BALANCE_CHECK stopped', stage, /^[A-Z0-9_]{2,40}$/.test(err.code) ? err.code : '');
   process.exitCode = 1;
-} finally {
-  await db.end().catch(() => {});
 }
