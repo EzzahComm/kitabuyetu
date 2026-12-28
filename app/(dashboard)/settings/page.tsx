@@ -1,5 +1,6 @@
 'use client';
 
+import { PhoneVerification } from './phone-verification';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -211,6 +212,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6 max-w-2xl">
       <PageHeader title="Settings" />
+      {isTenantUser(user) && <PhoneVerification key={user.id} />}
 
       {membershipNo && (
         // Payment instructions (payment architecture §1.7): the Membership
