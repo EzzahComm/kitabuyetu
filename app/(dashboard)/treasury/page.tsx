@@ -126,6 +126,8 @@ interface SettlementRow {
 }
 
 interface VendorPaymentRow {
+  requested_by: string | null;
+  daraja_conversation_id: string | null;
   id: string;
   channel: 'b2c' | 'b2b';
   payee_name: string;
@@ -1096,6 +1098,10 @@ function VendorPaymentsTab({
   createOpen: boolean;
   setCreateOpen: (open: boolean) => void;
 }) {
+  const { user } = useAuth();
+  const canManage = useHasPermission('treasury.manage');
+  const eligible = (r: VendorPaymentRow) =>
+    Number.isSafeInteger(Number(r.amount)) && Number(r.amount) >= DEFAULT_MIN_WITHDRAWAL_KES;
   const qc = useQueryClient();
   const { toast } = useToast();
   const [review, setReview] = useState(false);
@@ -1180,13 +1186,8 @@ function VendorPaymentsTab({
       ? 'Enter a shortcode with 3 to 10 digits.'
       : undefined;
   const amountError =
-    amount &&
-    (!Number.isFinite(Number(amount)) ||
-      Number(amount) < (channel === 'b2c' ? DEFAULT_MIN_WITHDRAWAL_KES : 1) ||
-      (channel === 'b2b' && !Number.isSafeInteger(Number(amount))))
-      ? channel === 'b2b'
-        ? 'Enter a positive amount in whole shillings.'
-        : `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES}.`
+    amount && (!Number.isSafeInteger(Number(amount)) || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES)
+      ? `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings.`
       : undefined;
   const canReview =
     payeeName.trim() &&
@@ -1263,6 +1264,21 @@ function VendorPaymentsTab({
                 render: (r: VendorPaymentRow) => (
                   <div>
                     <StatusPill status={r.status} size="sm" />
+                    {r.status === 'pending_approval' && (
+                      <p>
+                        {eligible(r)
+                          ? 'Awaiting a different officer with Treasury management permission. Not sent to M-Pesa.'
+                          : `Below minimum or fractional. A second officer must reject this request. New minimum KES ${DEFAULT_MIN_WITHDRAWAL_KES}.`}
+                      </p>
+                    )}
+                    {r.status === 'approved' && <p>Approved. Awaiting dispatch.</p>}
+                    {r.status === 'processing' && (
+                      <p>
+                        {r.daraja_conversation_id
+                          ? 'M-Pesa acknowledged. Awaiting result.'
+                          : 'Dispatch in progress. Do not resend.'}
+                      </p>
+                    )}
                     {r.failure_reason && (
                       <ExpandableText lines={2} className="text-[10px] text-destructive mt-0.5 max-w-[180px]">
                         {r.failure_reason}
@@ -1281,9 +1297,13 @@ function VendorPaymentsTab({
                 key: 'actions',
                 header: '',
                 render: (r: VendorPaymentRow) =>
-                  r.status === 'pending_approval' ? (
+                  r.status === 'pending_approval' &&
+                  canManage &&
+                  isTenantUser(user) &&
+                  r.requested_by &&
+                  user.id !== r.requested_by ? (
                     <div className="flex gap-2 justify-end">
-                      <Button size="sm" variant="outline" onClick={() => setApproveTarget(r)}>
+                      <Button size="sm" variant="outline" disabled={!eligible(r)} onClick={() => setApproveTarget(r)}>
                         Approve
                       </Button>
                       <Button
@@ -1440,15 +1460,14 @@ function VendorPaymentsTab({
                   </>
                 )}
                 <div className="space-y-1">
-                  <Label htmlFor="send-amount">
-                    Amount (KES{channel === 'b2c' && `, minimum ${DEFAULT_MIN_WITHDRAWAL_KES}`})
-                  </Label>
+                  <Label htmlFor="send-amount">Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
                   <Input
                     id="send-amount"
                     error={amountError}
                     inputMode="decimal"
                     type="number"
-                    min={channel === 'b2c' ? DEFAULT_MIN_WITHDRAWAL_KES : 1}
+                    min={DEFAULT_MIN_WITHDRAWAL_KES}
+                    step={1}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                   />

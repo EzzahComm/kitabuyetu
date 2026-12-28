@@ -1,4 +1,4 @@
-export const DEFAULT_MIN_WITHDRAWAL_KES = 200;
+export const DEFAULT_MIN_WITHDRAWAL_KES = 100;
 
 export type PlanType = 'starter' | 'growth' | 'premium' | 'enterprise';
 /**

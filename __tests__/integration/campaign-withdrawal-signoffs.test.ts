@@ -73,9 +73,9 @@ describe('campaign officers and withdrawal sign-offs', () => {
       [groupId, treasurerId],
     );
     const ctx = { groupId, userId: treasurerId, role: 'treasurer' as const };
-    await expect(campaignWithdrawalsService.estimate(ctx, campaign.id, 199)).rejects.toThrow(/minimum.*200/);
-    await expect(campaignWithdrawalsService.estimate(ctx, campaign.id, 200)).resolves.toMatchObject({
-      grossAmount: 200,
+    await expect(campaignWithdrawalsService.estimate(ctx, campaign.id, 99)).rejects.toThrow(/minimum.*100/);
+    await expect(campaignWithdrawalsService.estimate(ctx, campaign.id, 100)).resolves.toMatchObject({
+      grossAmount: 100,
     });
     const estimate = await campaignWithdrawalsService.estimate(
       { groupId, userId: treasurerId, role: 'treasurer' },

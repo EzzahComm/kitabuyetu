@@ -66,7 +66,9 @@ describe('callback-only money movement payloads', () => {
   });
 
   it.each([
-    [199, false],
+    [99, false],
+    [100, true],
+    [199, true],
     [200, true],
     [200.5, false],
     [1001, true],
@@ -471,18 +473,28 @@ describe('client payload contracts', () => {
   });
 });
 
-describe('KES 200 payout minimum', () => {
+describe('KES 100 payout minimum', () => {
   const id = '01772388-9d91-42e3-8d63-efc674231e81';
   const phone = '254712345678';
-  it.each([199, 200])('checks all payout channels at KES %i', (amount) => {
-    const allowed = amount >= 200;
+  it.each([99, 100, 100.5, 199, 200])('checks all payout channels at KES %i', (amount) => {
+    const allowed = Number.isInteger(amount) && amount >= 100;
+    expect(
+      CreateVendorPaymentSchema.safeParse({
+        channel: 'b2b',
+        payeeName: 'Test',
+        payeeShortcode: '123456',
+        payeeAccount: 'A',
+        amount,
+      }).success,
+    ).toBe(allowed);
+    const meetsMinimum = amount >= 100;
     for (const loanId of [undefined, id]) {
       expect(B2CSchema.safeParse({ phone, occasion: 'Payout', loanId, amount }).success).toBe(allowed);
     }
-    expect(CreateSettlementSchema.safeParse({ bankAccountId: id, amount }).success).toBe(allowed);
+    expect(CreateSettlementSchema.safeParse({ bankAccountId: id, amount }).success).toBe(meetsMinimum);
     expect(
       CreateVendorPaymentSchema.safeParse({ channel: 'b2c', payeeName: 'Test', payeePhone: phone, amount }).success,
     ).toBe(allowed);
-    expect(RequestWithdrawalSchema.safeParse({ grossAmount: amount }).success).toBe(allowed);
+    expect(RequestWithdrawalSchema.safeParse({ grossAmount: amount }).success).toBe(meetsMinimum);
   });
 });

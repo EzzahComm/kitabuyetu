@@ -1,3 +1,4 @@
+import { assertPayoutReady } from './payout-readiness';
 import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
  * Vendor payments — a group paying an external supplier via Daraja B2C
@@ -94,9 +95,11 @@ export const vendorPaymentsService = {
         [ctx.groupId, input.idempotencyKey],
       );
       if (existing[0]) return existing[0];
-      if (input.channel === 'b2c' && (!Number.isFinite(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES)) {
+      if (!Number.isSafeInteger(input.amount) || input.amount < DEFAULT_MIN_WITHDRAWAL_KES) {
         throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
       }
+
+      assertPayoutReady(input.channel);
 
       // Validate the expense account NOW — see the file header for why this
       // can't wait until the GL posting runs.
@@ -183,6 +186,11 @@ export const vendorPaymentsService = {
       if (!rows[0]) throw new NotFoundError('Pending vendor payment', id);
 
       const prior = rows[0];
+      if (!Number.isSafeInteger(Number(prior.amount)) || Number(prior.amount) < DEFAULT_MIN_WITHDRAWAL_KES)
+        throw new ValidationError(
+          `Reject and recreate this payment for at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings`,
+        );
+      assertPayoutReady(prior.channel);
       await recordApproval(db, ctx, {
         subjectType: 'vendor_payment',
         subjectId: id,
@@ -349,10 +357,10 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
     }>(
       `UPDATE vendor_payments
        SET    status = 'processing'
-       WHERE  id = $1 AND status = 'approved' AND ${hasCurrentKitabuPlan('vendor_payments.group_id')}
+       WHERE  id = $1 AND status = 'approved' AND amount >= $2 AND amount = trunc(amount) AND ${hasCurrentKitabuPlan('vendor_payments.group_id')}
        RETURNING id, group_id, amount, channel, payee_name, payee_phone,
                  payee_shortcode, payee_account, b2b_command`,
-      [id],
+      [id, DEFAULT_MIN_WITHDRAWAL_KES],
     );
 
     // Record audit log for vendor payment dispatch — system-triggered

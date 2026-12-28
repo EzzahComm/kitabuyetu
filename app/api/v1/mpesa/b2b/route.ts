@@ -5,6 +5,7 @@
  * POST /api/v1/mpesa/b2b?type=timeout â€” Safaricom timeout callback
  * GET  /api/v1/mpesa/b2b              â€” List B2B transactions for the group
  */
+import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
 import { NextRequest, NextResponse, after } from 'next/server';
 import { z } from 'zod/v3';
 import { withPermission } from '@/lib/auth/middleware';
@@ -23,7 +24,11 @@ import { ValidationError } from '@/lib/utils/errors';
 import { logger } from '@/lib/logger';
 
 const B2BSchema = z.object({
-  amount: z.number().positive(),
+  amount: z
+    .number()
+    .int()
+    .safe()
+    .min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
   receiverShortcode: z.string().min(3).max(20),
   receiverIdentifier: z.enum(['2', '4']).optional(),
   commandId: z.enum(['BusinessBuyGoods', 'BusinessPayBill', 'B2CAccountTopUp']),

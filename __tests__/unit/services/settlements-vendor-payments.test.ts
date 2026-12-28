@@ -1,3 +1,4 @@
+jest.mock('@/lib/services/payout-readiness', () => ({ assertPayoutReady: jest.fn() }));
 /**
  * Bank Accounts / Settlements / Vendor Payments — dual control, fund
  * reservation, and the per-row expense-account validation.
@@ -240,4 +241,12 @@ describe('vendorPaymentsService.reject', () => {
     await vendorPaymentsService.reject(checker, 'vp-1', 'duplicate invoice');
     expect(mockQuery.mock.calls[3][1]).toEqual(['acct-1', '-1000.00']);
   });
+});
+
+it('blocks approval of a legacy KES 50 request before approving or dispatching', async () => {
+  mockQuery.mockResolvedValueOnce({
+    rows: [{ id: 'legacy', channel: 'b2b', amount: '50.00', requested_by: maker.userId }],
+  });
+  await expect(vendorPaymentsService.approve(checker, 'legacy')).rejects.toThrow(/at least KES 100/);
+  expect(mockQuery).toHaveBeenCalledTimes(1);
 });

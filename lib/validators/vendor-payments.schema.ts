@@ -13,7 +13,11 @@ export const CreateVendorPaymentSchema = z.discriminatedUnion('channel', [
     channel: z.literal('b2c'),
     payeeName: z.string().min(1).max(200),
     payeePhone: z.string().refine(isValidKenyanPhone, 'Invalid Kenyan phone number'),
-    amount: z.number().min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
+    amount: z
+      .number()
+      .int()
+      .safe()
+      .min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
     expenseAccountCode: z
       .string()
       .regex(/^\d{4}$/)
@@ -26,7 +30,11 @@ export const CreateVendorPaymentSchema = z.discriminatedUnion('channel', [
     payeeName: z.string().min(1).max(200),
     payeeShortcode: z.string().min(3).max(20),
     payeeAccount: z.string().trim().min(1).max(20),
-    amount: z.number().positive(),
+    amount: z
+      .number()
+      .int()
+      .safe()
+      .min(DEFAULT_MIN_WITHDRAWAL_KES, `Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`),
     expenseAccountCode: z
       .string()
       .regex(/^\d{4}$/)

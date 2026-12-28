@@ -516,9 +516,9 @@ describe('member disbursements', () => {
   // ─── Duplicates and concurrency ─────────────────────────────────────────
 
   describe('duplicates and concurrency', () => {
-    it('rejects unlisted groups and amounts below KES 200 before reserving funds', async () => {
+    it('rejects unlisted groups and amounts below KES 100 before reserving funds', async () => {
       const prior = await cash(g.groupId);
-      expect((await initiate(g, chair, { amount: 199 })).status).toBe(422);
+      expect((await initiate(g, chair, { amount: 99 })).status).toBe(422);
       const groups = process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS!;
       try {
         process.env.MPESA_MEMBER_PAYOUT_SANDBOX_GROUP_IDS = other.groupId;
@@ -706,7 +706,7 @@ describe('member disbursements', () => {
         expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         expect((await cash(liveGroup.groupId)).reserved).toBe(0);
         process.env.MPESA_MEMBER_PAYOUT_LIVE_ENABLED = 'true';
-        expect((await initiate(liveGroup, liveChair, { amount: 199 })).status).toBe(422);
+        expect((await initiate(liveGroup, liveChair, { amount: 99 })).status).toBe(422);
         delete process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT;
         expect((await initiate(liveGroup, liveChair, { amount: 200 })).status).toBe(422);
         process.env.MPESA_MEMBER_PAYOUT_LIVE_RECIPIENT = '254711000000';
