@@ -1,5 +1,5 @@
 'use client';
-import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
+import { DEFAULT_MIN_WITHDRAWAL_KES, VENDOR_B2C_PLATFORM_REVIEW_KES } from '@/types/enums';
 
 import { isValidKenyanPhone } from '@/lib/utils/phone';
 import { useSearchParams } from 'next/navigation';
@@ -1099,6 +1099,7 @@ function VendorPaymentsTab({
   setCreateOpen: (open: boolean) => void;
 }) {
   const { user } = useAuth();
+  const isChair = isTenantUser(user) && user.groupRole === 'chairperson';
   const canManage = useHasPermission('treasury.manage');
   const eligible = (r: VendorPaymentRow) =>
     Number.isSafeInteger(Number(r.amount)) && Number(r.amount) >= DEFAULT_MIN_WITHDRAWAL_KES;
@@ -1189,7 +1190,15 @@ function VendorPaymentsTab({
     amount && (!Number.isSafeInteger(Number(amount)) || Number(amount) < DEFAULT_MIN_WITHDRAWAL_KES)
       ? `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings.`
       : undefined;
+  const phonePolicyError =
+    channel === 'b2c' &&
+    (!isChair
+      ? 'Only the group chairperson can make B2C vendor payments.'
+      : Number(amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES
+        ? 'Contact Kitabu Yetu for review of B2C payouts of KES 10,000 or more.'
+        : undefined);
   const canReview =
+    !phonePolicyError &&
     payeeName.trim() &&
     amount &&
     !amountError &&
@@ -1267,7 +1276,11 @@ function VendorPaymentsTab({
                     {r.status === 'pending_approval' && (
                       <p>
                         {eligible(r)
-                          ? 'Awaiting a different officer with Treasury management permission. Not sent to M-Pesa.'
+                          ? r.channel === 'b2c'
+                            ? Number(r.amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES
+                              ? 'Kitabu Yetu review required. Contact support.'
+                              : 'Awaiting confirmation by the chairperson who requested this payout.'
+                            : 'Awaiting a different Treasury officer.'
                           : `Below minimum or fractional. A second officer must reject this request. New minimum KES ${DEFAULT_MIN_WITHDRAWAL_KES}.`}
                       </p>
                     )}
@@ -1301,15 +1314,27 @@ function VendorPaymentsTab({
                   canManage &&
                   isTenantUser(user) &&
                   r.requested_by &&
-                  user.id !== r.requested_by ? (
+                  (user.id !== r.requested_by || (r.channel === 'b2c' && isChair)) ? (
                     <div className="flex gap-2 justify-end">
-                      <Button size="sm" variant="outline" disabled={!eligible(r)} onClick={() => setApproveTarget(r)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          !eligible(r) ||
+                          (r.channel === 'b2c' &&
+                            (!isChair ||
+                              user.id !== r.requested_by ||
+                              Number(r.amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES))
+                        }
+                        onClick={() => setApproveTarget(r)}
+                      >
                         Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
                         className="text-destructive"
+                        disabled={user.id === r.requested_by}
                         onClick={() => setRejectTarget(r.id)}
                       >
                         Reject
@@ -1463,7 +1488,7 @@ function VendorPaymentsTab({
                   <Label htmlFor="send-amount">Amount (KES, minimum {DEFAULT_MIN_WITHDRAWAL_KES})</Label>
                   <Input
                     id="send-amount"
-                    error={amountError}
+                    error={amountError || phonePolicyError}
                     inputMode="decimal"
                     type="number"
                     min={DEFAULT_MIN_WITHDRAWAL_KES}

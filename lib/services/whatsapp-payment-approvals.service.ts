@@ -1,4 +1,4 @@
-import { DEFAULT_MIN_WITHDRAWAL_KES } from '@/types/enums';
+import { DEFAULT_MIN_WITHDRAWAL_KES, VENDOR_B2C_PLATFORM_REVIEW_KES } from '@/types/enums';
 import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -277,7 +277,9 @@ export async function consumeWhatsAppPayment(value: unknown) {
     if (!payment) return false;
     if (
       table === 'vendor_payments' &&
-      (!Number.isSafeInteger(Number(payment.amount)) || Number(payment.amount) < DEFAULT_MIN_WITHDRAWAL_KES)
+      (!Number.isSafeInteger(Number(payment.amount)) ||
+        Number(payment.amount) < DEFAULT_MIN_WITHDRAWAL_KES ||
+        (payment.channel === 'b2c' && Number(payment.amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES))
     )
       return false;
     const {

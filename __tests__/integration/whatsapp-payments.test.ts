@@ -292,9 +292,9 @@ it('approves a B2C vendor payment and holds ambiguous outcomes without retry', a
     payeePhone: '254700000111',
     idempotencyKey: randomUUID(),
   });
-  await both((await request(payment.id)).id);
+  expect(await rawQuery('SELECT id FROM private.wa_payment_requests WHERE subject_id=$1', [payment.id])).toEqual([]);
   (initiateB2C as jest.Mock).mockRejectedValueOnce(new Error('lost response'));
-  await sweepWhatsAppPayments();
+  await vendorPaymentsService.approve(chair, payment.id);
   await sweepWhatsAppPayments();
   expect(initiateB2C).toHaveBeenCalledTimes(1);
   expect(await rawQuery('SELECT status FROM vendor_payments WHERE id=$1', [payment.id])).toEqual([
@@ -633,7 +633,7 @@ it('reconciles a B2C transfer once after coverage expires in flight', async () =
     payeePhone: '254700000111',
     idempotencyKey: randomUUID(),
   });
-  await both((await request(payment.id)).id);
+  expect(await rawQuery('SELECT id FROM private.wa_payment_requests WHERE subject_id=$1', [payment.id])).toEqual([]);
   const orig = randomUUID(),
     conv = randomUUID(),
     ip = '196.201.214.200';
@@ -642,7 +642,7 @@ it('reconciles a B2C transfer once after coverage expires in flight', async () =
     conversationId: conv,
     responseCode: '0',
   });
-  await sweepWhatsAppPayments();
+  await vendorPaymentsService.approve(chair, payment.id);
   expect(initiateB2C).toHaveBeenCalledTimes(1);
   const body = {
     Result: {
@@ -723,7 +723,13 @@ it.each(['b2c', 'b2b'] as const)(
     }
     const row = await vendorPaymentsService.initiate(maker, input);
     expect((await vendorPaymentsService.initiate(maker, input)).id).toBe(row.id);
-    await expect(vendorPaymentsService.approve(maker, row.id)).rejects.toThrow(/initiator/);
+    if (channel === 'b2b') await expect(vendorPaymentsService.approve(maker, row.id)).rejects.toThrow(/initiator/);
+    else {
+      await expect(vendorPaymentsService.approve(checker, row.id)).rejects.toThrow(/chairperson/);
+      await expect(
+        vendorPaymentsService.initiate(maker, { ...input, idempotencyKey: randomUUID(), amount: 10000 }),
+      ).rejects.toThrow(/Kitabu Yetu/);
+    }
     const send = channel === 'b2b' ? initiateB2B : initiateB2C;
     expect(send).not.toHaveBeenCalled();
     const orig = randomUUID(),
@@ -733,7 +739,9 @@ it.each(['b2c', 'b2b'] as const)(
       conversationId: conv,
       responseCode: '0',
     });
-    expect((await vendorPaymentsService.approve(checker, row.id)).status).toBe('processing');
+    expect((await vendorPaymentsService.approve(channel === 'b2c' ? maker : checker, row.id)).status).toBe(
+      'processing',
+    );
     expect(send).toHaveBeenCalledTimes(1);
     const body = {
       Result: {

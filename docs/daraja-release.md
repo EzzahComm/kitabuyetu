@@ -20,6 +20,7 @@ performing any hosted preview payment tests.
 
 The minimum is KES 100 per vendor, member or loan payout in whole shillings.
 Bank settlements and gross campaign withdrawals share the default minimum.
+The group chairperson creates and confirms Treasury B2C vendor payments below KES 10,000. For KES 10,000 or more, contact Kitabu Yetu. The app blocks new requests and dispatch on this route until platform sign-off is implemented.
 A higher campaign policy still applies. The campaign default fee is 4% of gross,
 plus the applicable M-Pesa charge. Vendor and settlement records use the field
 `platform_fee` for the configured M-Pesa tariff. It is a group expense.

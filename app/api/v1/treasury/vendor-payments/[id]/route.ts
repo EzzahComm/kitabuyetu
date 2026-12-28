@@ -24,7 +24,7 @@ export async function GET(req: NextRequest, { params }: Ctx): Promise<Response> 
 
 /**
  * POST /api/v1/treasury/vendor-payments/:id — approve or reject (treasurer+).
- * Maker-checker: the service rejects a decision by the requester.
+ * B2C requires the initiating chairperson. B2B requires a second officer.
  * Approval dispatches the Daraja B2C/B2B call for the row's channel.
  */
 export async function POST(req: NextRequest, { params }: Ctx): Promise<Response> {

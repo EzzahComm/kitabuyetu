@@ -175,9 +175,9 @@ describe('vendorPaymentsService.initiate', () => {
   };
 
   it('requires a phone for the b2c channel', async () => {
-    await expect(vendorPaymentsService.initiate(maker, { ...b2c, payeePhone: undefined })).rejects.toBeInstanceOf(
-      ValidationError,
-    );
+    await expect(
+      vendorPaymentsService.initiate({ ...maker, role: 'chairperson' }, { ...b2c, payeePhone: undefined }),
+    ).rejects.toBeInstanceOf(ValidationError);
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
@@ -193,9 +193,9 @@ describe('vendorPaymentsService.initiate', () => {
       .mockResolvedValueOnce({ rows: [] }) // no existing idempotency row
       .mockResolvedValueOnce({ rows: [] }); // account lookup → not found
 
-    await expect(vendorPaymentsService.initiate(maker, { ...b2c, expenseAccountCode: '9999' })).rejects.toBeInstanceOf(
-      ValidationError,
-    );
+    await expect(
+      vendorPaymentsService.initiate({ ...maker, role: 'chairperson' }, { ...b2c, expenseAccountCode: '9999' }),
+    ).rejects.toBeInstanceOf(ValidationError);
 
     // Must fail BEFORE any funds are reserved.
     const calls = mockQuery.mock.calls.map((c) => String(c[0]));
@@ -210,14 +210,14 @@ describe('vendorPaymentsService.initiate', () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: 'vp-1', status: 'pending_approval' }] });
 
-    await vendorPaymentsService.initiate(maker, b2c);
+    await vendorPaymentsService.initiate({ ...maker, role: 'chairperson' }, b2c);
     expect(mockQuery.mock.calls[1][1]).toEqual(['grp-1', '5001']);
   });
 
   it('replays the same row for a repeated idempotency key', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'vp-1', status: 'pending_approval' }] });
 
-    const res = await vendorPaymentsService.initiate(maker, b2c);
+    const res = await vendorPaymentsService.initiate({ ...maker, role: 'chairperson' }, b2c);
     expect(res.id).toBe('vp-1');
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
