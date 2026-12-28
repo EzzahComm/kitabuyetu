@@ -16,6 +16,8 @@ export const dynamic = 'force-dynamic';
  */
 const ROUTES: { path: string; priority: number; changeFrequency: 'monthly' | 'weekly' }[] = [
   { path: '/', priority: 1.0, changeFrequency: 'weekly' },
+  { path: '/opportunities', priority: 0.8, changeFrequency: 'weekly' },
+  { path: '/jobs', priority: 0.8, changeFrequency: 'weekly' },
   { path: '/events', priority: 0.8, changeFrequency: 'weekly' },
   { path: '/store', priority: 0.8, changeFrequency: 'weekly' },
   { path: '/pricing', priority: 0.9, changeFrequency: 'monthly' },

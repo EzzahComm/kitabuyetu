@@ -79,7 +79,7 @@ function Queue({ sources }: { sources: Source[] }) {
     <section className="space-y-4">
       <PageHeader
         title="Opportunity review"
-        description="Review external grants and jobs. Approved listings stay private until publication is enabled."
+        description="Review external grants and jobs. Approval is private by default. Reopen a published listing to withdraw it."
         actions={<NoticeEditor sources={sources} />}
       />
       {!sources.some((s) => s.enabled) && (
@@ -177,6 +177,9 @@ function Reference({ address, base }: { address: string | null; base?: string })
 export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Source[] }) {
   const save = useReviewMutation();
   const [checked, check] = useState(false);
+  const [publish, setPublish] = useState(false);
+  const [department, setDepartment] = useState('');
+  const [employmentType, setEmploymentType] = useState<'' | 'full-time' | 'part-time' | 'contract' | 'internship'>('');
   const [reason, setReason] = useState('');
   const source = sources.find((s) => s.id === item.source_id);
   const current = source?.version === item.current_source_version;
@@ -205,7 +208,7 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
                   : 'secondary'
           }
         >
-          {labels[item.status]}
+          {item.published ? 'Published' : labels[item.status]}
         </Badge>
         <span className="text-muted-foreground">
           {item.source_name} · {item.external_id}
@@ -259,6 +262,39 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
               original notice.
             </label>
           )}
+          {canApprove && (
+            <>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} />
+                Publish on the {item.kind === 'job' ? 'jobs board' : 'Opportunities hub'}. I confirmed permission for
+                public reuse and checked the public text and links.
+              </label>
+              {publish && item.kind === 'job' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label="Department (optional)"
+                    maxLength={100}
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                  />
+                  <label>
+                    Employment type
+                    <select
+                      className="block w-full border p-2"
+                      value={employmentType}
+                      onChange={(e) => setEmploymentType(e.target.value as typeof employmentType)}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="full-time">Full-time</option>
+                      <option value="part-time">Part-time</option>
+                      <option value="contract">Contract</option>
+                      <option value="internship">Internship</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+            </>
+          )}
           {item.status !== 'expired' && (
             <Input
               label={completed ? 'Reason for reopening' : 'Reason if rejecting'}
@@ -271,9 +307,24 @@ export function ReviewCard({ item, sources }: { item: ReviewItem; sources: Sourc
             {canApprove && (
               <Button
                 disabled={!checked || save.isPending}
-                onClick={() => save.mutate({ ...identity, action: 'approve', verified: true })}
+                onClick={() =>
+                  save.mutate({
+                    ...identity,
+                    action: 'approve',
+                    verified: true,
+                    ...(publish
+                      ? {
+                          publication: {
+                            permissionConfirmed: true,
+                            department: department.trim() || undefined,
+                            employmentType: employmentType || undefined,
+                          },
+                        }
+                      : {}),
+                  })
+                }
               >
-                Approve
+                {publish ? 'Approve and publish' : 'Approve'}
               </Button>
             )}
             {item.status !== 'rejected' && item.enabled && current && <NoticeEditor sources={sources} item={item} />}

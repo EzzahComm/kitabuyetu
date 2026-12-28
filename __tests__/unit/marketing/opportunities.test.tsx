@@ -10,7 +10,7 @@ it('shows partner attribution and keeps the existing detail view and application
   );
   expect(html).toContain('Example partner');
   expect(html).toContain('href="/ecosystem/marketplace/opaque-id"');
-  expect(NAV_ITEMS).toContainEqual({ label: 'Opportunities', href: ROUTES.ecosystemMarketplace });
+  expect(NAV_ITEMS).toContainEqual({ label: 'Opportunities', href: ROUTES.opportunities });
 });
 
 it('distinguishes empty content from a failed feed without publishing examples', () => {

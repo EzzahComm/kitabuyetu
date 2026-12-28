@@ -247,3 +247,5 @@ export const getStoreProducts = (slug?: string) =>
     ProductSchema,
     { slug },
   );
+
+export const getFundingWatch = () => getRelatedPosts(['d-prize-2027-funding-watch']).catch(() => []);

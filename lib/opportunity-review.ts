@@ -91,7 +91,18 @@ export const reviewWrite = z.discriminatedUnion('action', [
     notice: noticeFields,
   }),
   z.strictObject({ action: z.literal('revise'), ...identity, notice: noticeFields }),
-  z.strictObject({ action: z.literal('approve'), ...identity, verified: z.literal(true) }),
+  z.strictObject({
+    action: z.literal('approve'),
+    ...identity,
+    verified: z.literal(true),
+    publication: z
+      .strictObject({
+        permissionConfirmed: z.literal(true),
+        department: required(100).optional(),
+        employmentType: z.enum(['full-time', 'part-time', 'contract', 'internship']).optional(),
+      })
+      .optional(),
+  }),
   z.strictObject({ action: z.enum(['reject', 'reopen']), ...identity, reason: required(600) }),
 ]);
 
@@ -118,6 +129,7 @@ export type ReviewItem = Notice & {
   enabled: boolean;
   status: ReviewStatus;
   flags: string[];
+  published?: boolean;
   history: { actor: string; action: string; reason: string; created_at: string }[];
 };
 export type ReviewPage = { items: ReviewItem[]; hasMore: boolean };
@@ -169,4 +181,11 @@ export function screenNotice(source: Source, notice: Notice) {
     state: blocked.length ? 'blocked' : missing.length ? 'needs_evidence' : 'pending_review',
     flags: [...blocked, ...missing],
   };
+}
+
+export function noticeDate(date: Date) {
+  return (
+    new Date(date).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }) +
+    ' EAT'
+  );
 }

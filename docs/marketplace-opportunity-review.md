@@ -2,7 +2,7 @@
 
 In **Admin → Ecosystem → Opportunities**, use **Partner offers** for the existing partner workflow. **Sources** and **Review queue** handle external opportunities. The same Marketplace administrator permissions apply to all three tabs.
 
-Phase 1 supports manual entry and approval. Approved records remain private. Saving an RSS or API address does not start a fetch, send content to AI, or publish anything.
+**Approve** keeps a notice private. **Approve and publish** makes the reviewed version public. Saving an RSS or API address does not start a fetch, send content to AI, or publish anything.
 
 ## Register a source
 
@@ -18,9 +18,22 @@ Phase 1 supports manual entry and approval. Approved records remain private. Sav
 4. Select **Edit and recheck** to correct a listing. **Approve** requires an active, unchanged source, an open deadline, complete fields, no outstanding flags and the reviewer’s confirmation. Record a reason to reject or reopen a decision. Rejected listings must be reopened before editing.
 5. Filter by status or source. The queue shows the latest ten actions per listing. A conflicting edit returns HTTP 409 and refreshes the data.
 
+## Publish and withdraw
+
+1. Search the review queue and partner offers for the official notice first. Update the existing record when the source has changed. The importer deduplicates canonical notice URLs.
+2. Only select **Publish** if the source permits public reuse. Check the title, issuer, location, audience, summary and both URLs for confidential information. For a job, add the department and employment type only when the employer states them.
+3. Choose **Approve and publish**. Check the external job on `/jobs` or the grant on `/opportunities`. The detail page identifies the issuer, original source, review time, deadline in Nairobi time and application destination. Only Kitabu Yetu jobs use Careers applications.
+4. Reopen a published decision with a reason to withdraw it. Correct and approve the new version to publish again. A changed or paused source, new feed revision or elapsed deadline also removes the notice. A previous private approval must be reopened before it can be published.
+
+### Labels and ownership
+
+- Use Partner offers for informational listings. **Upcoming · Applications have not opened** and **Application status unverified** point to the official notice and disable applications. Keep unknown deadlines out of the external application queue's published results.
+- **Funding watch** uses the existing Resources article. It tells readers to check the official source for application dates. It is separate from grants accepting applications.
+- Sanity Community events and Store products retain their original detail pages, registration status, stock and checkout settings. Manage them once in Studio. Use the existing job schema for Kitabu Yetu vacancies only.
+
 ## Deployment and verification
 
-Apply migration `20261222191623_250_opportunity_review.sql` before using the new tabs. It adds private tables and a view without changing existing partner records. No new environment variables or service keys are needed.
+Apply migrations 250, 257, 258 and `20261223000100_259_opportunity_publication.sql` in order before deploying the review and publication code. Migration 259 records publication on the immutable approval. Existing approvals default to private. No new environment variables or service keys are needed.
 
 The staff API is under `/api/admin/ecosystem/opportunities/{sources,imports}`. Source and listing writes are transactional and versioned. Each action records the editor and a private snapshot. Use the queue view’s effective status when evaluating a listing. The raw decision alone does not account for expiry, paused sources or policy changes.
 

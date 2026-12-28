@@ -2,7 +2,7 @@ import type { WorkspaceModule, WorkspaceModules } from './workspace';
 
 // Keep old revisions addressable when adding a new one. A template is a
 // vocabulary and a suggestion, never a subscription or permission grant.
-export const WORKSPACE_TEMPLATE_IDS = ['rotary-club@1', 'vsla@1'] as const;
+export const WORKSPACE_TEMPLATE_IDS = ['rotary-club@1', 'vsla@1', 'church@1'] as const;
 export type WorkspaceTemplateId = (typeof WORKSPACE_TEMPLATE_IDS)[number];
 export type WorkspaceTemplateState = { enabled: boolean; templateId: WorkspaceTemplateId | null };
 
@@ -21,6 +21,13 @@ export const WORKSPACE_TEMPLATES: Record<WorkspaceTemplateId, WorkspaceTemplate>
     members: 'Club members',
     modules: { projects: 'Service projects', meetings: 'Club meetings', outreach: 'Club communications' },
     suggested: ['projects', 'meetings', 'outreach', 'programs'],
+  },
+  'church@1': {
+    name: 'Church',
+    workspace: 'Church workspace',
+    members: 'Congregation',
+    modules: { meetings: 'Services and meetings', projects: 'Ministries', outreach: 'Announcements' },
+    suggested: ['meetings', 'projects', 'outreach', 'welfare'],
   },
   'vsla@1': {
     name: 'Village savings and loan association',

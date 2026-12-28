@@ -6,7 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 import { PageShell } from '@/components/marketing/page-shell';
 import { FinanzaHeading, FinanzaSection, IconBadge, btnPrimary } from '@/components/marketing/finanza';
 import { opportunityTiming, nairobiDay } from '@/lib/opportunity-schedule';
-import { getRelatedPosts } from '@/lib/cms/sanity';
+import { getFundingWatch } from '@/lib/cms/sanity';
 import { ROUTES } from '@/components/marketing/routes';
 import { withAdminDb } from '@/lib/db';
 import {
@@ -43,7 +43,7 @@ function amountLabel(o: PublicOpportunity): string | null {
 async function MarketplacePage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const { show } = await searchParams;
   const filter = show && ['Applications open', 'Upcoming', 'Ongoing', 'Grants'].includes(show) ? show : 'All';
-  const fundingWatch = filter === 'All' ? getRelatedPosts(['d-prize-2027-funding-watch']).catch(() => []) : [];
+  const fundingWatch = filter === 'All' ? getFundingWatch() : [];
   const today = nairobiDay();
   let failed = false;
   let opportunities: Opportunity[] = [];
