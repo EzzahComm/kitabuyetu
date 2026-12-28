@@ -58,3 +58,13 @@ test('v3 sends one request on ambiguous timeout', async () => {
     expect.objectContaining({ OriginatorConversationID: expect.stringMatching(/^[a-f0-9-]{36}$/) }),
   );
 });
+
+test('B2C preserves a provider error envelope without resubmitting', async () => {
+  const { post, initiateB2C } = await setup();
+  post.mockResolvedValueOnce({ data: { errorCode: '400.002.02', errorMessage: 'Invalid PartyA' } });
+  await expect(initiateB2C(payout)).resolves.toMatchObject({
+    responseCode: '400.002.02',
+    responseDescription: 'Invalid PartyA',
+  });
+  expect(post).toHaveBeenCalledTimes(1);
+});

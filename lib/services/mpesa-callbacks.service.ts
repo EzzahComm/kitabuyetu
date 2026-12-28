@@ -248,24 +248,27 @@ export async function handleBalanceResult(body: Record<string, unknown>, callerI
     };
   };
   const r = (body as RawResult).Result;
-  if (!r) return;
+  if (
+    typeof r?.ConversationID !== 'string' ||
+    !r.ConversationID.trim() ||
+    typeof r.OriginatorConversationID !== 'string' ||
+    !r.OriginatorConversationID.trim() ||
+    !Number.isInteger(r.ResultCode)
+  )
+    return;
 
   await withAdminDb(async (db) => {
-    // Get transaction for audit
-    const { rows: txRows } = await db.query<{ id: string; group_id: string; status: string }>(
-      `SELECT id, group_id, status FROM mpesa_transactions
-       WHERE originator_conversation_id=$1 OR conversation_id=$2
-       LIMIT 1`,
-      [r.OriginatorConversationID ?? '', r.ConversationID ?? ''],
-    );
-    const tx = txRows[0];
-
+    // Both IDs must belong to the same pending balance query. Ignore replays.
     const newStatus = r.ResultCode === 0 ? 'completed' : 'failed';
-    await db.query(
+    const {
+      rows: [tx],
+    } = await db.query<{ id: string; group_id: string }>(
       `UPDATE mpesa_transactions
        SET status=$1, raw_response=$2, completed_at=NOW()
-       WHERE originator_conversation_id=$3 OR conversation_id=$4`,
-      [newStatus, JSON.stringify(body), r.OriginatorConversationID ?? '', r.ConversationID ?? ''],
+       WHERE transaction_type='balance_query' AND status='initiated'
+         AND originator_conversation_id=$3 AND conversation_id=$4
+       RETURNING id, group_id`,
+      [newStatus, JSON.stringify(body), r.OriginatorConversationID, r.ConversationID],
     );
 
     // Audit transaction status change
@@ -277,7 +280,7 @@ export async function handleBalanceResult(body: Record<string, unknown>, callerI
           tx.group_id,
           'balance.result',
           tx.id,
-          JSON.stringify({ status: tx.status }),
+          JSON.stringify({ status: 'initiated' }),
           JSON.stringify({ status: newStatus }),
         ],
       );

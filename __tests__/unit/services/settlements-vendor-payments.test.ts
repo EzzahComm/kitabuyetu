@@ -250,3 +250,52 @@ it('blocks approval of a legacy KES 50 request before approving or dispatching',
   await expect(vendorPaymentsService.approve(checker, 'legacy')).rejects.toThrow(/at least KES 100/);
   expect(mockQuery).toHaveBeenCalledTimes(1);
 });
+
+jest.mock('@/lib/services/daraja.service', () => ({ initiateB2C: jest.fn() }));
+
+describe('vendor dispatch diagnostics', () => {
+  it.each([
+    [
+      {
+        isAxiosError: true,
+        response: { status: 400, data: { errorCode: '400.002.02', errorMessage: 'Invalid PartyA' } },
+      },
+      'HTTP 400 · 400.002.02 · Invalid PartyA',
+    ],
+    [
+      {
+        isAxiosError: true,
+        response: { status: 401, data: { errorCode: '401.001.01', errorMessage: 'secret 254712345678' } },
+      },
+      'HTTP 401 · 401.001.01',
+    ],
+    [{ isAxiosError: true, code: 'ETIMEDOUT' }, 'request timed out'],
+    [new Error('secret'), 'Payment outcome unknown'],
+    [null, '2001 · The initiator information is invalid'],
+  ])('retains the hold and only writes safe details %#', async (error, expected) => {
+    const { dispatchVendorPayment } = await import('@/lib/services/vendor-payments.service');
+    const send = jest.mocked((await import('@/lib/services/daraja.service')).initiateB2C);
+    send.mockReset();
+    if (error) send.mockRejectedValueOnce(error);
+    else
+      send.mockResolvedValueOnce({
+        responseCode: '2001',
+        responseDescription: 'The initiator information is invalid.',
+        conversationId: '',
+        originatorConversationId: '',
+        originatorId: '',
+      });
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 'vendor', channel: 'b2c', amount: '100', payee_name: 'fixture' }] })
+      .mockResolvedValue({ rows: [] });
+    await dispatchVendorPayment('vendor');
+    const [sql, params] = mockQuery.mock.calls[2];
+    expect(sql).toContain("status='timed_out'");
+    expect(params[1]).toContain(expected);
+    expect(params[1]).not.toMatch(/secret|254712345678/);
+    expect(params[1]).toContain('Do not resend');
+    await dispatchVendorPayment('vendor');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(mockQuery).toHaveBeenCalledTimes(4);
+  });
+});

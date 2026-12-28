@@ -101,3 +101,17 @@ describe('b2c balance callback authenticity', () => {
     expect(handleBalanceResult).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['result', 'timeout'])('standard balance %s requires a valid callback token', async (type) => {
+  const { POST } = await import('@/app/api/v1/mpesa/balance/route');
+  const { withAdminDb } = await import('@/lib/db');
+  const send = (token: string) =>
+    POST(new NextRequest('http://localhost/api/v1/mpesa/balance?type=' + type + token, { method: 'POST', body: '{}' }));
+  await send('');
+  await send('&token=wrong');
+  expect(handleBalanceResult).not.toHaveBeenCalled();
+  expect(withAdminDb).not.toHaveBeenCalled();
+  await send('&token=correct-horse-battery-staple');
+  expect(handleBalanceResult).toHaveBeenCalledTimes(1);
+  expect(withAdminDb).toHaveBeenCalledTimes(1);
+});

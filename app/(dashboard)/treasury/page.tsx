@@ -1272,7 +1272,11 @@ function VendorPaymentsTab({
                 header: 'Status',
                 render: (r: VendorPaymentRow) => (
                   <div>
-                    <StatusPill status={r.status} size="sm" />
+                    <StatusPill
+                      label={r.status === 'timed_out' ? 'Needs verification' : undefined}
+                      status={r.status}
+                      size="sm"
+                    />
                     {r.status === 'pending_approval' && (
                       <p>
                         {eligible(r)

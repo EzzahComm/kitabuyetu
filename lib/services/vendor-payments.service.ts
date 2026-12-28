@@ -1,3 +1,4 @@
+import { dispatchFailure, providerFailure } from './vendor-payout-error';
 import { assertPayoutReady } from './payout-readiness';
 import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
@@ -402,11 +403,13 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
   });
   if (!claimed) return;
 
+  let detail: string | undefined;
   try {
     const amount = parseFloat(claimed.amount);
     let originatorConversationId: string;
     let conversationId: string;
     let responseCode: string;
+    let responseDescription: string;
 
     if (claimed.channel === 'b2c') {
       const { initiateB2C } = await import('./daraja.service');
@@ -420,6 +423,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;
       responseCode = res.responseCode;
+      responseDescription = res.responseDescription;
     } else {
       const { initiateB2B } = await import('./daraja.service');
       const res = await initiateB2B({
@@ -433,10 +437,17 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;
       responseCode = res.responseCode;
+      responseDescription = res.responseDescription;
     }
 
-    if (responseCode !== '0' || !originatorConversationId?.trim() || !conversationId?.trim())
+    if (responseCode !== '0' || !originatorConversationId?.trim() || !conversationId?.trim()) {
+      detail =
+        responseCode === '0'
+          ? 'Safaricom acknowledgement incomplete'
+          : providerFailure(responseCode, responseDescription);
       throw new Error('Unconfirmed vendor payment');
+    }
+    detail = 'Safaricom acknowledged the request but local processing failed';
     await withAdminDb((db) =>
       db.query(
         `UPDATE vendor_payments SET originator_conversation_id = $2, daraja_conversation_id = $3 WHERE id = $1`,
@@ -447,13 +458,14 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
     // payments — see disbursements.service.ts's dispatchDisbursement for the
     // identical pattern). Never blocks/fails a dispatch that already succeeded.
     await triggerDisbursementWatchdog({ kind: 'vendor_payment', rowId: claimed.id });
-  } catch {
+  } catch (error) {
+    const reason = (detail ?? dispatchFailure(error)) + '. Do not resend. Verify with Safaricom.';
     await withAdminDb((db) =>
-      db.query(
-        "UPDATE vendor_payments SET status='timed_out',failure_reason='Payment outcome unknown. Verify with Safaricom.' WHERE id=$1 AND status='processing'",
-        [id],
-      ),
+      db.query("UPDATE vendor_payments SET status='timed_out',failure_reason=$2 WHERE id=$1 AND status='processing'", [
+        id,
+        reason,
+      ]),
     );
-    logger.error('[vendor-payments] outcome unknown', { vendorPaymentId: id });
+    logger.error('[vendor-payments] outcome unknown', { vendorPaymentId: id, reason });
   }
 }
