@@ -586,6 +586,8 @@ export async function initiateB2C(
         OriginatorConversationID: string;
         ResponseCode: string;
         ResponseDescription: string;
+        errorCode?: string;
+        errorMessage?: string;
       }>(
         `/mpesa/b2c/${version}/paymentrequest`,
         {
@@ -611,8 +613,8 @@ export async function initiateB2C(
     originatorId: origId,
     conversationId: data.ConversationID,
     originatorConversationId: data.OriginatorConversationID,
-    responseCode: data.ResponseCode,
-    responseDescription: data.ResponseDescription,
+    responseCode: data.errorCode ?? data.ResponseCode,
+    responseDescription: data.errorMessage ?? data.ResponseDescription,
   };
 }
 
@@ -758,6 +760,8 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
         OriginatorConversationID: string;
         ResponseCode: string;
         ResponseDescription: string;
+        errorCode?: string;
+        errorMessage?: string;
       }>('/mpesa/b2b/v1/paymentrequest', payload),
     1,
   );
@@ -766,8 +770,8 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
     originatorId: origId,
     conversationId: data.ConversationID,
     originatorConversationId: data.OriginatorConversationID,
-    responseCode: data.ResponseCode,
-    responseDescription: data.ResponseDescription,
+    responseCode: data.errorCode ?? data.ResponseCode,
+    responseDescription: data.errorMessage ?? data.ResponseDescription,
   };
 }
 
