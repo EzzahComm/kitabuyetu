@@ -171,7 +171,7 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   const isMpesaCallback =
     pathname.startsWith('/api/v1/mpesa/callback') ||
     (req.method === 'POST' &&
-      pathname === '/api/v1/mpesa/b2b' &&
+      (pathname === '/api/v1/mpesa/b2b' || pathname === '/api/v1/mpesa/balance') &&
       ['result', 'timeout'].includes(req.nextUrl.searchParams.get('type') ?? '')) ||
     (req.method === 'POST' &&
       pathname === '/api/v1/mpesa/b2c' &&

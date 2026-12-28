@@ -136,3 +136,15 @@ describe('proxy: rate limiting keyed by user, not shared IP', () => {
     expect(res.status).not.toBe(429);
   });
 });
+
+it.each([
+  ['POST', '?type=result', 200],
+  ['POST', '?type=timeout', 200],
+  ['POST', '', 401],
+  ['POST', '?type=other', 401],
+  ['GET', '?type=result', 401],
+  ['GET', '', 401],
+] as const)('balance routing %s %s returns %i', async (method, query, status) => {
+  const req = new NextRequest('http://localhost/api/v1/mpesa/balance' + query, { method });
+  expect((await proxy(req)).status).toBe(status);
+});

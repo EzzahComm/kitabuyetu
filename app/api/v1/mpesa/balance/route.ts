@@ -41,13 +41,15 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     after(() => {
-      withAdminDb((db) =>
+      return withAdminDb((db) =>
         db.query(
           `INSERT INTO mpesa_callbacks (callback_type, caller_ip, body)
            VALUES ($1,$2,$3)`,
           [`balance_${type}`, ip, JSON.stringify(body)],
         ),
-      ).catch(() => {});
+      ).catch(() => {
+        logger.error('[balance callback] audit write failed');
+      });
     });
 
     after(async () => {
