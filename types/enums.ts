@@ -9,7 +9,7 @@ export type PlanType = 'starter' | 'growth' | 'premium' | 'enterprise';
  * scoped *within* a product, which is why the three tables below are keyed by
  * (product, plan) rather than by plan alone.
  */
-export type SubscriptionProduct = 'kitabu_yetu' | 'chama_reminder' | 'changisha';
+export type SubscriptionProduct = 'kitabu_yetu' | 'chama_reminder' | 'changisha' | 'welfare_yetu';
 export type SubscriptionStatus = 'active' | 'expired' | 'cancelled' | 'suspended' | 'trial';
 
 export const DEFAULT_PRODUCT: SubscriptionProduct = 'kitabu_yetu';
@@ -18,6 +18,7 @@ export const DEFAULT_PRODUCT: SubscriptionProduct = 'kitabu_yetu';
 export const PRODUCT_LABEL: Record<SubscriptionProduct, string> = {
   kitabu_yetu: 'Kitabu Yetu',
   chama_reminder: 'Chama Reminder',
+  welfare_yetu: 'Welfare Yetu',
   changisha: 'Changi$ha',
 };
 export type ContributionStatus = 'pending' | 'completed' | 'failed' | 'cancelled' | 'overdue';
@@ -152,6 +153,7 @@ const EVERY_PLAN = <T>(value: T): Record<PlanType, T> => ({
 export const PLAN_FEATURES: Record<SubscriptionProduct, Record<PlanType, PlanFeatures>> = {
   kitabu_yetu: EVERY_PLAN(ALL_FEATURES),
   chama_reminder: EVERY_PLAN(ALL_FEATURES),
+  welfare_yetu: EVERY_PLAN(ALL_FEATURES),
   changisha: EVERY_PLAN(ALL_FEATURES),
 };
 
@@ -201,6 +203,7 @@ export const CHANGISHA_PRICING = {
 } as const;
 
 export const PLAN_MONTHLY_FEES: Record<SubscriptionProduct, Record<PlanType, number>> = {
+  welfare_yetu: { starter: 150, growth: 300, premium: 500, enterprise: 0 },
   kitabu_yetu: {
     starter: 150,
     growth: 300,
@@ -271,6 +274,7 @@ export const BILLING_CYCLE_LABELS: Record<BillingCycle, string> = {
  * a bespoke figure; a real enterprise allowance is set per account.
  */
 export const PLAN_SMS_ALLOWANCE: Record<SubscriptionProduct, Record<PlanType, number>> = {
+  welfare_yetu: { starter: 100, growth: 200, premium: 300, enterprise: 300 },
   kitabu_yetu: {
     starter: 100,
     growth: 200,
@@ -338,6 +342,15 @@ export const PLAN_COPY: Record<SubscriptionProduct, { type: PlanType; label: str
       features: ['All Premium features', 'Custom sender ID', 'Dedicated support'],
     },
   ],
+  welfare_yetu: (['starter', 'growth', 'premium'] as const).map((type, i) => ({
+    type,
+    label: ['Starter', 'Growth', 'Premium'][i],
+    features: [
+      'Welfare schemes and appeals',
+      'Member statements',
+      String(PLAN_SMS_ALLOWANCE.welfare_yetu[type]) + ' SMS included',
+    ],
+  })),
   changisha: [
     {
       type: 'starter',

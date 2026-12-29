@@ -28,6 +28,16 @@ export default function ProductsPage() {
           Compare plans →
         </Link>
       </p>
+      <section className="mx-auto max-w-3xl px-6 py-12 text-center">
+        <h2 className="text-3xl font-semibold">Welfare Yetu</h2>
+        <p className="my-4">
+          Run a dedicated welfare fund. Track confirmed contributions, nominate family members and see how much remains
+          available after approvals.
+        </p>
+        <Link className="font-semibold text-brand-600 underline" href="/welfare-yetu">
+          Explore Welfare Yetu →
+        </Link>
+      </section>
       <CallbackSection />
     </PageShell>
   );

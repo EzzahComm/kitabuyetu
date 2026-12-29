@@ -1,34 +1,44 @@
+import { hasPermission } from '@/lib/auth/permissions';
+import { schemeFilter } from '@/lib/welfare/schemes';
 export const dynamic = 'force-dynamic';
+import { z } from 'zod/v3';
 import { NextRequest } from 'next/server';
-import { withPermission } from '@/lib/auth/middleware';
+import { withWelfareAccess } from '@/lib/auth/welfare-access';
 import { welfareService, RecordWelfarePoolSchema } from '@/lib/services/welfare.service';
 import { ok, created } from '@/lib/utils/response';
 
 export async function GET(req: NextRequest): Promise<Response> {
-  return withPermission(req, 'welfare.view', async (auth) => {
+  return withWelfareAccess(req, 'welfare.view', async (auth) => {
     const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role };
     const { searchParams } = req.nextUrl;
-    // contributions is opt-in: no current caller (dashboard or /welfare)
-    // reads it — confirmed by a whole-repo grep — so the paginated items
-    // query and its separate unbounded COUNT(*) only run when explicitly
-    // asked for (docs/audits/optimization-2026-09).
+    const schemeId = schemeFilter.optional().parse(searchParams.get('schemeId') ?? undefined);
     const includeContributions = searchParams.get('includeContributions') === 'true';
-    const page = Number(searchParams.get('page') ?? 1);
-    const limit = Number(searchParams.get('limit') ?? 20);
+    const page = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1000000)
+      .parse(searchParams.get('page') ?? 1);
+    const limit = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .parse(searchParams.get('limit') ?? 20);
 
     if (!includeContributions) {
-      return ok({ summary: await welfareService.getPoolSummary(ctx) });
+      return ok({ summary: await welfareService.getPoolSummary(ctx, schemeId) });
     }
     const [summary, contributions] = await Promise.all([
-      welfareService.getPoolSummary(ctx),
-      welfareService.listPoolContributions(ctx, { page, limit }),
+      welfareService.getPoolSummary(ctx, schemeId),
+      welfareService.listPoolContributions(ctx, { page, limit, schemeId }, hasPermission(auth, 'welfare.manage')),
     ]);
     return ok({ summary, contributions });
   });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {
-  return withPermission(req, 'welfare.manage', async (auth) => {
+  return withWelfareAccess(req, 'welfare.manage', async (auth) => {
     const body = await req.json();
     const input = RecordWelfarePoolSchema.parse(body);
     const ctx = { userId: auth.userId, groupId: auth.groupId, role: auth.role };

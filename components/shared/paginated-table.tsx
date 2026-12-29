@@ -37,6 +37,7 @@ export interface PaginatedTableColumn<T> {
 interface PaginatedTableProps<T> {
   data?: { items: T[]; total: number; page: number; pageSize: number; totalPages: number } | null;
   isLoading: boolean;
+  stackOnMobile?: boolean;
   columns: PaginatedTableColumn<T>[];
   onPageChange: (page: number) => void;
   emptyMessage?: string;
@@ -69,6 +70,7 @@ export function PaginatedTable<T extends { id: string }>({
   data,
   isLoading,
   columns,
+  stackOnMobile,
   onPageChange,
   emptyMessage = 'No data found',
   emptyIcon,
@@ -106,7 +108,13 @@ export function PaginatedTable<T extends { id: string }>({
   return (
     <div className="space-y-4">
       <div className="rounded-md border overflow-x-auto">
-        <table className="w-full text-sm">
+        <table
+          className={
+            stackOnMobile
+              ? 'w-full text-sm max-md:block max-md:[&_tbody]:block max-md:[&_tr]:block max-md:[&_tr]:py-2 max-md:[&_td]:flex max-md:[&_td]:justify-between max-md:[&_td]:gap-3 max-md:[&_td]:py-1 max-md:[&_td]:wrap-anywhere max-md:[&_td:empty]:hidden max-md:[&_thead]:sr-only'
+              : 'w-full text-sm'
+          }
+        >
           <thead className="bg-muted/50">
             <tr>
               {columns.map((col) => (
@@ -150,6 +158,11 @@ export function PaginatedTable<T extends { id: string }>({
                       key={col.key}
                       className={`px-4 py-3 ${col.hideBelow ? HIDE_BELOW[col.hideBelow] : ''} ${col.className ?? ''}`}
                     >
+                      {stackOnMobile && col.header && (
+                        <span aria-hidden="true" className="shrink-0 text-muted-foreground md:hidden">
+                          {col.header}
+                        </span>
+                      )}
                       {col.render
                         ? col.render(row)
                         : String((row as unknown as Record<string, unknown>)[col.key] ?? '')}

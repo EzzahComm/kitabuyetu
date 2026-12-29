@@ -23,8 +23,12 @@ const SMS_TOPUP_PRESETS = [500, 1000, 2500, 5000];
 const LOW_SMS_CREDITS_THRESHOLD = 50;
 
 export default function BillingPage() {
-  const { has } = useEntitlements();
-  const subscribed = has('kitabu_yetu');
+  const { has, workspaceModules } = useEntitlements();
+  const product =
+    workspaceModules?.length === 1 && workspaceModules[0] === 'welfare' && !has('kitabu_yetu')
+      ? 'welfare_yetu'
+      : 'kitabu_yetu';
+  const subscribed = has('kitabu_yetu') || has('welfare_yetu');
   const canManageBilling = useHasPermission('billing.manage');
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -69,8 +73,8 @@ export default function BillingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Billing"
-        description={useCurrentPlanSummary('kitabu_yetu')}
+        title={product === 'welfare_yetu' ? 'Welfare Yetu billing' : 'Billing'}
+        description={useCurrentPlanSummary(product)}
         actions={
           canManageBilling ? (
             <Button asChild variant="outline">
@@ -80,27 +84,31 @@ export default function BillingPage() {
         }
       />
 
-      <PlanPurchase product="kitabu_yetu" />
+      <PlanPurchase product={product} />
 
       {subscribed && (
         <>
-          <Button asChild variant="outline">
-            <a href="/communications">Communications wallet</a>
-          </Button>
-          <Card>
-            <CardHeader>
-              <CardTitle>Changi$ha fundraising</CardTitle>
-              <CardDescription>
-                Run public fundraising campaigns for your group. A Changi$ha plan is needed to create or launch a
-                campaign.
-              </CardDescription>
-            </CardHeader>
-            <CardFooter>
+          {product === 'kitabu_yetu' && (
+            <>
               <Button asChild variant="outline">
-                <Link href="/billing/changisha">View Changi$ha plans</Link>
+                <a href="/communications">Communications wallet</a>
               </Button>
-            </CardFooter>
-          </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Changi$ha fundraising</CardTitle>
+                  <CardDescription>
+                    Run public fundraising campaigns for your group. A Changi$ha plan is needed to create or launch a
+                    campaign.
+                  </CardDescription>
+                </CardHeader>
+                <CardFooter>
+                  <Button asChild variant="outline">
+                    <Link href="/billing/changisha">View Changi$ha plans</Link>
+                  </Button>
+                </CardFooter>
+              </Card>
+            </>
+          )}
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0">

@@ -43,6 +43,7 @@ export interface MemberPayoutSpec {
 }
 
 export interface InitiateDisbursementInput {
+  welfareRequestId?: string;
   loanId?: string;
   /**
    * Group → member disbursement (migration 218). When set, the phone is
@@ -60,6 +61,7 @@ export interface InitiateDisbursementInput {
 }
 
 export interface DisbursementRow {
+  welfare_request_id?: string | null;
   id: string;
   group_id: string;
   loan_id: string | null;
@@ -219,8 +221,8 @@ export const disbursementsService = {
            (idempotency_key, group_id, loan_id, cash_account_id, phone, amount,
             command_id, occasion, status, requires_approval, initiated_by,
             member_id, group_membership_id, payout_purpose, purpose_description, notes,
-            payment_method, payment_reference, initiated_by_role)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+            payment_method, payment_reference, initiated_by_role,welfare_request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
          RETURNING *`,
         [
           input.idempotencyKey,
@@ -242,6 +244,7 @@ export const disbursementsService = {
           input.member?.paymentMethod ?? null,
           null,
           input.member?.initiatorRole ?? null,
+          input.welfareRequestId ?? null,
         ],
       );
       const disbursement = inserted[0];

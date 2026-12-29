@@ -50,6 +50,7 @@ const PURPOSE_LABEL: Record<string, string> = {
 const RESERVING_STATUSES = ['pending_approval', 'awaiting_platform'];
 
 export interface InitiateMemberPayoutInput {
+  welfareRequestId?: string;
   memberId: string;
   amount: number;
   purpose: PayoutPurpose;
@@ -193,6 +194,7 @@ export const memberPayoutsService = {
     }
 
     const row = await disbursementsService.initiateDisbursement(ctx, {
+      welfareRequestId: input.welfareRequestId,
       member: {
         memberId: input.memberId,
         purpose: input.purpose,
@@ -216,6 +218,9 @@ export const memberPayoutsService = {
     return withTransaction(ctx, async (db) => {
       const prior = await lockMemberPayout(db, id, ctx.groupId, ['pending_approval']);
       await requireOffice(db, ctx, ['treasurer'], 'approve a member disbursement');
+      if (prior.welfare_request_id && prior.member_id === ctx.userId) {
+        throw new ForbiddenError('A different treasurer must approve your welfare payout.');
+      }
       const recipient = await resolveMemberPayoutRecipient(db, ctx.groupId, prior.member_id as string);
       if (!recipient) throw new ValidationError('The recipient is no longer an active member of this group');
 
@@ -501,11 +506,12 @@ export async function postMemberPayoutJournal(
     payment_method: string | null;
     amount: string;
     initiated_by: string;
+    welfare_request_id: string | null;
     journal_entry_id: string | null;
     reference: string;
   }>(
     `SELECT id, group_id, member_id, group_membership_id, payout_purpose, purpose_description, payment_method,
-            amount, initiated_by, journal_entry_id, reference
+            amount, initiated_by, journal_entry_id, reference,welfare_request_id
      FROM   disbursement_requests
      WHERE  id = $1
      FOR UPDATE`,
@@ -523,7 +529,14 @@ export async function postMemberPayoutJournal(
 
   const template = await resolvePostingTemplate(db, 'member_payout', { groupId: row.group_id });
   const post = async (charge: number) => {
-    const lines = buildTemplateLines(template, { amount, charge });
+    const lines = row.welfare_request_id
+      ? [
+          ...buildTemplateLines(await resolvePostingTemplate(db, 'welfare_disbursement', { groupId: row.group_id }), {
+            amount,
+          }),
+          ...buildTemplateLines(template, { amount: 0, charge }),
+        ]
+      : buildTemplateLines(template, { amount, charge });
     return postSystemJournal(db, row.group_id, row.initiated_by, description, lines, {
       reference: row.reference,
       memberId: row.member_id as string,

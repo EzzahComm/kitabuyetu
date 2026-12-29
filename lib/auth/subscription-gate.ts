@@ -90,6 +90,7 @@ export const ENTITLEMENT_RULES: ReadonlyArray<readonly [string, RouteEntitlement
   // than chama_reminder-scoped on purpose: a Kitabu Yetu group must keep its
   // member list and SMS Centre, and birthday SMS has been a platform-wide job
   // since Phase 1, so its views belong to both products.
+  ['/api/v1/welfare', 'welfare_yetu'],
   ['/api/v1/members', 'any'],
   ['/api/v1/sms', 'any'],
 ];
@@ -157,7 +158,9 @@ async function loadActiveProducts(groupId: string): Promise<Set<SubscriptionProd
  * which is why it hangs off withAuth instead.
  */
 export async function assertSubscriptionActive(req: NextRequest, auth: AuthContext): Promise<void> {
-  return assertEntitlement(auth, requiredEntitlement(req.nextUrl.pathname));
+  const path = req.nextUrl.pathname;
+
+  return assertEntitlement(auth, requiredEntitlement(path));
 }
 
 export async function assertEntitlement(auth: AuthContext, required: RouteEntitlement): Promise<void> {
@@ -167,9 +170,12 @@ export async function assertEntitlement(auth: AuthContext, required: RouteEntitl
   // Changi$ha is an add-on to a group's own product: holding it alone does not open the member list or
   // SMS Centre, so 'any' means any CORE product.
   const holdsCore = (products: ReadonlySet<SubscriptionProduct>): boolean =>
-    products.has('kitabu_yetu') || products.has('chama_reminder');
+    products.has('kitabu_yetu') || products.has('chama_reminder') || products.has('welfare_yetu');
   const satisfies = (products: ReadonlySet<SubscriptionProduct>): boolean =>
-    products.size > 0 && (required === 'any' ? holdsCore(products) : products.has(required));
+    products.size > 0 &&
+    (required === 'any'
+      ? holdsCore(products)
+      : products.has(required) || (required === 'welfare_yetu' && products.has('kitabu_yetu')));
 
   const products = await loadActiveProducts(auth.groupId);
 

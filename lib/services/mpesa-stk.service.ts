@@ -51,6 +51,7 @@ export interface StkPushParams {
   groupId: string;
   invoiceId?: string;
   purpose?: string;
+  welfareSchemeId?: string;
   initiatedBy?: string;
   /** Required when purpose = 'subscription' — the callback activates these. */
   planType?: PlanType;
@@ -151,8 +152,8 @@ export async function initiateSTKPush(params: StkPushParams): Promise<StkPushRes
          (group_id, mpesa_transaction_id, checkout_request_id, merchant_request_id,
           phone, amount, account_reference, description, purpose,
           status, invoice_id, initiated_by, plan_type, product, billing_cycle,
-          campaign_id, donor_name, donor_message, is_anonymous)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12,$13,$14,$15,$16,$17,$18)
+          campaign_id, donor_name, donor_message, is_anonymous,welfare_scheme_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        ON CONFLICT (checkout_request_id) DO NOTHING
        RETURNING id`,
       [
@@ -174,6 +175,7 @@ export async function initiateSTKPush(params: StkPushParams): Promise<StkPushRes
         params.donorName ?? null,
         params.donorMessage ?? null,
         params.isAnonymous ?? null,
+        params.welfareSchemeId ?? null,
       ],
     );
     const stkId = stkRows[0]?.id ?? null;
@@ -566,7 +568,7 @@ export async function handleSTKCallback(
     const { rows: stkRows } = await db.query<StkRequestRow>(
       `SELECT id, group_id, purpose, invoice_id, loan_repayment_id,
               account_reference, amount, plan_type, product, billing_cycle,
-              campaign_id, donor_name, donor_message, is_anonymous
+              campaign_id, donor_name, donor_message, is_anonymous,welfare_scheme_id,initiated_by
        FROM   mpesa_stk_requests
        WHERE  checkout_request_id=$1
        FOR UPDATE`,
@@ -847,6 +849,16 @@ async function fulfilStkCallback(db: PoolClient, stkReq: StkRequestRow, in_: Ful
   }
 
   // Contribution — look up member by phone in the group
+  if (stkReq.purpose === 'welfare') {
+    const { settleCollection } = await import('./welfare-operations.service');
+    if (
+      !workspaceAllowsPayment(await readPaymentWorkspace(db, stkReq.group_id), 'welfare') ||
+      !(await settleCollection(db, stkReq, in_))
+    ) {
+      await routeToUnrouted(db, stkReq, in_, { reason: 'other', candidateGroupId: stkReq.group_id });
+    }
+    return;
+  }
   if (stkReq.purpose === 'contribution') {
     await applyContributionFromSTK(db, stkReq, in_);
     return;

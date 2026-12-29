@@ -209,6 +209,9 @@ export async function handleJob(job: Job): Promise<HandlerResult> {
       return handleLoanDueAlerts(job);
 
     case 'notify_contribution_reminders':
+      await import('@/lib/services/welfare-reminders')
+        .then((m) => m.remindWelfare(job.id))
+        .catch(() => logger.warn('[welfare] Reminder scan unavailable'));
       return handleContributionReminders(job);
 
     case 'notify_weekly_savings_update':
@@ -977,7 +980,7 @@ async function handleContributionReminders(job: Job): Promise<HandlerResult> {
               date_trunc('month', COALESCE(make_date(period_year, period_month, 1), created_at::date)) AS month_start,
               SUM(amount) AS paid
          FROM welfare_pool_contributions
-        WHERE group_id IN (SELECT group_id FROM plans)
+        WHERE scheme_id IS NULL AND group_id IN (SELECT group_id FROM plans)
           AND created_at >= date_trunc('month', CURRENT_DATE) - INTERVAL '25 months'
         GROUP BY 1, 2, 3
      ),

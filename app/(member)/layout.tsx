@@ -1,6 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { useEntitlements } from '@/hooks/use-entitlements';
+import { isWelfareOnly } from '@/lib/groups/workspace';
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { Bell, LayoutDashboard } from 'lucide-react';
 import { MemberBottomNav } from '@/components/member/bottom-nav';
@@ -23,11 +26,17 @@ import { useUnreadNotificationCount } from '@/hooks/use-member';
  */
 export default function MemberLayout({ children }: { children: React.ReactNode }) {
   useApiClientAuth('/login');
-  const { user, isLoading, isBackoffice } = useTenantShellGuard();
+  const entitlements = useEntitlements();
+  const pathname = usePathname();
+  const welfareHome =
+    pathname === '/me' &&
+    (entitlements.has('kitabu_yetu') || entitlements.has('welfare_yetu')) &&
+    isWelfareOnly(entitlements.workspaceModules);
+  const { user, isLoading, isBackoffice } = useTenantShellGuard(welfareHome ? '/welfare' : null);
 
   const { data: unreadCount } = useUnreadNotificationCount({ enabled: !isLoading && !!user && !isBackoffice });
 
-  if (isLoading) {
+  if (isLoading || entitlements.isLoading || welfareHome) {
     return (
       <div className="min-h-dvh flex items-center justify-center">
         <div

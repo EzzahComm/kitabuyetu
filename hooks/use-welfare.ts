@@ -12,6 +12,12 @@ import type { PaginatedResult } from '@/types/db.types';
 const BASE = '/welfare';
 
 export interface WelfareRequestRow {
+  payout_status: string | null;
+  approvals_required: number;
+  voted: boolean;
+  proposed_amount: string | null;
+  beneficiary_id: string | null;
+  beneficiary_name: string | null;
   id: string;
   member_id: string;
   request_type: string;
@@ -39,12 +45,35 @@ export type WelfarePoolSummary = Awaited<ReturnType<typeof welfareService.getPoo
 
 export interface WelfarePoolResponse {
   summary: WelfarePoolSummary;
-  /**
-   * Opt-in only (?includeContributions=true) — omitted by default since no
-   * caller reads it (confirmed by a whole-repo grep,
-   * docs/audits/optimization-2026-09). Not modeled precisely if present.
-   */
-  contributions?: unknown;
+  contributions?: {
+    items: {
+      confirmed: boolean;
+      id: string;
+      member_name: string;
+      amount: string;
+      created_at: string;
+      mpesa_receipt_number: string | null;
+    }[];
+    totalPages: number;
+    total: number;
+  };
+}
+
+export function useWelfareHistory(
+  groupId: string,
+  memberId: string,
+  page: number,
+  schemeId: string | undefined,
+  manage = false,
+) {
+  return useQuery({
+    queryKey: ['welfare', 'history', groupId, memberId, page, schemeId, manage],
+    queryFn: () =>
+      api.get<WelfarePoolResponse>(
+        `${BASE}/pool?includeContributions=true&page=${page}&limit=10${schemeId ? '&schemeId=' + schemeId : ''}`,
+      ),
+    enabled: Boolean(groupId && memberId && page),
+  });
 }
 
 export const welfareKeys = {
@@ -54,9 +83,9 @@ export const welfareKeys = {
   pool: ['welfare', 'pool'] as const,
 };
 
-export function useWelfareRequests(params?: Record<string, unknown>, opts?: { enabled?: boolean }) {
+export function useWelfareRequests(params?: Record<string, unknown>, opts?: { enabled?: boolean; scope?: string }) {
   return useQuery({
-    queryKey: welfareKeys.list(params),
+    queryKey: [...welfareKeys.list(params), opts?.scope],
     queryFn: () => api.get<PaginatedResult<WelfareRequestRow>>(`${BASE}${buildQuery(params ?? {})}`),
     enabled: opts?.enabled,
   });
@@ -83,16 +112,16 @@ export function useReviewWelfareRequest(id: string) {
   return useMutation({
     mutationFn: (body: ReviewWelfareRequestPayload) => api.patch<WelfareRequestRow>(`${BASE}/${id}`, body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: welfareKeys.list() });
-      qc.invalidateQueries({ queryKey: welfareKeys.detail(id) });
+      return qc.invalidateQueries({ queryKey: welfareKeys.all });
     },
   });
 }
 
-export function useWelfarePool(opts?: { enabled?: boolean }) {
+export function useWelfarePool(opts?: { enabled?: boolean; schemeId?: string; groupId?: string }) {
   return useQuery({
-    queryKey: welfareKeys.pool,
-    queryFn: () => api.get<WelfarePoolResponse>(`${BASE}/pool`),
+    queryKey: [...welfareKeys.pool, opts?.groupId, opts?.schemeId],
+    queryFn: () =>
+      api.get<WelfarePoolResponse>(`${BASE}/pool${buildQuery(opts?.schemeId ? { schemeId: opts.schemeId } : {})}`),
     enabled: opts?.enabled,
   });
 }

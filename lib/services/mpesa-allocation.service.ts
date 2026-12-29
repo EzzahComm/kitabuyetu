@@ -31,6 +31,8 @@ import {
 import type { PaymentAccountHit } from './mpesa-payment-accounts.service';
 
 export interface StkRequestRow {
+  welfare_scheme_id?: string | null;
+  initiated_by?: string | null;
   id: string;
   group_id: string;
   purpose: string | null;
@@ -468,8 +470,15 @@ async function applyWelfareFromC2B(db: PoolClient, args: DispatchArgs): Promise<
     )
     .catch(() => {});
 
-  // Parity note: the manual welfare-recording path posts no journal either;
-  // welfare ledger integration is tracked with the welfare module itself.
+  await postTemplatedJournal(
+    db,
+    args.groupId,
+    null,
+    'welfare_pool_contribution',
+    'Welfare contribution',
+    { amount: fulfil.amount },
+    { memberId: args.memberId, reference: fulfil.receipt, isTest: IS_SANDBOX },
+  );
   await markSpineAllocated(db, fulfil.receipt, {
     isThirdParty: !!args.thirdPartyPhone,
     detail: {

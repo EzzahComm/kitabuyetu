@@ -85,6 +85,7 @@ export type WorkspaceRequirement = WorkspaceModule | readonly WorkspaceModule[] 
 export function requiredWorkspaceModule(pathname: string): WorkspaceRequirement | null {
   const [, api, version, area, endpoint] = pathname.split('/');
   if (api !== 'api' || version !== 'v1' || !area || coreApi.has(area)) return null;
+  if (area === 'sms' && endpoint === 'credits') return ['outreach', 'welfare'];
   if (area === 'contributions' && endpoint === 'plan') return ['savings', 'welfare'];
   if (area === 'groups') {
     return endpoint === 'programs' || endpoint === 'program-invitations' ? 'programs' : null;
@@ -104,4 +105,8 @@ export function requiredWorkspaceModule(pathname: string): WorkspaceRequirement 
     return 'savings';
   }
   return Object.hasOwn(uiModules, area) ? uiModules[area] : 'unavailable';
+}
+
+export function isWelfareOnly(modules: WorkspaceModules) {
+  return modules?.length === 1 && modules[0] === 'welfare';
 }

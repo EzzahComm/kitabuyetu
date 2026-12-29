@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState, useEffect } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod/v3';
@@ -37,6 +37,14 @@ type FormValues = z.infer<typeof schema>;
 const REMEMBERED_IDENTIFIER_KEY = 'ky_remembered_identifier';
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<p>Loading sign in…</p>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+function LoginForm() {
+  const welfare = useSearchParams().get('product') === 'welfare';
   const router = useRouter();
   const { login, user } = useAuth();
   const { toast } = useToast();
@@ -222,7 +230,10 @@ export default function LoginPage() {
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="text-brand-700 hover:underline font-medium">
+          <Link
+            href={welfare ? '/register?product=welfare' : '/register'}
+            className="text-brand-700 hover:underline font-medium"
+          >
             Register your group
           </Link>
         </p>

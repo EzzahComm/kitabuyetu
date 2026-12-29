@@ -31,8 +31,11 @@ async function claim(): Promise<TemplateRequest | false | null> {
       await db.query(`select i.id,i.wallet_id,i.member_id,q.group_id,q.actor,q.scheduled_at,q.parameters,q.template_id,q.sponsor_id,
  gm.role,q.quantity,q.unit_cents,q.cost_mills,q.recipients,r.expires_at,i.deadline,
  exists(select 1 from subscriptions s join groups g on g.id=s.group_id where s.group_id=q.group_id
- and (g.workspace_modules is null or 'outreach'=any(g.workspace_modules))
- and s.status in ('active','trial') AND ${inSubscriptionWindow} and s.product='kitabu_yetu') entitled
+ and s.status in ('active','trial') AND ${inSubscriptionWindow}
+ and ((s.product='kitabu_yetu' and (g.workspace_modules is null or 'outreach'=any(g.workspace_modules)))
+ or (s.product in ('kitabu_yetu','welfare_yetu') and (g.workspace_modules is null or 'welfare'=any(g.workspace_modules))
+ and exists(select 1 from welfare_reminder_claims wc join welfare_schemes ws on ws.id=wc.scheme_id
+ where wc.quote_id=q.id and ws.group_id=q.group_id and ws.reminder_actor=q.actor and ws.reminder_channel='whatsapp' and ws.reminder_template=q.template_id)))) entitled
  from communications.intents i join communications.quotes q on q.id=i.quote_id
  join communications.rates r on r.id=q.rate_id join group_members gm on gm.group_id=q.group_id and gm.member_id=q.actor
  where i.dispatch='queued' and i.billing='reserved' and i.run_at<=now() order by i.run_at,i.id limit 1 for update of i skip locked`);

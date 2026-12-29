@@ -187,7 +187,15 @@ function RegisterForm() {
   // the server's own enum does the same.
   const product: SubscriptionProduct =
     searchParams.get('product') === 'chama_reminder' ? 'chama_reminder' : 'kitabu_yetu';
-  const copy = PRODUCT_COPY[product];
+  const welfareOnly = searchParams.get('product') === 'welfare';
+  const copy = welfareOnly
+    ? {
+        title: 'Start with Welfare Yetu',
+        subtitle:
+          'Set up a welfare fund with members, contributions and support requests. Choose a Welfare Yetu subscription after verification.',
+        cta: 'Create welfare group',
+      }
+    : PRODUCT_COPY[product];
 
   const {
     register,
@@ -200,7 +208,8 @@ function RegisterForm() {
   });
 
   const isGovernmentRegistered = useWatch({ control, name: 'isGovernmentRegistered' });
-  const [workspaceModules, setWorkspaceModules] = useState<WorkspaceModules>(null);
+  const [selectedModules, setWorkspaceModules] = useState<WorkspaceModules>(null);
+  const workspaceModules: WorkspaceModules = welfareOnly ? ['welfare'] : selectedModules;
 
   useEffect(() => {
     configureApiClient({ getToken: () => null, onUnauthorized: () => {} });
@@ -255,7 +264,11 @@ function RegisterForm() {
       // The Membership Number is the member's payment account number — the
       // only payment identifier we ever show (payment architecture §1.1).
       toast({
-        title: product === 'chama_reminder' ? 'Welcome to Chama Reminder!' : 'Welcome to Kitabu Yetu!',
+        title: welfareOnly
+          ? 'Welcome to Welfare Yetu!'
+          : product === 'chama_reminder'
+            ? 'Welcome to Chama Reminder!'
+            : 'Welcome to Kitabu Yetu!',
         description:
           `Your group is ${data.groupCode ?? 'created'}.` +
           (data.membershipNo ? ` Your account number: ${formatMembershipNo(data.membershipNo)}.` : ''),
@@ -292,7 +305,7 @@ function RegisterForm() {
           description: (
             <>
               If your last attempt showed an error, your group may already have been created —{' '}
-              <Link href="/login" className="underline">
+              <Link href={welfareOnly ? '/login?product=welfare' : '/login'} className="underline">
                 log in
               </Link>{' '}
               to check and finish verifying it. Already have a different group? Log in and use &ldquo;Create another
@@ -371,7 +384,9 @@ function RegisterForm() {
             </div>
           </div>
 
-          {product === 'kitabu_yetu' && <WorkspaceFields onChange={setWorkspaceModules} value={workspaceModules} />}
+          {product === 'kitabu_yetu' && !welfareOnly && (
+            <WorkspaceFields onChange={setWorkspaceModules} value={workspaceModules} />
+          )}
 
           {/* ─── Government registration (optional — never blocks sign-up) ─── */}
           <GroupRegistrationFields
@@ -646,13 +661,16 @@ function RegisterForm() {
           </div>
 
           <Button type="submit" className="w-full mt-5" loading={isSubmitting}>
-            Create group
+            {copy.cta}
           </Button>
         </form>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{' '}
-          <Link href="/login" className="text-brand-700 hover:underline font-medium">
+          <Link
+            href={welfareOnly ? '/login?product=welfare' : '/login'}
+            className="text-brand-700 hover:underline font-medium"
+          >
             Sign in
           </Link>
         </p>

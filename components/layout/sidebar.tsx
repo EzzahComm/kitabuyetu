@@ -1,4 +1,5 @@
 'use client';
+import { isWelfareOnly } from '@/lib/groups/workspace';
 
 import { workspaceNavLabel, type WorkspaceTemplateId } from '@/lib/groups/workspace-templates';
 import { canUseWorkspacePage, type WorkspaceModules } from '@/lib/groups/workspace';
@@ -196,8 +197,16 @@ export function Sidebar({ open, onClose, workspaceModules, templateId }: Sidebar
       sections={sections}
       isActive={isActive}
       logo={() => (
-        <Link href="/dashboard" className="flex items-center gap-2 min-w-0" aria-label="Kitabu Yetu dashboard">
-          <BrandLockup size={28} tone="dark" />
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-2 min-w-0"
+          aria-label={isWelfareOnly(workspaceModules) ? 'Welfare Yetu dashboard' : 'Kitabu Yetu dashboard'}
+        >
+          {isWelfareOnly(workspaceModules) ? (
+            <span className="text-xl font-semibold text-white">Welfare Yetu</span>
+          ) : (
+            <BrandLockup size={28} tone="dark" />
+          )}
         </Link>
       )}
       preNav={isTenantUser(user) ? <GroupSwitcher /> : null}

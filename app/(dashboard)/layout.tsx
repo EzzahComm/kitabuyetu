@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ChurchServices } from '@/components/groups/church-services';
 import { FocusedDashboard } from '@/components/groups/focused-dashboard';
-import { canUseWorkspacePage } from '@/lib/groups/workspace';
+import { canUseWorkspacePage, isWelfareOnly } from '@/lib/groups/workspace';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopBar } from '@/components/layout/topbar';
 import { CommandPalette } from '@/components/layout/command-palette';
@@ -40,13 +40,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // legitimate Kitabu Yetu user.
   const billing = pathname === '/billing' || pathname.startsWith('/billing/');
   const redirect =
-    !entitlements.isSuccess || billing || entitlements.has('kitabu_yetu')
+    !entitlements.isSuccess || billing
       ? null
-      : reminderOnly
-        ? '/reminder'
-        : entitlements.awaitingReminderPayment
-          ? '/reminder/subscription'
-          : '/billing';
+      : entitlements.has('kitabu_yetu') || entitlements.has('welfare_yetu')
+        ? (pathname === '/dashboard' && isWelfareOnly(entitlements.workspaceModules)) ||
+          (!entitlements.has('kitabu_yetu') &&
+            !['/welfare', '/members', '/groups', '/profile'].includes('/' + pathname.split('/')[1]))
+          ? '/welfare'
+          : null
+        : reminderOnly
+          ? '/reminder'
+          : entitlements.awaitingReminderPayment
+            ? '/reminder/subscription'
+            : '/billing';
   const { user, isLoading, isBackoffice } = useTenantShellGuard(redirect);
 
   if (isLoading || (user && !isBackoffice && entitlementsLoading)) {
@@ -101,7 +107,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           )}
         </main>
       </div>
-      <CommandPalette />
+      {!isWelfareOnly(workspaceModules) && <CommandPalette />}
     </div>
   );
 }

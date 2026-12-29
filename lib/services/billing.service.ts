@@ -56,7 +56,7 @@ import { clearLowBalanceFlag, clearOrganizationLowBalanceFlag } from './messagin
  * the caller's client so it lands in the same commit as the activation.
  */
 async function ensureChartOfAccounts(client: PoolClient, groupId: string, product: SubscriptionProduct): Promise<void> {
-  if (product !== 'kitabu_yetu') return;
+  if (product !== 'kitabu_yetu' && product !== 'welfare_yetu') return;
   await client.query(`SELECT seed_chart_of_accounts($1)`, [groupId]);
 }
 

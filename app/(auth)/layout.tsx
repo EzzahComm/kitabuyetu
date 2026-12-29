@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { AuthBrand } from './auth-brand';
 import Link from 'next/link';
 import { BrandLockup } from '@/components/branding/BrandLockup';
 
@@ -7,12 +9,16 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1>
-            <Link
-              href="/"
-              className="inline-flex rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <BrandLockup size={72} layout="stacked" tagline />
-            </Link>
+            <Suspense>
+              <AuthBrand>
+                <Link
+                  href="/"
+                  className="inline-flex rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <BrandLockup size={72} layout="stacked" tagline />
+                </Link>
+              </AuthBrand>
+            </Suspense>
           </h1>
         </div>
         {children}

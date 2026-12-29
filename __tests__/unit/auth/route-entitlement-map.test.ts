@@ -211,7 +211,7 @@ describe('route entitlement map', () => {
     ]);
   });
 
-  it('the financial surface stays behind Kitabu Yetu', () => {
+  it('financial routes require the full product except for dedicated welfare routes', () => {
     // The whole reason the map exists: a chama_reminder group has no chart of
     // accounts, so reaching any of these fails deep inside a posting template
     // rather than at the door.
@@ -223,7 +223,7 @@ describe('route entitlement map', () => {
     );
     expect(financial.length).toBeGreaterThan(10);
     for (const route of financial) {
-      expect(requiredEntitlement(route)).toBe(DEFAULT_ENTITLEMENT);
+      expect(requiredEntitlement(route)).toBe(route.split('/')[3] === 'welfare' ? 'welfare_yetu' : DEFAULT_ENTITLEMENT);
     }
   });
 });
