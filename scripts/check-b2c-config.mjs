@@ -8,6 +8,10 @@ console.log(
   JSON.stringify({
     live: e.MPESA_ENV === 'production',
     v1: (e.MPESA_B2C_API_VERSION ?? 'v1') === 'v1',
+    dedicatedOAuth: !!e.MPESA_B2C_CONSUMER_KEY?.trim() && !!e.MPESA_B2C_CONSUMER_SECRET?.trim(),
+    partialDedicatedOAuth:
+      (e.MPESA_B2C_CONSUMER_KEY !== undefined || e.MPESA_B2C_CONSUMER_SECRET !== undefined) &&
+      !(e.MPESA_B2C_CONSUMER_KEY?.trim() && e.MPESA_B2C_CONSUMER_SECRET?.trim()),
     specificSender: !!e.MPESA_B2C_SHORTCODE,
     senderFormat: /^[0-9]{5,10}$/.test(s),
     explicitInitiator: !!n?.trim(),

@@ -14,6 +14,7 @@
  *   C2B v1 Register URLs   POST  /mpesa/c2b/v1/registerurl
  *   C2B v2 Register URLs   POST  /mpesa/c2b/v2/registerurl
  *   B2C                    POST  /mpesa/b2c/{v1,v3}/paymentrequest
+ *   Pochi la Biashara      POST  /mpesa/b2pochi/v1/paymentrequest
  *   B2B (all 3 commandIds) POST  /mpesa/b2b/v1/paymentrequest
  *   Reversal               POST  /mpesa/reversal/v1/request
  *   Transaction Status     POST  /mpesa/transactionstatus/v1/query
@@ -44,6 +45,7 @@ import { logger } from '@/lib/logger';
 import { toMpesaAmount } from '@/lib/utils/currency';
 import { normalizePhone } from '@/lib/utils/phone';
 import { getSecurityCredential } from '@/lib/utils/mpesa-credential';
+import { b2cPaymentOAuthCredentials } from '@/lib/utils/daraja-b2c-oauth';
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 
@@ -180,8 +182,22 @@ async function loadToken(): Promise<string> {
     return cached.token;
   }
 
-  // 3. Fetch fresh token from Safaricom
-  const creds = Buffer.from(`${CONSUMER_KEY}:${CONSUMER_SECRET}`).toString('base64');
+  const entry = await fetchToken(CONSUMER_KEY, CONSUMER_SECRET);
+  _memToken = entry;
+  // Store in Redis with a 60-second safety margin so it expires before we think it does.
+  const cacheTtl = entry.expiresAt - Date.now() - 60_000;
+  if (cacheTtl > 0) {
+    try {
+      await redis.set(REDIS_TOKEN_KEY, JSON.stringify(entry), { px: cacheTtl });
+    } catch {
+      // The in-process token remains usable during Redis outages.
+    }
+  }
+  return entry.token;
+}
+
+async function fetchToken(key: string, secret: string): Promise<TokenEntry> {
+  const creds = Buffer.from(`${key}:${secret}`).toString('base64');
   const { data } = await axios.get<{ access_token: string; expires_in: string }>(
     `${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
     { headers: { Authorization: `Basic ${creds}` }, timeout: 15_000, maxRedirects: 0 },
@@ -197,25 +213,25 @@ async function loadToken(): Promise<string> {
   ) {
     throw new Error('Invalid Daraja OAuth response');
   }
-  const entry: TokenEntry = { token: data.access_token, expiresAt: Date.now() + ttlMs };
+  return { token: data.access_token.trim(), expiresAt: Date.now() + ttlMs };
+}
 
-  _memToken = entry;
-  // Store in Redis with a 60-second safety margin so it expires before we think it does
-  if (ttlMs > 60_000) {
-    try {
-      await redis.set(REDIS_TOKEN_KEY, JSON.stringify(entry), { px: ttlMs - 60_000 });
-    } catch {
-      // The in-process token remains usable during Redis outages.
-    }
-  }
-
-  return entry.token;
+let pendingB2CPaymentToken: Promise<TokenEntry> | undefined;
+async function getB2CPaymentToken(): Promise<string> {
+  const credentials = b2cPaymentOAuthCredentials();
+  if (!credentials) throw new Error('Daraja B2C OAuth requires a complete consumer key and secret pair');
+  // Start a fresh grant for B2C, independent of the shared cache. Coalesce
+  // simultaneous requests on this instance to avoid unnecessary grants.
+  pendingB2CPaymentToken ??= fetchToken(credentials.key, credentials.secret).finally(() => {
+    pendingB2CPaymentToken = undefined;
+  });
+  return (await pendingB2CPaymentToken).token;
 }
 
 // ─── HTTP Client ──────────────────────────────────────────────────────────────
 
-async function makeClient(): Promise<AxiosInstance> {
-  const token = await getAccessToken();
+async function makeClient(scope: 'shared' | 'b2c-payment' = 'shared'): Promise<AxiosInstance> {
+  const token = await (scope === 'b2c-payment' ? getB2CPaymentToken() : getAccessToken());
   return axios.create({
     baseURL: BASE_URL,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -537,9 +553,10 @@ export async function registerC2BUrls(version: C2BApiVersion = 'v2'): Promise<C2
 export interface B2CInput {
   phone: string;
   amount: number;
-  commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment';
+  commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment' | 'BusinessPayToPochi';
   remarks: string;
   occasion?: string;
+  recordRequestId?: (requestId: string) => Promise<void>;
 }
 
 export interface B2CResponse {
@@ -559,6 +576,8 @@ export async function initiateB2C(
     timeoutUrl: string;
   },
 ): Promise<B2CResponse & { originatorId: string }> {
+  const isPochi = input.commandId === 'BusinessPayToPochi';
+  if (pilot && isPochi) throw new Error('Member payout dispatch requires a standard B2C command');
   if (pilot && pilot.environment !== (IS_SANDBOX ? 'sandbox' : 'production')) {
     throw new Error('The payout environment does not match the Daraja client');
   }
@@ -571,14 +590,15 @@ export async function initiateB2C(
   }
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
-  // The member pilot is provisioned for v1. Other rails retain explicit opt-in v3 support.
-  const version = pilot ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
+  // Pochi has a separate v1 product. The member pilot also pins B2C to v1.
+  const version = pilot || isPochi ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
   if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
   const origId = pilot?.requestId ?? (version === 'v3' ? crypto.randomUUID() : originatorId());
   const credential = getSecurityCredential();
   if (!credential?.trim()) throw new Error('Daraja payout initiator credential missing');
-  const c = await makeClient();
+  const c = await makeClient(isPochi ? 'shared' : 'b2c-payment');
 
+  await input.recordRequestId?.(origId);
   const { data } = await withRetry(
     () =>
       c.post<{
@@ -589,7 +609,7 @@ export async function initiateB2C(
         errorCode?: string;
         errorMessage?: string;
       }>(
-        `/mpesa/b2c/${version}/paymentrequest`,
+        isPochi ? '/mpesa/b2pochi/v1/paymentrequest' : `/mpesa/b2c/${version}/paymentrequest`,
         {
           OriginatorConversationID: origId,
           InitiatorName: INITIATOR_NAME,
@@ -601,11 +621,11 @@ export async function initiateB2C(
           Remarks: input.remarks.slice(0, 100),
           QueueTimeOutURL: pilot?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
           ResultURL: pilot?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
-          Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+          ...(!isPochi && { Occasion: (input.occasion ?? input.remarks).slice(0, 100) }),
         },
         ...(pilot ? [{ timeout: 5000 }] : []),
       ),
-    // A lost acknowledgement is not safe to retry for any B2C payment.
+    // A lost acknowledgement is not safe to retry for a phone payout.
     1,
   );
 
@@ -711,6 +731,7 @@ export interface B2BInput {
   accountReference: string;
   remarks: string;
   requester?: string;
+  recordRequestId?: (requestId: string) => Promise<void>;
 }
 
 export interface B2BResponse {
@@ -753,6 +774,7 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
   };
   if (input.requester) payload.Requester = input.requester;
 
+  await input.recordRequestId?.(origId);
   const { data } = await withRetry(
     () =>
       c.post<{

@@ -1,3 +1,4 @@
+import { postHappyDollar } from './happy-dollar.service';
 import { recordInvoiceReceipt } from '@/lib/billing/record-invoice-receipt';
 /**
  * M-Pesa STK Push: initiation, callback handling, and fulfilment. Split out
@@ -52,6 +53,7 @@ export interface StkPushParams {
   invoiceId?: string;
   purpose?: string;
   welfareSchemeId?: string;
+  happyGiftId?: string;
   initiatedBy?: string;
   /** Required when purpose = 'subscription' — the callback activates these. */
   planType?: PlanType;
@@ -229,6 +231,14 @@ export async function initiateSTKPush(params: StkPushParams): Promise<StkPushRes
     );
     const paymentId = payRows[0]?.id ?? null;
 
+    if (params.purpose === 'happy_dollar' || params.purpose === 'rotary_gift') {
+      if (!paymentId || !stkId) throw new ConflictError('Duplicate Happy Dollar checkout.');
+      const link = await db.query(
+        'UPDATE rotary_gifts SET payment_id=$3 WHERE group_id=$1 AND id=$2 AND payment_id IS NULL AND journal_id IS NULL AND amount=$4 AND method=$5',
+        [params.groupId, params.happyGiftId, paymentId, amountStr, 'mpesa'],
+      );
+      if (!link.rowCount) throw new ConflictError('Unbound Happy Dollar payment.');
+    }
     // Audit: payment created
     if (paymentId) {
       await db.query(
@@ -763,7 +773,10 @@ export async function handleSTKCallback(
     }
 
     // 4. Domain-level fulfilment (the new wiring).
-    if (stkReq) {
+    if (stkReq?.purpose === 'happy_dollar' || stkReq?.purpose === 'rotary_gift') {
+      if (!paymentId) throw new ConflictError('Missing Happy Dollar payment.');
+      await postHappyDollar(db, stkReq.group_id, cb.CheckoutRequestID, amount);
+    } else if (stkReq) {
       await fulfilStkCallback(db, stkReq, { receipt, amount, phone, rawBody });
     }
 

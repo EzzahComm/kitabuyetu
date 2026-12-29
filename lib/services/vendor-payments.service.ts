@@ -2,8 +2,8 @@ import { dispatchFailure, providerFailure } from './vendor-payout-error';
 import { assertPayoutReady } from './payout-readiness';
 import { hasCurrentKitabuPlan } from '@/lib/billing/subscription-window';
 /**
- * Vendor payments — a group paying an external supplier via Daraja B2C
- * (phone) or B2B (paybill/till shortcode + account). Same spine as
+ * Vendor payments — a group paying an external supplier via Daraja B2C,
+ * Pochi la Biashara (phone) or B2B (paybill/till shortcode + account). Same spine as
  * settlements.service.ts / disbursements.service.ts: reserve → dual-approve
  * → dispatch outside the transaction → settle on callback.
  *
@@ -24,6 +24,7 @@ import { triggerDisbursementWatchdog } from '@/lib/queue/qstash';
 
 export interface InitiateVendorPaymentInput {
   channel: 'b2c' | 'b2b';
+  payToPochi?: boolean;
   b2bCommand?: B2BCommandId;
   payeeName: string;
   payeePhone?: string;
@@ -39,6 +40,7 @@ export interface VendorPaymentRow {
   id: string;
   group_id: string;
   channel: 'b2c' | 'b2b';
+  pay_to_pochi: boolean;
   b2b_command: B2BCommandId | null;
   payee_name: string;
   payee_phone: string | null;
@@ -61,9 +63,11 @@ export interface VendorPaymentRow {
 }
 
 function assertPhoneVendorPolicy(ctx: TenantContext, amount: number) {
-  if (ctx.role !== 'chairperson') throw new ForbiddenError('Only the group chairperson can make B2C vendor payments');
+  if (ctx.role !== 'chairperson') throw new ForbiddenError('Only the group chairperson can make vendor phone payments');
   if (amount >= VENDOR_B2C_PLATFORM_REVIEW_KES)
-    throw new ValidationError('B2C vendor payments of KES 10,000 or more require Kitabu Yetu review. Contact support.');
+    throw new ValidationError(
+      'Vendor phone payments of KES 10,000 or more require Kitabu Yetu review. Contact support.',
+    );
 }
 
 const DEFAULT_EXPENSE_CODE = '5001';
@@ -79,6 +83,9 @@ export const vendorPaymentsService = {
     // a clean 400 rather than a constraint violation.
     if (input.channel === 'b2c' && !input.payeePhone) {
       throw new ValidationError('A payee phone number is required for a B2C vendor payment');
+    }
+    if (input.payToPochi && input.channel !== 'b2c') {
+      throw new ValidationError('Pochi la Biashara payments require a payee phone number');
     }
     if (input.channel === 'b2b' && (!input.payeeShortcode || !input.payeeAccount)) {
       throw new ValidationError('A payee shortcode and account are required for a B2B vendor payment');
@@ -107,7 +114,7 @@ export const vendorPaymentsService = {
         throw new ValidationError(`Minimum amount is KES ${DEFAULT_MIN_WITHDRAWAL_KES}`);
       }
 
-      assertPayoutReady(input.channel);
+      assertPayoutReady(input.payToPochi ? 'pochi' : input.channel);
 
       // Validate the expense account NOW — see the file header for why this
       // can't wait until the GL posting runs.
@@ -139,8 +146,8 @@ export const vendorPaymentsService = {
       const { rows: inserted } = await db.query<VendorPaymentRow>(
         `INSERT INTO vendor_payments
            (group_id, channel, payee_name, payee_phone, payee_shortcode, payee_account,
-            amount, expense_account_code, description, status, requested_by, idempotency_key, b2b_command)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_approval',$10,$11,$12)
+            amount, expense_account_code, description, status, requested_by, idempotency_key, b2b_command, pay_to_pochi)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_approval',$10,$11,$12,$13)
          RETURNING *`,
         [
           ctx.groupId,
@@ -155,6 +162,7 @@ export const vendorPaymentsService = {
           ctx.userId,
           input.idempotencyKey,
           input.channel === 'b2b' ? (input.b2bCommand ?? 'BusinessPayBill') : null,
+          input.payToPochi ?? false,
         ],
       );
 
@@ -171,6 +179,7 @@ export const vendorPaymentsService = {
           null,
           JSON.stringify({
             channel: input.channel,
+            pay_to_pochi: input.payToPochi ?? false,
             payee_name: input.payeeName,
             amount: input.amount.toFixed(2),
             expense_account_code: expenseCode,
@@ -198,7 +207,7 @@ export const vendorPaymentsService = {
         throw new ValidationError(
           `Reject and recreate this payment for at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings`,
         );
-      assertPayoutReady(prior.channel);
+      assertPayoutReady(prior.pay_to_pochi ? 'pochi' : prior.channel);
       if (prior.channel === 'b2c') {
         assertPhoneVendorPolicy(ctx, Number(prior.amount));
         if (prior.requested_by !== ctx.userId)
@@ -368,6 +377,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
       group_id: string;
       amount: string;
       channel: 'b2c' | 'b2b';
+      pay_to_pochi: boolean;
       b2b_command: B2BCommandId | null;
       payee_name: string;
       payee_phone: string | null;
@@ -378,7 +388,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
        SET    status = 'processing'
        WHERE  id = $1 AND status = 'approved' AND amount >= $2 AND amount = trunc(amount) AND (channel <> 'b2c' OR amount < $3) AND ${hasCurrentKitabuPlan('vendor_payments.group_id')}
        RETURNING id, group_id, amount, channel, payee_name, payee_phone,
-                 payee_shortcode, payee_account, b2b_command`,
+                 payee_shortcode, payee_account, b2b_command, pay_to_pochi`,
       [id, DEFAULT_MIN_WITHDRAWAL_KES, VENDOR_B2C_PLATFORM_REVIEW_KES],
     );
 
@@ -403,6 +413,18 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
   });
   if (!claimed) return;
 
+  // Safaricom supplies its conversation IDs in the acknowledgement. Keep the
+  // submitted ID separately so operations can trace a request if the acknowledgement is lost.
+  const recordRequestId = async (requestId: string): Promise<void> => {
+    await withAdminDb((db) =>
+      db.query(
+        `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
+         VALUES ($1, NULL, 'vendorPayment.submit', 'vendor_payment', $2, $3)`,
+        [claimed.group_id, id, JSON.stringify({ requestId })],
+      ),
+    );
+  };
+
   let detail: string | undefined;
   try {
     const amount = parseFloat(claimed.amount);
@@ -416,9 +438,10 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
       const res = await initiateB2C({
         phone: claimed.payee_phone!,
         amount,
-        commandId: 'BusinessPayment',
+        commandId: claimed.pay_to_pochi ? 'BusinessPayToPochi' : 'BusinessPayment',
         occasion: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
         remarks: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
+        recordRequestId,
       });
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;
@@ -433,6 +456,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
         commandId: claimed.b2b_command ?? 'BusinessPayBill',
         accountReference: claimed.payee_account!.slice(0, 20),
         remarks: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
+        recordRequestId,
       });
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;

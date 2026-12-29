@@ -1,4 +1,7 @@
 'use client';
+import { RotaryPanel } from '@/components/club/rotary-panel';
+import { ClubDirectory } from '@/components/club/directory';
+import { shiftSummary } from '@/components/club/shift-summary';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -25,7 +28,7 @@ export default function ClubPage() {
       <Link className="text-sm underline" href="/meetings">
         ← Meetings
       </Link>
-      <PageHeader title="Committees & volunteers" description="Manage club roles and record service time." />
+      <PageHeader title="Club members & service" description="Manage club roles and record service time." />
       {groupId && manage && template?.templateId === 'rotary-club@1' ? (
         <Club key={groupId} groupId={groupId} />
       ) : (
@@ -36,6 +39,7 @@ export default function ClubPage() {
 }
 
 function Club({ groupId }: { groupId: string }) {
+  const manageMembers = useHasPermission('members.manage');
   const [shift, setShift] = useState(false);
   const [archived, setArchived] = useState(false);
   const query = useQuery({ queryKey: ['club-service', groupId], queryFn: () => api.get<ClubData>(path), retry: false });
@@ -53,6 +57,8 @@ function Club({ groupId }: { groupId: string }) {
   const save = change.mutate;
   return (
     <fieldset disabled={change.isPending} className="min-w-0 space-y-4 text-sm">
+      <ClubDirectory data={query.data} />
+      {manageMembers && <RotaryPanel groupId={groupId} members={members} />}
       <div className="flex flex-wrap items-center gap-2">
         {['Committees', 'Volunteer shifts'].map((label, i) => (
           <Button
@@ -123,7 +129,7 @@ function Club({ groupId }: { groupId: string }) {
       {visible.map((r) => {
         const rows = assignments.filter((a) => a.roster_id === r.id);
         const rosterId = r.id;
-        const minutes = rows.reduce((n, a) => n + (a.minutes ?? 0), 0);
+        const { minutes, absent, pending, served } = shiftSummary(rows);
         const available = members.filter((m) => !rows.some((a) => a.member_id === m.id));
         return (
           <Card key={r.id} className="space-y-4 p-4">
@@ -144,12 +150,21 @@ function Club({ groupId }: { groupId: string }) {
                       'm served'
                     : rows.length + ' assigned'}
                 </p>
+                {shift && rows.length > 0 && (
+                  <p aria-live="polite">
+                    {served} served · {absent} absent · {pending} unrecorded
+                  </p>
+                )}
               </div>
               {!archived && (
                 <Button
                   variant="outline"
                   onClick={() => {
-                    if (window.confirm('Archive this roster permanently? Its records will become read-only.'))
+                    const warning =
+                      shift && pending > 0
+                        ? `Service is unrecorded for ${pending} of ${rows.length} volunteers. Cancel to finish recording minutes or mark absences.\n\n`
+                        : '';
+                    if (window.confirm(warning + 'Archive this roster permanently? Its records will become read-only.'))
                       save({ action: 'archive', rosterId });
                   }}
                 >
@@ -192,7 +207,9 @@ function Club({ groupId }: { groupId: string }) {
             {rows.length > 0 && (
               <p className="text-muted-foreground">
                 {shift
-                  ? 'Enter minutes served, 0 for absent, or clear to reset.'
+                  ? archived
+                    ? 'Archived records are read-only.'
+                    : 'Enter minutes served, 0 for absent, or clear to reset.'
                   : 'Club attendance over 90 days includes present and late marks at completed meetings.'}
               </p>
             )}
@@ -206,7 +223,9 @@ function Club({ groupId }: { groupId: string }) {
                     <p>
                       {shift
                         ? a.minutes === null
-                          ? 'Pending'
+                          ? archived
+                            ? 'Unrecorded'
+                            : 'Pending'
                           : a.minutes === 0
                             ? 'Absent'
                             : a.minutes + ' min served'

@@ -8,6 +8,12 @@ export const duesAction = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('create'),
+      rotary: z
+        .discriminatedUnion('kind', [
+          z.object({ kind: z.literal('project'), projectId: id, goal: amount }).strict(),
+          z.object({ kind: z.enum(['subscription', 'fellowship', 'fine']) }).strict(),
+        ])
+        .optional(),
       name: z.string().trim().min(2).max(100),
       amount,
       firstDue: z

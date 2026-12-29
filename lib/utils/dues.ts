@@ -1,4 +1,17 @@
+export const rotaryLabels = {
+  subscription: 'Annual subscriptions',
+  fellowship: 'Fellowship contributions',
+  fine: 'Fines',
+
+  project: 'Project fundraising',
+};
+export type RotaryKind = keyof typeof rotaryLabels;
+export type RotaryTotal = { plan_id: string; year: number; billed: string; matched: string };
 export type DuesPlan = {
+  rotary_kind?: RotaryKind | null;
+  project_id?: string | null;
+  fundraising_goal?: string | null;
+
   id: string;
   name: string;
   first_due: string;
@@ -26,6 +39,11 @@ export type DuesMatch = {
   state: 'matched' | 'reversed' | 'inactive';
 };
 export type DuesBook = {
+  rotary?: {
+    gifts: Gift[];
+    projects: { id: string; name: string }[];
+    totals: RotaryTotal[];
+  };
   group: string;
   plans: DuesPlan[];
   members: { id: string; name: string; active: boolean; outstanding: string }[];
@@ -57,3 +75,18 @@ export function oldestFirst(available: string, invoices: DuesInvoice[]) {
   }
   return result;
 }
+
+export type Gift = {
+  id: string;
+  membership_id: string | null;
+  guest_id: string | null;
+  guest_name: string | null;
+  category: string;
+  note: string;
+  method: 'cash' | 'mpesa' | 'pledge';
+  pledge_id: string | null;
+  amount: string;
+  date: string;
+  receipt: string | null;
+  state: 'received' | 'pledged' | 'withdrawn' | 'pending' | 'failed' | 'review';
+};

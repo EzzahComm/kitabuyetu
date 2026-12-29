@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceTemplate } from '@/hooks/use-workspace-template';
 import { DuesPanel } from '@/components/accounting/dues-panel';
 import { BudgetPanel } from '@/components/accounting/budget-panel';
 import { useAuth, isTenantUser } from '@/lib/auth/context';
@@ -80,6 +81,7 @@ export default function AccountingPage() {
   const { user } = useAuth();
   const groupId = isTenantUser(user) ? user.groupId : '';
   const { workspaceModules } = useEntitlements();
+  const rotary = useWorkspaceTemplate()?.templateId === 'rotary-club@1';
   const showDues = canManageAccounting && (!workspaceModules || workspaceModules.includes('savings'));
   const [tab, setTab] = useState('trial');
   const [open, setOpen] = useState(false);
@@ -242,7 +244,7 @@ export default function AccountingPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="trial">Trial Balance</TabsTrigger>
-          {showDues && <TabsTrigger value="dues">Dues &amp; invoices</TabsTrigger>}
+          {showDues && <TabsTrigger value="dues">{rotary ? 'Rotary finances' : 'Dues & invoices'}</TabsTrigger>}
           <TabsTrigger value="budgets">Budgets</TabsTrigger>
           <TabsTrigger value="journals">Journal Entries</TabsTrigger>
           <TabsTrigger value="pnl">P&amp;L</TabsTrigger>

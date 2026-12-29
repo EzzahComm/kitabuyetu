@@ -50,7 +50,13 @@ export function dispatchFailure(error: unknown) {
       : 'No Safaricom response';
   }
   const { data, status } = error.response;
-  const stage = error.config?.url?.includes('/oauth/') ? 'OAuth — ' : '';
+  const url = error.config?.url;
+  let stage = '';
+  if (url?.includes('/oauth/')) stage = 'OAuth — ';
+  else if (status === 401 || status === 403) {
+    if (url?.startsWith('/mpesa/b2c/')) stage = 'B2C payment authorization — ';
+    if (url?.startsWith('/mpesa/b2pochi/')) stage = 'Pochi payment authorization — ';
+  }
   return (
     stage +
     providerFailure(

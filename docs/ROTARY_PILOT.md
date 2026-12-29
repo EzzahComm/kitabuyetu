@@ -21,3 +21,28 @@ This focused release brings the Rotary club tools onto the current production br
 ## Pause access
 
 Deselect the template for that group or remove the group from the flag's allowed list. This also affects template terminology. Refresh the dashboard and verify the API denies access. Keep the tables and audit history for reactivation.
+
+## Rotary member profiles and annual leadership
+
+Apply migration 263 (`20261228184221_263_rotary_records.sql`) before deploying the records panel. Verify tenant isolation for both new tables. The panel appears at `/meetings/club` for Rotary workspaces with both `meetings.manage` and `members.manage`. Meeting managers without member management access retain their existing directory.
+
+- Select an active member under **Rotary member profiles**. Enter a classification, induction date and numeric Rotary membership number. Fields are optional. Clear a field and save to remove its value. Membership numbers retain leading zeros and must be unique within the club.
+- Open **Annual leadership terms** and select a year. Each year runs from 1 July to 30 June in Kenya. Save each office separately. Choose **Vacant** to clear an appointment. Verify the previous year's records remain intact.
+- Workspace officers reflect account roles. Annual appointments are independent records and never change access. Existing roles are not imported automatically. Inactive former officers remain visible on saved terms.
+- If someone else updates the same record, refresh before trying again. Check the audit log for rotary.profile and rotary.term actions.
+
+## Rotary finances
+
+Apply migration 264 (`20261228184448_264_rotary_finance.sql`) before deploying the updated dues service. It extends migration 238. Verify the restricted tenant role can read campaign donations and manage guest pledges. Enable Savings for the club and use an account with `accounting.manage`. Open **Accounting → Rotary finances → New dues plan**.
+
+- Select **Annual subscriptions** and set the first due date. Advance the yearly cycle before issuing the next year. Fellowship contributions support one-off, monthly, quarterly or annual cycles. Creating a plan never debits a member.
+- Use a unique event name for each fine. Issue each charge individually. A member can receive one invoice per plan and due date. To vary amounts, change future dues before issuing the next invoice. Existing invoices keep their amount. These are dues invoices, so avoid duplicating charges in the separate fines register.
+- For project fundraising, select an existing service project and a campaign goal. Issue only agreed member pledges. Progress measures matched member receipts for that plan. The project budget is unchanged.
+- For members, select a statement and allocate available posted M-Pesa contributions across invoices. The provider reconciliation page handles transaction mismatches. Matching links existing entries without posting income again.
+- The year selector filters the summary by due date. General dues are excluded. Statements and plan lists span all years. Confirm a reversed receipt stops counting in the summary and try rejecting duplicate matches in staging.
+
+### Happy Dollar and voluntary giving
+
+In Accounting → Rotary finances, use **Happy Dollar & voluntary giving**. Select a member or create a non-member once. For later gifts choose that same guest, checking the identifying suffix when names overlap. Select a category and record cash already received or request M-Pesa with consent. Use the reason field for a project or occasion. All voluntary gifts post to Cash and M-Pesa (1001) and Other Income (4004). Do not duplicate a payment in a campaign or dues plan.
+
+**Save pledge** records an intention only. Use **Apply gift** to link partial or full payments. Withdrawing a pledge closes the remainder while keeping received gifts. Pending requests reserve their share until resolved. Review uncertain requests before retrying. No pledge creates a debt, reminder or journal. History shows receipts, month, Rotary year (July to June) and all-time totals. Only confirmed gifts count.
