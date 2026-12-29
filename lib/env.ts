@@ -50,6 +50,8 @@ const envObjectSchema = z.object({
   MPESA_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   MPESA_CONSUMER_KEY: z.string().min(1, 'MPESA_CONSUMER_KEY is required'),
   MPESA_CONSUMER_SECRET: z.string().min(1, 'MPESA_CONSUMER_SECRET is required'),
+  MPESA_B2C_CONSUMER_KEY: z.string().optional(),
+  MPESA_B2C_CONSUMER_SECRET: z.string().optional(),
   MPESA_SHORTCODE: z.string().min(1, 'MPESA_SHORTCODE is required'),
   MPESA_PASSKEY: z.string().min(1, 'MPESA_PASSKEY is required'),
   // Base URL of the deployment (no trailing slash, no path).

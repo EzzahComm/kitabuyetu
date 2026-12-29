@@ -16,6 +16,30 @@ OAuth tokens are scoped by deployment environment, API host, consumer key
 and shortcode. Separate preview database, cache and payment credentials before
 performing any hosted preview payment tests.
 
+## B2C payment authorization
+
+When Safaricom returns HTTP 401 `401.002.01` during dispatch, check the stage
+reported by Treasury. An OAuth error occurred while obtaining the token. A B2C
+payment authorization error occurred when presenting the token to the payment
+endpoint. A successful OAuth grant or AccountBalance response does not verify
+permission to use the B2C payment product.
+
+1. In the production Daraja app, verify the Business to Customer product and
+   approved API version for the sender in `MPESA_B2C_SHORTCODE`. Verify that
+   the configured initiator has permission for the `BusinessPayment` command
+   and that its encrypted credential is for that initiator and environment.
+2. If Safaricom has provisioned a dedicated app, set both
+   `MPESA_B2C_CONSUMER_KEY` and `MPESA_B2C_CONSUMER_SECRET` from that app in
+   the matching deployment environment. Leave both unset if the shared Daraja
+   app is provisioned for B2C. Keep the sender, initiator and API version
+   aligned with the provider's configuration. Do not replace OAuth credentials
+   used by B2B, collections, balances or transaction-status queries.
+3. B2C dispatch obtains a fresh OAuth grant before a single payment request.
+   The deployment configuration check reports whether a dedicated pair is
+   present without printing the credentials. It makes no network calls.
+   Validate B2C permission through the provider app and isolated sandbox before
+   hosting a new live payment. Reconcile any existing hold independently.
+
 ## Outbound payout acceptance
 
 The minimum is KES 100 per vendor, member or loan payout in whole shillings.

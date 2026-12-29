@@ -294,6 +294,22 @@ describe('vendor dispatch diagnostics', () => {
     [
       {
         isAxiosError: true,
+        config: { url: '/mpesa/b2c/v1/paymentrequest' },
+        response: { status: 401, data: { errorCode: '401.002.01', errorMessage: 'secret 254712345678' } },
+      },
+      'B2C payment authorization — Safaricom · HTTP 401 · 401.002.01',
+    ],
+    [
+      {
+        isAxiosError: true,
+        config: { url: 'https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials' },
+        response: { status: 401, data: { errorCode: '401.001.01', errorMessage: 'secret 254712345678' } },
+      },
+      'OAuth — Safaricom · HTTP 401 · 401.001.01',
+    ],
+    [
+      {
+        isAxiosError: true,
         response: { status: 401, data: { errorCode: '401.001.01', errorMessage: 'secret 254712345678' } },
       },
       'HTTP 401 · 401.001.01',

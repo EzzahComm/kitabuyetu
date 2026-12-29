@@ -5,15 +5,20 @@ jest.mock('axios', () => ({ get: jest.fn(), create: jest.fn(), isAxiosError: () 
 const original = process.env;
 afterEach(() => {
   process.env = original;
+  jest.restoreAllMocks();
   jest.resetModules();
 });
 async function setup(version?: string) {
   process.env = {
     ...original,
     MPESA_ENV: 'sandbox',
+    MPESA_CONSUMER_KEY: 'shared-app',
+    MPESA_CONSUMER_SECRET: 'shared-secret',
     MPESA_CALLBACK_BASE_URL: 'https://example.invalid',
     MPESA_CALLBACK_TOKEN: 'fixture',
   };
+  delete process.env.MPESA_B2C_CONSUMER_KEY;
+  delete process.env.MPESA_B2C_CONSUMER_SECRET;
   if (version) process.env.MPESA_B2C_API_VERSION = version;
   else delete process.env.MPESA_B2C_API_VERSION;
   const axios = jest.mocked((await import('axios')).default);
@@ -69,6 +74,7 @@ describe.each(['b2c v1', 'b2c v3', 'b2b'] as const)('request trace for %s', (flo
 });
 
 test('OAuth tolerates cache outage and coalesces refresh', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(100_000);
   const { redis, axios, getAccessToken } = await setup();
   redis.get.mockRejectedValue(new Error('offline'));
   expect(await Promise.all([getAccessToken(), getAccessToken()])).toEqual(['fixture', 'fixture']);
@@ -76,6 +82,68 @@ test('OAuth tolerates cache outage and coalesces refresh', async () => {
   expect(redis.set).toHaveBeenCalledWith(expect.stringMatching(/^daraja:token:[a-f0-9]{64}$/), expect.any(String), {
     px: 3539000,
   });
+});
+
+test('B2C uses the dedicated app and a fresh grant instead of the shared cached token', async () => {
+  const { axios, redis, getAccessToken, initiateB2C, initiateB2B } = await setup();
+  redis.get.mockResolvedValue({ token: 'shared-cached-token', expiresAt: Date.now() + 120_000 });
+  await expect(getAccessToken()).resolves.toBe('shared-cached-token');
+  process.env.MPESA_B2C_CONSUMER_KEY = 'b2c-app';
+  process.env.MPESA_B2C_CONSUMER_SECRET = 'b2c-secret';
+  axios.get.mockResolvedValueOnce({ data: { access_token: 'fresh-b2c-token', expires_in: '3600' } });
+  await initiateB2C(payout);
+  await initiateB2B(businessPayout);
+  expect(axios.get).toHaveBeenCalledTimes(1);
+  expect(axios.get).toHaveBeenCalledWith(
+    'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials',
+    expect.objectContaining({
+      headers: { Authorization: `Basic ${Buffer.from('b2c-app:b2c-secret').toString('base64')}` },
+    }),
+  );
+  expect(axios.create).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer fresh-b2c-token' }) }),
+  );
+  expect(axios.create).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer shared-cached-token' }) }),
+  );
+  expect(redis.set).not.toHaveBeenCalled();
+});
+
+test('B2C falls back to the shared pair only when no dedicated fields are configured', async () => {
+  const { axios, initiateB2C, post } = await setup();
+  process.env.MPESA_B2C_CONSUMER_KEY = 'b2c-app';
+  await expect(initiateB2C(payout)).rejects.toThrow('complete consumer key and secret pair');
+  expect(axios.get).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+
+  delete process.env.MPESA_B2C_CONSUMER_KEY;
+  await initiateB2C(payout);
+  expect(axios.get).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      headers: { Authorization: `Basic ${Buffer.from('shared-app:shared-secret').toString('base64')}` },
+    }),
+  );
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+test('B2C never resubmits the payout after a provider authorization rejection', async () => {
+  const { axios, post, initiateB2C } = await setup();
+  const denied = { response: { status: 401, data: { errorCode: '401.002.01' } } };
+  post.mockRejectedValueOnce(denied);
+  await expect(initiateB2C(payout)).rejects.toBe(denied);
+  expect(axios.get).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+test('B2C never sends a payout when the OAuth grant fails', async () => {
+  const { axios, post, initiateB2C } = await setup();
+  const denied = { response: { status: 401, data: { errorCode: '401.001.01' } } };
+  axios.get.mockRejectedValueOnce(denied);
+  await expect(initiateB2C(payout)).rejects.toBe(denied);
+  expect(post).not.toHaveBeenCalled();
 });
 test('rejects malformed expiry and avoids negative cache TTL', async () => {
   const { redis, axios, getAccessToken } = await setup();
