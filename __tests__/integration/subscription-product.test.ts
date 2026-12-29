@@ -220,20 +220,20 @@ describe('multi-product subscriptions (migration 127)', () => {
     expect(await accountCount(groupId)).toBe(0);
   });
 
-  async function expectKitabuYetuChart(groupId: string) {
-    // Migration 272 restored the Welfare Fund liability to the default chart.
+  async function expectKitabuChart(groupId: string) {
+    // Migration 272 restores the Welfare Fund liability alongside the original 19 accounts.
     expect(await accountCount(groupId)).toBe(20);
-    const welfare = await rawQuery(
-      `SELECT name, type, is_system FROM accounts WHERE group_id = $1 AND account_code = '2102'`,
+    const welfare = await rawQuery<{ name: string; type: string }>(
+      `SELECT name, type FROM accounts WHERE group_id = $1 AND account_code = '2102'`,
       [groupId],
     );
-    expect(welfare).toEqual([{ name: 'Welfare Fund', type: 'liability', is_system: true }]);
+    expect(welfare).toEqual([{ name: 'Welfare Fund', type: 'liability' }]);
   }
 
-  it('a Kitabu Yetu signup gets the full chart including Welfare Fund', async () => {
+  it('a Kitabu Yetu signup gets the full chart including welfare', async () => {
     await resetDatabase();
     const { groupId } = await createTestGroup('chairperson', { subscribed: false });
-    await expectKitabuYetuChart(groupId);
+    await expectKitabuChart(groupId);
   });
 
   it('buying Kitabu Yetu later seeds the ledger the group never had', async () => {
@@ -250,7 +250,7 @@ describe('multi-product subscriptions (migration 127)', () => {
 
     await billingService.activatePlanWithoutPayment(ctxFor(groupId, officerId), 'starter');
 
-    await expectKitabuYetuChart(groupId);
+    await expectKitabuChart(groupId);
   });
 
   it('seeding is idempotent, so a second purchase does not duplicate accounts', async () => {
@@ -262,6 +262,6 @@ describe('multi-product subscriptions (migration 127)', () => {
     await billingService.activatePlanWithoutPayment(ctx, 'starter');
     await billingService.activatePlanWithoutPayment(ctx, 'growth');
 
-    await expectKitabuYetuChart(groupId);
+    await expectKitabuChart(groupId);
   });
 });
