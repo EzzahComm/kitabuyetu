@@ -25,6 +25,7 @@ export function sandboxChecks(env: Record<string, string | undefined>) {
     'Group enabled for sandbox collections':
       collectionMode(id, env.MPESA_ENV ?? '', env.WELFARE_COLLECTION_GROUPS ?? '') === 'sandbox',
     'HTTPS callback URL format': callback,
+    'Callback token configured': !!env.MPESA_CALLBACK_TOKEN?.trim(),
     'Provider settings present': [
       'MPESA_CONSUMER_KEY',
       'MPESA_CONSUMER_SECRET',

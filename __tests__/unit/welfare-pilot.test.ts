@@ -5,7 +5,10 @@ const mockQuery = jest.fn();
 jest.mock('@/lib/db', () => ({ withDb: (_: unknown, run: (db: unknown) => unknown) => run({ query: mockQuery }) }));
 jest.mock('@/lib/services/mpesa-stk.service', () => ({ initiateSTKPush: jest.fn() }));
 jest.mock('@/lib/services/mpesa-spine.service', () => ({}));
-jest.mock('@/lib/services/posting-templates.service', () => ({}));
+jest.mock('@/lib/services/posting-templates.service', () => ({
+  resolvePostingTemplate: jest.fn(),
+  buildTemplateLines: () => [{ accountCode: '1001' }, { accountCode: '2102' }],
+}));
 const ctx = { groupId: 'alpha', userId: 'member', role: 'member' };
 const original = process.env;
 beforeEach(() => {
@@ -29,7 +32,9 @@ it('pauses new prompts before reading member data', async () => {
   expect(initiateSTKPush).not.toHaveBeenCalled();
 });
 it('binds the sandbox prompt to the registered membership and scheme', async () => {
-  mockQuery.mockResolvedValueOnce({ rows: [{ phone: 'test', membership_no: 'ABC' }] });
+  mockQuery
+    .mockResolvedValueOnce({ rows: [{ phone: 'test', membership_no: 'ABC' }] })
+    .mockResolvedValueOnce({ rows: [{ account_code: '1001' }, { account_code: '2102' }] });
   await collect(ctx, 500, 'scheme');
   expect(initiateSTKPush).toHaveBeenCalledWith(
     expect.objectContaining({

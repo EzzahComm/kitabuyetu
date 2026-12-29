@@ -5,7 +5,7 @@ import { ValidationError } from '@/lib/utils/errors';
 import { assertActiveMembership } from './membership-guard';
 import type { StkRequestRow, FulfilmentInput } from './mpesa-allocation.service';
 import { IS_SANDBOX, markSpineAllocated } from './mpesa-spine.service';
-import { postTemplatedJournal } from './posting-templates.service';
+import { postTemplatedJournal, resolvePostingTemplate, buildTemplateLines } from './posting-templates.service';
 
 export async function settleCollection(db: PoolClient, stk: StkRequestRow, input: FulfilmentInput) {
   if (!stk.initiated_by || Number(stk.amount) !== input.amount || input.amount <= 0) return false;
@@ -71,6 +71,16 @@ export async function collect(ctx: TenantContext, amount: number, schemeId?: str
  AND (s.appeal_deadline IS NULL OR s.appeal_deadline>=(now() at time zone 'Africa/Nairobi')::date)))`,
       [ctx.groupId, ctx.userId, schemeId ?? null],
     );
+    if (!m) return m;
+    const template = await resolvePostingTemplate(db, 'welfare_pool_contribution', { groupId: ctx.groupId });
+    const lines = buildTemplateLines(template, { amount });
+    const codes = [...new Set(lines.map((line) => line.accountCode))];
+    const accounts = await db.query(
+      'SELECT account_code FROM accounts WHERE group_id=$1 AND is_active AND account_code=ANY($2::text[])',
+      [ctx.groupId, codes],
+    );
+    if (codes.length < 2 || accounts.rows.length !== codes.length)
+      throw new ValidationError('Ask your treasurer to check the welfare ledger accounts before paying.');
     return m;
   });
   if (!member?.phone || !member.membership_no)

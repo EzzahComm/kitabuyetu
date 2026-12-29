@@ -13,6 +13,7 @@ const env = {
   MPESA_CONSUMER_SECRET: 'test',
   MPESA_SHORTCODE: '123',
   MPESA_PASSKEY: 'test',
+  MPESA_CALLBACK_TOKEN: 'test-only',
   DATABASE_URL: 'postgres://localhost/test',
   REDIS_URL: 'redis://localhost',
 };
@@ -23,6 +24,7 @@ it('requires an explicitly configured sandbox group', () => {
     { WELFARE_COLLECTION_GROUPS: group + '0' },
     { MPESA_CALLBACK_BASE_URL: 'http://localhost' },
     { MPESA_CONSUMER_SECRET: '' },
+    { MPESA_CALLBACK_TOKEN: '   ' },
     { WELFARE_PILOT_GROUP_ID: '' },
   ]) {
     expect(Object.values(sandboxChecks({ ...env, ...change })).every(Boolean)).toBe(false);

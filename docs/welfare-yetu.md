@@ -420,3 +420,20 @@ promotion and on the live domain. Keep collection groups empty until
 callback and reconciliation checks pass. Publishing the app does not
 authorize a live payment. For application rollback, promote the previous
 verified build and retain the additive migrations and member records.
+
+## Phase 13 M-Pesa verification
+
+Run `npm run test:integration -- welfare-mpesa` only on the disposable
+integration database. The suite clears tenant data. It exercises the collection,
+callback and statement routes for both subscription products. Axios simulates
+Daraja OAuth and STK responses, Redis is mocked and the test runs deferred
+callback work explicitly. No phone receives a prompt.
+
+Before sending a sandbox prompt, configure a dedicated test group and sandbox
+credentials, including a private `MPESA_CALLBACK_TOKEN`. Run
+`npm run welfare:preflight` in that sandbox. Verify the provider delivers a
+callback to the HTTPS endpoint with the configured token. Match the checkout
+ID to a processed callback, a completed payment, one member receipt, a balanced
+journal and one notification. A 200 acknowledgement alone does not establish
+settlement. Cancel a separate prompt and verify no additional receipt appears.
+Keep live groups disabled until the provider checks and reconciliation pass.
