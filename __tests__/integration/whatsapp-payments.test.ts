@@ -700,15 +700,23 @@ it('blocks an outstanding WhatsApp challenge and queued payout when an active pl
   }
 });
 
-it.each(['b2c', 'b2b'] as const)(
+it.each(['b2c', 'b2b', 'pochi'] as const)(
   'Treasury %s enforces KES 100 and posts one journal after two identical results',
-  async (channel) => {
+  async (method) => {
+    const channel = method === 'b2b' ? 'b2b' : 'b2c';
     const { groupId, officerId } = await createTestGroup('chairperson');
     const maker = await actor(groupId, officerId, 'chairperson');
     const checker = await actor(groupId, await addGroupOfficer(groupId, officerId, 'treasurer'), 'treasurer');
     await fundGroupCashAccount(groupId, 1000);
     const input = {
-      ...(channel === 'b2b' ? supplier : { channel: 'b2c' as const, payeeName: 'Fixture', payeePhone: '254700000111' }),
+      ...(channel === 'b2b'
+        ? supplier
+        : {
+            channel: 'b2c' as const,
+            payToPochi: method === 'pochi',
+            payeeName: 'Fixture',
+            payeePhone: '254700000111',
+          }),
       idempotencyKey: randomUUID(),
       amount: 100,
     };
@@ -722,6 +730,7 @@ it.each(['b2c', 'b2b'] as const)(
       process.env.MPESA_CALLBACK_TOKEN = settings.MPESA_CALLBACK_TOKEN;
     }
     const row = await vendorPaymentsService.initiate(maker, input);
+    expect(row.pay_to_pochi).toBe(method === 'pochi');
     expect((await vendorPaymentsService.initiate(maker, input)).id).toBe(row.id);
     if (channel === 'b2b') await expect(vendorPaymentsService.approve(maker, row.id)).rejects.toThrow(/initiator/);
     else {
@@ -743,6 +752,11 @@ it.each(['b2c', 'b2b'] as const)(
       'processing',
     );
     expect(send).toHaveBeenCalledTimes(1);
+    if (channel === 'b2c') {
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ commandId: method === 'pochi' ? 'BusinessPayToPochi' : 'BusinessPayment' }),
+      );
+    }
     const body = {
       Result: {
         OriginatorConversationID: orig,

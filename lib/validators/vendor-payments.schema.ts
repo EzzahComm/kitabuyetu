@@ -11,6 +11,7 @@ import { isValidKenyanPhone } from '@/lib/utils/phone';
 export const CreateVendorPaymentSchema = z.discriminatedUnion('channel', [
   z.object({
     channel: z.literal('b2c'),
+    payToPochi: z.boolean().optional(),
     payeeName: z.string().min(1).max(200),
     payeePhone: z.string().refine(isValidKenyanPhone, 'Invalid Kenyan phone number'),
     amount: z
@@ -26,6 +27,7 @@ export const CreateVendorPaymentSchema = z.discriminatedUnion('channel', [
   }),
   z.object({
     channel: z.literal('b2b'),
+    payToPochi: z.never().optional(),
     b2bCommand: z.enum(['BusinessPayBill', 'BusinessBuyGoods', 'B2CAccountTopUp']).optional(),
     payeeName: z.string().min(1).max(200),
     payeeShortcode: z.string().min(3).max(20),

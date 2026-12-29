@@ -14,6 +14,7 @@
  *   C2B v1 Register URLs   POST  /mpesa/c2b/v1/registerurl
  *   C2B v2 Register URLs   POST  /mpesa/c2b/v2/registerurl
  *   B2C                    POST  /mpesa/b2c/{v1,v3}/paymentrequest
+ *   Pochi la Biashara      POST  /mpesa/b2pochi/v1/paymentrequest
  *   B2B (all 3 commandIds) POST  /mpesa/b2b/v1/paymentrequest
  *   Reversal               POST  /mpesa/reversal/v1/request
  *   Transaction Status     POST  /mpesa/transactionstatus/v1/query
@@ -552,7 +553,7 @@ export async function registerC2BUrls(version: C2BApiVersion = 'v2'): Promise<C2
 export interface B2CInput {
   phone: string;
   amount: number;
-  commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment';
+  commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment' | 'BusinessPayToPochi';
   remarks: string;
   occasion?: string;
   recordRequestId?: (requestId: string) => Promise<void>;
@@ -575,6 +576,8 @@ export async function initiateB2C(
     timeoutUrl: string;
   },
 ): Promise<B2CResponse & { originatorId: string }> {
+  const isPochi = input.commandId === 'BusinessPayToPochi';
+  if (pilot && isPochi) throw new Error('Member payout dispatch requires a standard B2C command');
   if (pilot && pilot.environment !== (IS_SANDBOX ? 'sandbox' : 'production')) {
     throw new Error('The payout environment does not match the Daraja client');
   }
@@ -587,13 +590,13 @@ export async function initiateB2C(
   }
   const phone = normalizePhone(input.phone);
   const amount = toMpesaAmount(input.amount);
-  // The member pilot is provisioned for v1. Other rails retain explicit opt-in v3 support.
-  const version = pilot ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
+  // Pochi has a separate v1 product. The member pilot also pins B2C to v1.
+  const version = pilot || isPochi ? 'v1' : (process.env.MPESA_B2C_API_VERSION ?? 'v1');
   if (version !== 'v1' && version !== 'v3') throw new Error('Invalid MPESA_B2C_API_VERSION');
   const origId = pilot?.requestId ?? (version === 'v3' ? crypto.randomUUID() : originatorId());
   const credential = getSecurityCredential();
   if (!credential?.trim()) throw new Error('Daraja payout initiator credential missing');
-  const c = await makeClient('b2c-payment');
+  const c = await makeClient(isPochi ? 'shared' : 'b2c-payment');
 
   await input.recordRequestId?.(origId);
   const { data } = await withRetry(
@@ -606,7 +609,7 @@ export async function initiateB2C(
         errorCode?: string;
         errorMessage?: string;
       }>(
-        `/mpesa/b2c/${version}/paymentrequest`,
+        isPochi ? '/mpesa/b2pochi/v1/paymentrequest' : `/mpesa/b2c/${version}/paymentrequest`,
         {
           OriginatorConversationID: origId,
           InitiatorName: INITIATOR_NAME,
@@ -618,11 +621,11 @@ export async function initiateB2C(
           Remarks: input.remarks.slice(0, 100),
           QueueTimeOutURL: pilot?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
           ResultURL: pilot?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
-          Occasion: (input.occasion ?? input.remarks).slice(0, 100),
+          ...(!isPochi && { Occasion: (input.occasion ?? input.remarks).slice(0, 100) }),
         },
         ...(pilot ? [{ timeout: 5000 }] : []),
       ),
-    // A lost acknowledgement is not safe to retry for any B2C payment.
+    // A lost acknowledgement is not safe to retry for a phone payout.
     1,
   );
 
