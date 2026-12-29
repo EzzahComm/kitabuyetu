@@ -30,9 +30,9 @@ import { formatKES, formatDate, formatDateTime, getErrorMessage } from '@/lib/ut
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface BalanceResult {
-  workingAccountBalance: number;
-  utilityAccountBalance: number;
-  chargesAccountBalance: number;
+  balance: number;
+  reserved: number;
+  available: number;
   queriedAt: string;
 }
 
@@ -154,7 +154,7 @@ function vendorPaymentChannelLabel(payment: VendorPaymentRow): string {
 // ─── API helpers — api.get / api.post return T directly ──────────────────────
 
 const fetchBalance = () => api.get<BalanceResult | null>('/mpesa/balance');
-const triggerBalance = () => api.post<{ message: string }>('/mpesa/balance', {});
+
 const fetchTransactions = (page: number) => api.get<TransactionPage>(`/mpesa/transactions?page=${page}&limit=20`);
 const fetchReversals = () => api.get<ReversalRecord[]>('/mpesa/reversal');
 const fetchReconciles = () => api.get<ReconciliationRun[]>('/mpesa/reconcile');
@@ -193,9 +193,9 @@ function TypeBadge({ type, direction }: { type: string; direction: string }) {
 }
 
 const accounts = [
-  { label: 'Working Account', key: 'workingAccountBalance' },
-  { label: 'Utility Account', key: 'utilityAccountBalance' },
-  { label: 'Charges Account', key: 'chargesAccountBalance' },
+  { label: 'Ledger cash', key: 'balance' },
+  { label: 'Reserved', key: 'reserved' },
+  { label: 'Available', key: 'available' },
 ] as const;
 
 const sections = [
@@ -274,10 +274,17 @@ export default function TreasuryPage() {
 }
 
 function TreasuryRoute() {
+  const { user } = useAuth();
   const params = useSearchParams();
   const canSend = useHasPermission('treasury.manage');
   const send = canSend && params.get('send') === '1';
-  return <Treasury key={String(send)} send={send} canSend={canSend} />;
+  return (
+    <Treasury
+      key={JSON.stringify([isTenantUser(user) ? user.groupId : null, user?.id, send])}
+      send={send}
+      canSend={canSend}
+    />
+  );
 }
 
 function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
@@ -288,38 +295,37 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
   const visibleSections = sections.filter(([id]) => canSend || id !== 'vendor-payments');
   const [reconcileMsg, setReconcileMsg] = useState<string | null>(null);
 
-  const balanceQ = useQuery({ queryKey: ['mpesa-balance'], queryFn: fetchBalance, staleTime: 60_000 });
+  const { user } = useAuth();
+  const groupId = isTenantUser(user) ? user.groupId : null;
+  const balanceQ = useQuery({
+    queryKey: ['mpesa-balance', groupId],
+    enabled: !!groupId,
+    queryFn: fetchBalance,
+    staleTime: 60_000,
+  });
   const txQ = useQuery({
-    queryKey: ['mpesa-transactions', page],
+    queryKey: ['mpesa-transactions', groupId, page],
     queryFn: () => fetchTransactions(page),
     enabled: tab === 'transactions',
     staleTime: 30_000,
   });
   const reversalQ = useQuery({
-    queryKey: ['mpesa-reversals'],
+    queryKey: ['mpesa-reversals', groupId],
     queryFn: fetchReversals,
     staleTime: 30_000,
     enabled: tab === 'reversals',
   });
   const reconcileQ = useQuery({
-    queryKey: ['mpesa-reconciliations'],
+    queryKey: ['mpesa-reconciliations', groupId],
     queryFn: fetchReconciles,
     staleTime: 30_000,
     enabled: tab === 'reconciliation',
   });
   const fundingQ = useQuery({
-    queryKey: ['treasury-external-funding'],
+    queryKey: ['treasury-external-funding', groupId],
     queryFn: fetchFunding,
     staleTime: 60_000,
     enabled: tab === 'funding',
-  });
-
-  const balanceMut = useMutation({
-    mutationFn: triggerBalance,
-    onSuccess: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 35000));
-      await qc.invalidateQueries({ queryKey: ['mpesa-balance'] });
-    },
   });
 
   const reconcileMut = useMutation({
@@ -356,13 +362,13 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
       <Card>
         <CardContent className="p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">M-Pesa balances</h2>
+            <h2 className="font-semibold">Group cash balance</h2>
             <Button
               variant="outline"
               size="sm"
               aria-label="Refresh balance"
-              onClick={() => balanceMut.mutate()}
-              loading={balanceMut.isPending}
+              onClick={() => void balanceQ.refetch()}
+              loading={balanceQ.isFetching}
             >
               <RefreshCw size={14} aria-hidden /> Refresh
             </Button>
@@ -381,9 +387,9 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
             ))}
           </dl>
           <p role="status" className="text-xs text-muted-foreground">
-            {balanceMut.isPending
-              ? 'Checking M-Pesa. This can take about 35 seconds.'
-              : balanceMut.isError || balanceQ.isError
+            {balanceQ.isFetching
+              ? 'Checking group cash…'
+              : balanceQ.isError
                 ? 'Unable to refresh. Any balances shown may be out of date.'
                 : balance?.queriedAt
                   ? 'Last updated ' + formatDateTime(balance.queriedAt)
@@ -663,6 +669,7 @@ function Treasury({ send, canSend }: { send: boolean; canSend: boolean }) {
 // ─── Bank Accounts tab ─────────────────────────────────────────────────────
 
 function BankAccountsTab() {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [createOpen, setCreateOpen] = useState(false);
@@ -675,7 +682,7 @@ function BankAccountsTab() {
   const [rejectReason, setRejectReason] = useState('');
 
   const listQ = useQuery({
-    queryKey: ['treasury-bank-accounts'],
+    queryKey: ['treasury-bank-accounts', isTenantUser(user) ? user.groupId : null, isTenantUser(user) ? user.id : null],
     queryFn: () => api.get<BankAccountRow[]>('/treasury/bank-accounts'),
     staleTime: 30_000,
   });
@@ -1196,7 +1203,7 @@ function VendorPaymentsTab({
   const [rejectReason, setRejectReason] = useState('');
 
   const listQ = useQuery({
-    queryKey: ['treasury-vendor-payments'],
+    queryKey: ['treasury-vendor-payments', isTenantUser(user) ? user.groupId : null],
     queryFn: () => api.get<VendorPaymentRow[]>('/treasury/vendor-payments'),
     staleTime: 30_000,
   });

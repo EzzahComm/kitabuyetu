@@ -1,7 +1,7 @@
 ﻿export const dynamic = 'force-dynamic';
 /**
  * POST /api/v1/mpesa/balance              â€” Trigger balance query (treasurer+)
- * GET  /api/v1/mpesa/balance              â€” Return latest stored balance result
+ * GET  /api/v1/mpesa/balance              â€” Read only the authenticated group's ledger cash
  * POST /api/v1/mpesa/balance?type=result  â€” Safaricom async result callback
  * POST /api/v1/mpesa/balance?type=timeout â€” Safaricom timeout callback
  */
@@ -62,6 +62,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     return ack();
   }
 
+  // Preserve the legacy query for platform GL reconciliation. Never return shortcode balances here.
   // Authenticated balance query trigger â€” treasurer, chairperson, or super_admin
   return withPermission(req, 'mpesa.view', async (auth) => {
     try {
@@ -100,46 +101,22 @@ export async function POST(req: NextRequest): Promise<Response> {
   });
 }
 
-/** Return the latest balance result stored in mpesa_transactions for this group */
-export async function GET(req: NextRequest): Promise<Response> {
+export function GET(req: NextRequest) {
   return withPermission(req, 'mpesa.view', async (auth) => {
     try {
-      const ctx: TenantContext = {
-        userId: auth.userId,
-        groupId: auth.groupId,
-        role: auth.role,
-        organizationId: auth.organizationId,
-      };
-      const rows = await withDb(ctx, async (db) => {
-        const { rows } = await db.query(
-          `SELECT raw_response, completed_at, status
-           FROM mpesa_transactions
-           WHERE group_id=$1 AND transaction_type='balance_query'
-             AND status='completed'
-           ORDER BY completed_at DESC LIMIT 1`,
+      const {
+        rows: [cash],
+      } = await withDb(auth, (db) =>
+        db.query(
+          `SELECT balance::float8 AS balance, reserved_amount::float8 AS reserved,
+                greatest(balance-reserved_amount,0)::float8 AS available, now() AS "queriedAt"
+           FROM accounts WHERE group_id=$1 AND account_code='1001' AND is_active`,
           [auth.groupId],
-        );
-        return rows;
-      });
-
-      if (!rows[0]) return ok(null);
-
-      const raw = rows[0].raw_response as Record<string, unknown>;
-      type ResultParam = { Key: string; Value: string | number };
-      type BalResult = {
-        Result?: {
-          ResultParameters?: { ResultParameter?: ResultParam[] };
-        };
-      };
-      const params = (raw as BalResult).Result?.ResultParameters?.ResultParameter ?? [];
-      const get = (k: string) => params.find((p) => p.Key === k)?.Value ?? 0;
-
-      return ok({
-        workingAccountBalance: Number(get('WorkingAccountAvailableFunds')),
-        utilityAccountBalance: Number(get('UtilityAccountAvailableFunds')),
-        chargesAccountBalance: Number(get('ChargesAccountAvailableFunds')),
-        queriedAt: rows[0].completed_at as string,
-      });
+        ),
+      );
+      const response = ok(cash ?? null);
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
     } catch (err) {
       return handleError(err);
     }

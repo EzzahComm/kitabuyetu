@@ -5,6 +5,7 @@
  * disbursement reaches this queue only after the group's treasurer has
  * approved it. Sign-off queues an M-Pesa payout. Declining releases the hold.
  */
+import { B2CBalance } from './b2c-balance';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth/context';
 import { Button } from '@/components/ui/button';
@@ -75,6 +76,7 @@ export default function AdminDisbursementsPage() {
         description="Treasurer-approved M-Pesa payouts awaiting Kitabu Yetu sign-off. Legacy cash/bank requests must be declined and resubmitted via M-Pesa."
       />
 
+      {canApprove && <B2CBalance />}
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : !rows || rows.length === 0 ? (
