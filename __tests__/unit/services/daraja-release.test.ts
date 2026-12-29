@@ -40,13 +40,17 @@ const businessPayout = {
   remarks: 'fixture',
 };
 
-describe.each(['b2c v1', 'b2c v3', 'b2b'] as const)('request trace for %s', (flow) => {
+describe.each(['b2c v1', 'b2c v3', 'b2b', 'pochi'] as const)('request trace for %s', (flow) => {
   async function prepare() {
     const { post, initiateB2C, initiateB2B } = await setup(flow === 'b2c v3' ? 'v3' : undefined);
     const send = (recordRequestId: (id: string) => Promise<void>) =>
       flow === 'b2b'
         ? initiateB2B({ ...businessPayout, recordRequestId })
-        : initiateB2C({ ...payout, recordRequestId });
+        : initiateB2C({
+            ...payout,
+            commandId: flow === 'pochi' ? 'BusinessPayToPochi' : payout.commandId,
+            recordRequestId,
+          });
     return { post, send };
   }
 
@@ -71,6 +75,30 @@ describe.each(['b2c v1', 'b2c v3', 'b2b'] as const)('request trace for %s', (flo
     ).rejects.toThrow('audit unavailable');
     expect(post).not.toHaveBeenCalled();
   });
+});
+
+test('Pochi uses the shared app and its own v1 endpoint and request fields', async () => {
+  const { axios, post, initiateB2C } = await setup('v3');
+  process.env.MPESA_B2C_CONSUMER_KEY = 'b2c-app';
+  await initiateB2C({ ...payout, commandId: 'BusinessPayToPochi' });
+  expect(axios.get).toHaveBeenCalledWith(
+    'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials',
+    expect.objectContaining({
+      headers: { Authorization: `Basic ${Buffer.from('shared-app:shared-secret').toString('base64')}` },
+    }),
+  );
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith(
+    '/mpesa/b2pochi/v1/paymentrequest',
+    expect.objectContaining({
+      CommandID: 'BusinessPayToPochi',
+      Amount: 100,
+      PartyB: '254712345678',
+      ResultURL: 'https://example.invalid/api/v1/mpesa/b2c?type=result&token=fixture',
+      QueueTimeOutURL: 'https://example.invalid/api/v1/mpesa/b2c?type=timeout&token=fixture',
+    }),
+  );
+  expect(post.mock.calls[0][1]).not.toHaveProperty('Occasion');
 });
 
 test('OAuth tolerates cache outage and coalesces refresh', async () => {

@@ -3,10 +3,10 @@ import { b2cPaymentOAuthCredentials } from '@/lib/utils/daraja-b2c-oauth';
 import { ValidationError } from '@/lib/utils/errors';
 
 // Local checks only. No OAuth request or payout should run while a Treasury row is locked.
-export function assertPayoutReady(channel: 'b2b' | 'b2c') {
+export function assertPayoutReady(channel: 'b2b' | 'b2c' | 'pochi') {
   const env = process.env;
   const live = env.MPESA_ENV === 'production';
-  const sender = channel === 'b2c' ? (env.MPESA_B2C_SHORTCODE ?? env.MPESA_SHORTCODE) : env.MPESA_SHORTCODE;
+  const sender = channel === 'b2b' ? env.MPESA_SHORTCODE : (env.MPESA_B2C_SHORTCODE ?? env.MPESA_SHORTCODE);
   const base = env.MPESA_CALLBACK_BASE_URL?.replace(/\/$/, '');
   const fail = (field: string): never => {
     throw new ValidationError(

@@ -492,9 +492,30 @@ describe('KES 100 payout minimum', () => {
       expect(B2CSchema.safeParse({ phone, occasion: 'Payout', loanId, amount }).success).toBe(allowed);
     }
     expect(CreateSettlementSchema.safeParse({ bankAccountId: id, amount }).success).toBe(meetsMinimum);
-    expect(
-      CreateVendorPaymentSchema.safeParse({ channel: 'b2c', payeeName: 'Test', payeePhone: phone, amount }).success,
-    ).toBe(allowed);
+    for (const payToPochi of [undefined, true]) {
+      expect(
+        CreateVendorPaymentSchema.safeParse({
+          channel: 'b2c',
+          payToPochi,
+          payeeName: 'Test',
+          payeePhone: phone,
+          amount,
+        }).success,
+      ).toBe(allowed);
+    }
     expect(RequestWithdrawalSchema.safeParse({ grossAmount: amount }).success).toBe(meetsMinimum);
+  });
+
+  it('rejects Pochi on a PayBill or till request', () => {
+    expect(
+      CreateVendorPaymentSchema.safeParse({
+        channel: 'b2b',
+        payToPochi: true,
+        payeeName: 'Test',
+        payeeShortcode: '123456',
+        payeeAccount: 'A',
+        amount: 100,
+      }).success,
+    ).toBe(false);
   });
 });

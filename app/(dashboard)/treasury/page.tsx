@@ -129,6 +129,7 @@ interface VendorPaymentRow {
   daraja_conversation_id: string | null;
   id: string;
   channel: 'b2c' | 'b2b';
+  pay_to_pochi: boolean;
   payee_name: string;
   payee_phone: string | null;
   payee_shortcode: string | null;
@@ -138,6 +139,16 @@ interface VendorPaymentRow {
   requested_at: string;
   completed_at: string | null;
   failure_reason: string | null;
+}
+
+const vendorPaymentMethods = [
+  { value: 'b2c', label: 'Phone' },
+  { value: 'pochi', label: 'Pochi la Biashara' },
+  { value: 'b2b', label: 'PayBill or till' },
+] as const;
+
+function vendorPaymentChannelLabel(payment: VendorPaymentRow): string {
+  return payment.pay_to_pochi ? 'Pochi la Biashara' : payment.channel.toUpperCase();
 }
 
 // ─── API helpers — api.get / api.post return T directly ──────────────────────
@@ -1171,7 +1182,8 @@ function VendorPaymentsTab({
   const { toast } = useToast();
   const [review, setReview] = useState(false);
   const [attempt, setAttempt] = useState<TreasuryAttempt | null>(null);
-  const [channel, setChannel] = useState<'b2c' | 'b2b'>('b2c');
+  const [method, setMethod] = useState<(typeof vendorPaymentMethods)[number]['value']>('b2c');
+  const usesPhone = method !== 'b2b';
   const [payeeName, setPayeeName] = useState('');
   const [payeePhone, setPayeePhone] = useState('');
   const [b2bCommand, setB2bCommand] = useState('BusinessPayBill');
@@ -1195,10 +1207,17 @@ function VendorPaymentsTab({
     mutationFn: (key: string) =>
       api.post(
         '/treasury/vendor-payments',
-        channel === 'b2c'
-          ? { channel, payeeName, payeePhone, amount: Number(amount), description: description || undefined }
+        usesPhone
+          ? {
+              channel: 'b2c',
+              payToPochi: method === 'pochi',
+              payeeName,
+              payeePhone,
+              amount: Number(amount),
+              description: description || undefined,
+            }
           : {
-              channel,
+              channel: 'b2b',
               payeeName,
               b2bCommand,
               payeeShortcode,
@@ -1243,11 +1262,11 @@ function VendorPaymentsTab({
     r.channel === 'b2c' ? (r.payee_phone ?? '—') : `${r.payee_shortcode ?? '—'} / ${r.payee_account ?? '—'}`;
 
   const phoneError =
-    channel === 'b2c' && payeePhone && !isValidKenyanPhone(payeePhone)
+    usesPhone && payeePhone && !isValidKenyanPhone(payeePhone)
       ? 'Enter a Kenyan mobile number, for example 0712345678.'
       : undefined;
   const codeError =
-    channel === 'b2b' && payeeShortcode && !/^\d{3,10}$/.test(payeeShortcode)
+    !usesPhone && payeeShortcode && !/^\d{3,10}$/.test(payeeShortcode)
       ? 'Enter a shortcode with 3 to 10 digits.'
       : undefined;
   const amountError =
@@ -1255,11 +1274,11 @@ function VendorPaymentsTab({
       ? `Enter at least KES ${DEFAULT_MIN_WITHDRAWAL_KES} in whole shillings.`
       : undefined;
   const phonePolicyError =
-    channel === 'b2c' &&
+    usesPhone &&
     (!isChair
-      ? 'Only the group chairperson can make B2C vendor payments.'
+      ? 'Only the group chairperson can make vendor phone payments.'
       : Number(amount) >= VENDOR_B2C_PLATFORM_REVIEW_KES
-        ? 'Contact Kitabu Yetu for review of B2C payouts of KES 10,000 or more.'
+        ? 'Contact Kitabu Yetu for review of vendor phone payouts of KES 10,000 or more.'
         : undefined);
   const canReview =
     !phonePolicyError &&
@@ -1268,10 +1287,10 @@ function VendorPaymentsTab({
     !amountError &&
     !phoneError &&
     !codeError &&
-    (channel === 'b2c' ? !!payeePhone : !!payeeShortcode && !!payeeAccount.trim());
+    (usesPhone ? !!payeePhone : !!payeeShortcode && !!payeeAccount.trim());
   const openReview = () => {
     const details = JSON.stringify([
-      channel,
+      method,
       payeeName,
       payeePhone,
       b2bCommand,
@@ -1314,7 +1333,7 @@ function VendorPaymentsTab({
                 header: 'Channel',
                 render: (r: VendorPaymentRow) => (
                   <Badge variant="outline" className="uppercase text-[10px]">
-                    {r.channel}
+                    {vendorPaymentChannelLabel(r)}
                   </Badge>
                 ),
               },
@@ -1428,16 +1447,18 @@ function VendorPaymentsTab({
                 <p className="text-xl font-semibold">{formatKES(Number(amount))}</p>
                 <p>{payeeName}</p>
                 <p>
-                  {channel === 'b2c'
-                    ? 'Phone'
-                    : b2bCommand === 'BusinessBuyGoods'
-                      ? 'Till'
-                      : b2bCommand === 'BusinessPayBill'
-                        ? 'PayBill'
-                        : 'B2C top-up'}{' '}
-                  · {channel === 'b2c' ? payeePhone : payeeShortcode}
+                  {method === 'pochi'
+                    ? 'Pochi la Biashara'
+                    : method === 'b2c'
+                      ? 'Phone'
+                      : b2bCommand === 'BusinessBuyGoods'
+                        ? 'Till'
+                        : b2bCommand === 'BusinessPayBill'
+                          ? 'PayBill'
+                          : 'B2C top-up'}{' '}
+                  · {usesPhone ? payeePhone : payeeShortcode}
                 </p>
-                {channel === 'b2b' && <p>Reference · {payeeAccount}</p>}
+                {!usesPhone && <p>Reference · {payeeAccount}</p>}
                 {description && <p>{description}</p>}
               </div>
               {createMut.isError && (
@@ -1459,27 +1480,20 @@ function VendorPaymentsTab({
               <div className="space-y-3">
                 <div className="space-y-1">
                   <p className="text-sm font-medium">Channel</p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="min-h-11"
-                      variant={channel === 'b2c' ? 'default' : 'outline'}
-                      aria-pressed={channel === 'b2c'}
-                      onClick={() => setChannel('b2c')}
-                    >
-                      Phone
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="min-h-11"
-                      variant={channel === 'b2b' ? 'default' : 'outline'}
-                      aria-pressed={channel === 'b2b'}
-                      onClick={() => setChannel('b2b')}
-                    >
-                      PayBill or till
-                    </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {vendorPaymentMethods.map(({ value, label }) => (
+                      <Button
+                        key={value}
+                        type="button"
+                        size="sm"
+                        className="min-h-11 flex-1"
+                        variant={method === value ? 'default' : 'outline'}
+                        aria-pressed={method === value}
+                        onClick={() => setMethod(value)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
                   </div>
                 </div>
                 <div className="space-y-1">
@@ -1491,9 +1505,11 @@ function VendorPaymentsTab({
                     onChange={(e) => setPayeeName(e.target.value)}
                   />
                 </div>
-                {channel === 'b2c' ? (
+                {usesPhone ? (
                   <div className="space-y-1">
-                    <Label htmlFor="send-phone">Payee phone</Label>
+                    <Label htmlFor="send-phone">
+                      {method === 'pochi' ? 'Phone registered for Pochi la Biashara' : 'Payee phone'}
+                    </Label>
                     <Input
                       id="send-phone"
                       error={phoneError}
@@ -1591,7 +1607,7 @@ function VendorPaymentsTab({
           approveTarget
             ? [
                 { label: 'Payee', value: approveTarget.payee_name },
-                { label: 'Channel', value: approveTarget.channel.toUpperCase() },
+                { label: 'Channel', value: vendorPaymentChannelLabel(approveTarget) },
                 { label: 'Destination', value: destination(approveTarget) },
               ]
             : []
