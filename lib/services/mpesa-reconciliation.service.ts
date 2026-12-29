@@ -1,3 +1,4 @@
+import { postHappyDollar } from './happy-dollar.service';
 /**
  * M-Pesa reconciliation: STK status-query sweep, PayBill orphan sweep, and
  * B2C charge backfill. Split out of mpesa.service.ts
@@ -226,7 +227,9 @@ export async function runReconciliation(
           // Self-heal: a payment that completed but whose callback was lost
           // (e.g. 403'd / dropped) gets its contribution + journal created here.
           if (newStatus === 'completed' && row) {
-            await fulfilReconciledContribution(db, row);
+            if (row.purpose === 'happy_dollar')
+              await postHappyDollar(db, row.group_id, row.checkout_request_id, Number(row.amount));
+            else await fulfilReconciledContribution(db, row);
           }
           return row ?? null;
         });

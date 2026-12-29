@@ -17,6 +17,12 @@ const receipts = `SELECT c.id,c.group_membership_id AS membership_id,p.id AS pay
  AND p.channel IN ('stk','paybill') AND p.status='completed' AND p.payment_method='mpesa' AND p.currency='KES'
  AND p.allocation_status='allocated' AND p.amount>=c.amount AND p.invoice_id IS NULL
  AND j.status='posted' AND NOT j.is_test`;
+const direct = `SELECT i.id AS invoice_id,i.amount,p.mpesa_receipt_number AS receipt,
+ (p.payment_date AT TIME ZONE 'Africa/Nairobi')::date::text AS paid_date
+ FROM dues_invoices i JOIN payments p ON p.group_id=i.group_id AND p.id=i.happy_payment_id
+ JOIN journal_entries j ON j.group_id=i.group_id AND j.id=i.happy_journal_id
+ WHERE i.group_id=$1 AND p.status='completed' AND p.allocation_status='allocated'
+ AND j.status='posted' AND NOT j.is_test`;
 const donations = `SELECT d.id,d.group_id,d.campaign_id,d.amount,d.mpesa_receipt_number
  FROM campaign_donations d JOIN journal_entries j ON j.group_id=d.group_id AND j.id=d.journal_entry_id
  WHERE d.group_id=$1 AND d.status='completed' AND d.mpesa_receipt_number IS NOT NULL
@@ -33,11 +39,16 @@ async function statement(db: PoolClient, group: string, member: string) {
  LEFT JOIN r ON r.id=a.contribution_id AND r.payment_id=a.payment_id
  WHERE a.group_id=$1 AND a.membership_id=$2),
  bills AS (
- SELECT i.id,i.description,i.amount::text,i.due_date::text,(i.issued_at AT TIME ZONE 'Africa/Nairobi')::date::text AS issued,
+ SELECT i.id,d.rotary_kind='happy_dollar' AS happy,hd.receipt AS happy_receipt,hd.paid_date AS happy_date,
+ CASE WHEN i.happy_requested_at IS NULL THEN NULL WHEN hd.invoice_id IS NOT NULL THEN 'paid'
+ WHEN hp.status='failed' THEN 'failed' WHEN hp.status='pending' THEN 'pending' ELSE 'review' END AS happy_status,i.description,i.amount::text,i.due_date::text,(i.issued_at AT TIME ZONE 'Africa/Nairobi')::date::text AS issued,
  i.voided_at IS NOT NULL AS voided,i.due_date < (now() AT TIME ZONE 'Africa/Nairobi')::date AS overdue,
  EXISTS(SELECT FROM links WHERE invoice_id=i.id AND state='inactive') AS disputed,
- (i.amount-COALESCE((SELECT SUM(amount) FROM links WHERE invoice_id=i.id AND state='matched'),0))::text AS balance
- FROM dues_invoices i WHERE i.group_id=$1 AND i.membership_id=$2),
+ (i.amount-coalesce(hd.amount,0)-COALESCE((SELECT SUM(amount) FROM links WHERE invoice_id=i.id AND state='matched'),0))::text AS balance
+ FROM dues_invoices i JOIN dues_plans d ON d.id=i.plan_id AND d.group_id=i.group_id
+ LEFT JOIN (${direct}) hd ON hd.invoice_id=i.id
+ LEFT JOIN payments hp ON hp.id=i.happy_payment_id AND hp.group_id=i.group_id
+ WHERE i.group_id=$1 AND i.membership_id=$2),
  funds AS (
  SELECT r.id,r.receipt,r.amount::text,r.date,
  (r.amount-COALESCE((SELECT SUM(amount) FROM links WHERE contribution_id=r.id AND state='matched'),0))::text AS available FROM r)
@@ -59,6 +70,7 @@ export function duesBook(ctx: TenantContext, member?: string): Promise<DuesBook>
  SELECT a.invoice_id,sum(a.amount) AS amount FROM dues_matches a
  JOIN (${receipts}) r ON r.id=a.contribution_id AND r.payment_id=a.payment_id AND r.membership_id=a.membership_id
  WHERE a.group_id=$1 AND a.reversed_at IS NULL GROUP BY a.invoice_id
+ UNION ALL SELECT invoice_id,amount FROM (${direct}) hd
  ), balances AS (
  SELECT i.membership_id,SUM(i.amount-coalesce(p.amount,0)) AS outstanding
  FROM dues_invoices i LEFT JOIN paid p ON p.invoice_id=i.id
@@ -81,7 +93,7 @@ export function duesBook(ctx: TenantContext, member?: string): Promise<DuesBook>
         `WITH paid AS (
       SELECT a.invoice_id,sum(a.amount) AS amount FROM dues_matches a
       JOIN (${receipts}) r ON r.id=a.contribution_id AND r.payment_id=a.payment_id AND r.membership_id=a.membership_id
-      WHERE a.group_id=$1 AND a.reversed_at IS NULL GROUP BY a.invoice_id)
+      WHERE a.group_id=$1 AND a.reversed_at IS NULL GROUP BY a.invoice_id UNION ALL SELECT invoice_id,amount FROM (${direct}) hd)
       SELECT i.plan_id,extract(year from i.due_date-interval '6 months')::int AS year,
       sum(i.amount)::text AS billed,coalesce(sum(p.amount),0)::text AS matched
       FROM dues_invoices i JOIN dues_plans d ON d.group_id=i.group_id AND d.id=i.plan_id
@@ -164,6 +176,8 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
       case 'create': {
         const r = input.rotary;
         if (r) {
+          if (r.kind === 'happy_dollar' && !Number.isInteger(Number(input.amount)))
+            throw new ValidationError('Happy Dollar requires whole shillings.');
           await checkPilot(db, g);
           if (
             (r.kind === 'subscription' && input.cadence !== 'yearly') ||
@@ -200,12 +214,10 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
         break;
       }
       case 'edit': {
-        const result = await db.query('UPDATE dues_plans SET amount=$3,active=$4 WHERE group_id=$1 AND id=$2', [
-          g,
-          input.planId,
-          input.amount,
-          input.active,
-        ]);
+        const result = await db.query(
+          "UPDATE dues_plans SET amount=$3,active=$4 WHERE group_id=$1 AND id=$2 AND (rotary_kind IS DISTINCT FROM 'happy_dollar' OR trunc($3::numeric)=$3)",
+          [g, input.planId, input.amount, input.active],
+        );
         if (!result.rowCount) throw new ValidationError('Unknown dues plan.');
         break;
       }
@@ -251,7 +263,14 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
         for (const line of input.lines) {
           const bill = book.invoices.find((b) => b.id === line.invoiceId);
           left -= cents(line.amount);
-          if (!bill || bill.voided || bill.disputed || cents(line.amount) > cents(bill.balance) || left < 0)
+          if (
+            !bill ||
+            bill.happy ||
+            bill.voided ||
+            bill.disputed ||
+            cents(line.amount) > cents(bill.balance) ||
+            left < 0
+          )
             throw new ValidationError('Check the member, remaining receipt amount and invoice balances.');
           await db.query(
             `INSERT INTO dues_matches(group_id,invoice_id,membership_id,contribution_id,payment_id,amount,request_id,created_by)
@@ -265,6 +284,7 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
       case 'void': {
         const result = await db.query(
           `UPDATE dues_invoices i SET voided_at=now() WHERE i.group_id=$1 AND i.id=$2 AND voided_at IS NULL
+ AND (i.happy_requested_at IS NULL OR EXISTS(SELECT FROM payments p WHERE p.id=i.happy_payment_id AND p.group_id=i.group_id AND p.status='failed'))
  AND NOT EXISTS(SELECT FROM dues_matches a WHERE a.invoice_id=i.id AND a.reversed_at IS NULL)`,
           [g, input.invoiceId],
         );

@@ -20,6 +20,10 @@ export type DuesPlan = {
   active: boolean;
 };
 export type DuesInvoice = {
+  happy?: boolean;
+  happy_receipt?: string | null;
+  happy_date?: string | null;
+  happy_status?: 'paid' | 'pending' | 'review' | 'failed' | null;
   id: string;
   description: string;
   amount: string;
@@ -76,7 +80,7 @@ export function oldestFirst(available: string, invoices: DuesInvoice[]) {
   let left = cents(available);
   const result: Record<string, string> = {};
   for (const invoice of invoices) {
-    if (invoice.voided || invoice.disputed || left <= 0) continue;
+    if (invoice.happy || invoice.voided || invoice.disputed || left <= 0) continue;
     const take = Math.min(left, cents(invoice.balance));
     if (take > 0) result[invoice.id] = (take / 100).toFixed(2);
     left -= take;

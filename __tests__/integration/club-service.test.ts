@@ -199,3 +199,93 @@ it('keeps Happy Dollar guests off member statements and prevents bulk charges', 
   });
   expect((await duesBook(ctx)).rotary?.guests).toEqual([]);
 });
+
+jest.mock('@/lib/redis', () => ({
+  ...jest.requireActual('@/lib/redis'),
+  acquireStkLock: jest.fn().mockResolvedValue(true),
+  cacheMpesaStatus: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('@/lib/services/daraja.service', () => ({
+  ...jest.requireActual('@/lib/services/daraja.service'),
+  initiateStkPush: jest.fn().mockResolvedValue({
+    checkoutRequestId: 'happy-checkout',
+    merchantRequestId: 'happy-merchant',
+    responseCode: '0',
+    responseDescription: 'Accepted',
+  }),
+}));
+jest.mock('@/lib/services/mpesa-spine.service', () => ({
+  ...jest.requireActual('@/lib/services/mpesa-spine.service'),
+  IS_SANDBOX: false,
+}));
+
+it('settles Happy Dollar directly to income once, without member savings', async () => {
+  const { a, b } = await pilot();
+  const ctx = { groupId: a.groupId, userId: a.officerId, role: 'chairperson' };
+  const { reserveHappyDollar } = await import('@/lib/services/happy-dollar.service');
+  const { initiateSTKPush, handleSTKCallback } = await import('@/lib/services/mpesa-stk.service');
+  await updateDues(ctx, {
+    action: 'create',
+    name: 'Happy Dollar December',
+    amount: '10',
+    firstDue: '2026-12-29',
+    cadence: 'once',
+    rotary: { kind: 'happy_dollar' },
+  });
+  const { plans, members } = await duesBook(ctx);
+  const membershipId = members[0].id;
+  await updateDues(ctx, { action: 'issue', cycle: 0, planId: plans[0].id, expectedAmount: '10', membershipId });
+  const id = (await duesBook(ctx, membershipId)).invoices[0].id;
+  await expect(reserveHappyDollar({ ...ctx, groupId: b.groupId, userId: b.officerId }, id, '10')).rejects.toThrow();
+  await expect(reserveHappyDollar(ctx, id, '20')).rejects.toThrow();
+  const payer = await reserveHappyDollar(ctx, id, '10');
+  await expect(reserveHappyDollar(ctx, id, '10')).rejects.toThrow();
+  await expect(updateDues(ctx, { action: 'void', invoiceId: id, reason: 'pending payment' })).rejects.toThrow();
+  await initiateSTKPush({
+    ...payer,
+    groupId: a.groupId,
+    initiatedBy: a.officerId,
+    happyInvoiceId: id,
+    purpose: 'happy_dollar',
+    accountReference: 'HAPPYDOLLAR',
+    description: 'Happy Dollar',
+  });
+  const callback = {
+    Body: {
+      stkCallback: {
+        MerchantRequestID: 'happy-merchant',
+        CheckoutRequestID: 'happy-checkout',
+        ResultCode: 0,
+        ResultDesc: 'OK',
+        CallbackMetadata: {
+          Item: [
+            { Name: 'Amount', Value: 10 },
+            { Name: 'MpesaReceiptNumber', Value: 'HAPPY12345' },
+            { Name: 'PhoneNumber', Value: payer.phone },
+          ],
+        },
+      },
+    },
+  };
+  const settle = () => handleSTKCallback(callback, '127.0.0.1', { skipIpCheck: true });
+  await Promise.all([settle(), settle()]);
+  const paid = await duesBook(ctx, membershipId);
+  expect(paid.invoices[0]).toMatchObject({
+    happy: true,
+    happy_status: 'paid',
+    happy_receipt: 'HAPPY12345',
+    balance: '0.00',
+  });
+  expect(paid.rotary?.totals[0].matched).toBe('10.00');
+  expect(paid.members.find((m) => m.id === membershipId)?.outstanding).toBe('0.00');
+  expect(await rawQuery('SELECT id FROM contributions WHERE group_id=$1', [a.groupId])).toEqual([]);
+  expect(
+    await rawQuery(
+      `SELECT account_code,debit::text,credit::text FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE l.group_id=$1 ORDER BY account_code`,
+      [a.groupId],
+    ),
+  ).toEqual([
+    { account_code: '1001', debit: '10.00', credit: '0.00' },
+    { account_code: '4004', debit: '0.00', credit: '10.00' },
+  ]);
+});
