@@ -31,15 +31,34 @@ Check current tiers with `mpesa_charge_for_amount` before reconciling.
    Configure sandbox OAuth, sender shortcodes, initiator and encrypted credential,
    callback token and sandbox test recipients. Keep live pilot settings off.
 2. Test KES 99 rejection and KES 100 reservation for a phone and a PayBill.
-   Confirm the maker cannot approve. For older below-minimum requests, a separate
-   authorized officer can reject and release the hold. Never increase a request automatically.
-3. Approve with another Treasury manager. Match both conversation IDs to the
-   callback. Check one receipt, one balanced journal, correct fee and zero hold.
-   Replay the callback and verify unchanged balances. Test a rejected transfer
-   and an ambiguous timeout. Keep the latter reserved until reconciled.
+   For older below-minimum requests, a separate authorized officer can reject
+   and release the hold. Never increase a request automatically.
+3. For B2C below KES 10,000, have the chairperson who created the request confirm it.
+   Check that a different officer cannot confirm it and that KES 10,000 requires
+   Kitabu Yetu review. For B2B, verify the maker is blocked from approval and
+   approve with another authorized Treasury manager.
+   Match both provider conversation IDs to the callback. Check one receipt, one
+   balanced journal, the correct fee and release of that payment's hold. Replay
+   the callback and verify unchanged balances. Test a rejected transfer and an
+   ambiguous timeout. Keep the latter reserved until reconciled.
 4. For a pilot member use the registered member workflow, including treasurer
    and platform sign-off, balance query and receipt confirmation. Do not change
    the designated payout recipient when an officer changes their login number.
 5. Record sandbox evidence separately for each rail. Local provider mocks do
    not establish Safaricom entitlements. Keep production rollout on hold until
    the sandbox callbacks, reconciliation and hosted checks pass.
+
+## Reconcile an unacknowledged vendor transfer
+
+1. Locate the vendor payment and its `vendorPayment.submit` audit event. The
+   `requestId` is the OriginatorConversationID sent to Daraja. The event records
+   preparation to send. Acknowledgement and settlement require separate evidence.
+2. Ask the authorized M-Pesa operator to trace the request in Safaricom's records.
+   Use the outgoing request ID, the sender shortcode, amount, recipient and
+   dispatch time in UTC. If an older payment has no outgoing request ID, use
+   the remaining details and ask for a provider support reference.
+3. Confirm the final outcome before any resend or release of the hold. If
+   Safaricom reports success, obtain the receipt and have operations match it
+   to the original payment and journal. If Safaricom confirms failure or that
+   it never received the request, have operations reconcile the original hold
+   using the provider evidence. Keep the hold while the result is unresolved.

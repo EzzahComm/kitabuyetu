@@ -540,6 +540,7 @@ export interface B2CInput {
   commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment';
   remarks: string;
   occasion?: string;
+  recordRequestId?: (requestId: string) => Promise<void>;
 }
 
 export interface B2CResponse {
@@ -579,6 +580,7 @@ export async function initiateB2C(
   if (!credential?.trim()) throw new Error('Daraja payout initiator credential missing');
   const c = await makeClient();
 
+  await input.recordRequestId?.(origId);
   const { data } = await withRetry(
     () =>
       c.post<{
@@ -711,6 +713,7 @@ export interface B2BInput {
   accountReference: string;
   remarks: string;
   requester?: string;
+  recordRequestId?: (requestId: string) => Promise<void>;
 }
 
 export interface B2BResponse {
@@ -753,6 +756,7 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
   };
   if (input.requester) payload.Requester = input.requester;
 
+  await input.recordRequestId?.(origId);
   const { data } = await withRetry(
     () =>
       c.post<{

@@ -26,6 +26,48 @@ async function setup(version?: string) {
   return { axios, redis, post, ...(await import('@/lib/services/daraja.service')) };
 }
 const payout = { commandId: 'BusinessPayment' as const, amount: 100, remarks: 'fixture', phone: '0712345678' };
+const businessPayout = {
+  commandId: 'BusinessPayBill' as const,
+  receiverShortcode: '600001',
+  receiverIdentifier: '4' as const,
+  accountReference: 'test',
+  amount: 100,
+  remarks: 'fixture',
+};
+
+describe.each(['b2c v1', 'b2c v3', 'b2b'] as const)('request trace for %s', (flow) => {
+  async function prepare() {
+    const { post, initiateB2C, initiateB2B } = await setup(flow === 'b2c v3' ? 'v3' : undefined);
+    const send = (recordRequestId: (id: string) => Promise<void>) =>
+      flow === 'b2b'
+        ? initiateB2B({ ...businessPayout, recordRequestId })
+        : initiateB2C({ ...payout, recordRequestId });
+    return { post, send };
+  }
+
+  test('records the outgoing ID before a single POST that times out', async () => {
+    const { post, send } = await prepare();
+    const recordRequestId = jest.fn(async () => {
+      expect(post).not.toHaveBeenCalled();
+    });
+    post.mockRejectedValue(new Error('timeout'));
+    await expect(send(recordRequestId)).rejects.toThrow('timeout');
+    expect(recordRequestId).toHaveBeenCalledTimes(1);
+    expect(recordRequestId).toHaveBeenCalledWith(post.mock.calls[0][1].OriginatorConversationID);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not send a payout if recording the ID fails', async () => {
+    const { post, send } = await prepare();
+    await expect(
+      send(async () => {
+        throw new Error('audit unavailable');
+      }),
+    ).rejects.toThrow('audit unavailable');
+    expect(post).not.toHaveBeenCalled();
+  });
+});
+
 test('OAuth tolerates cache outage and coalesces refresh', async () => {
   const { redis, axios, getAccessToken } = await setup();
   redis.get.mockRejectedValue(new Error('offline'));
