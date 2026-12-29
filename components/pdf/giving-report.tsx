@@ -1,4 +1,4 @@
-import { Document, Page, View, Text, pdf } from '@react-pdf/renderer';
+import { Document, Page, View, Text, renderToBuffer } from '@react-pdf/renderer';
 import type { GivingExport } from '@/lib/utils/giving-export';
 
 const money = new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,7 +24,7 @@ function Row({ values, band }: { values: (string | number)[]; band?: string }) {
   );
 }
 export function givingPdf(data: GivingExport) {
-  return pdf(
+  return renderToBuffer(
     <Document title={data.title}>
       <Page
         size="A4"
@@ -60,5 +60,5 @@ export function givingPdf(data: GivingExport) {
         />
       </Page>
     </Document>,
-  ).toBlob();
+  );
 }

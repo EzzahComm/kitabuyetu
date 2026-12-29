@@ -1,3 +1,4 @@
+import { fetchBlob } from '@/lib/api/client';
 import { givingSections, exportData } from '@/lib/utils/giving-export';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
@@ -92,8 +93,11 @@ export function GivingReport({ group, gifts, names }: { group: string; gifts: Gi
       const data = exportData(group, [category, type, year, month], sections);
       const blob =
         format === 'pdf'
-          ? await (await import('../pdf/giving-report')).givingPdf(data)
+          ? await fetchBlob(
+              '/accounting/dues?' + new URLSearchParams({ format: 'giving-pdf', category, type, year, month }),
+            )
           : await (await import('@/lib/utils/giving-workbook')).givingWorkbook(data);
+      if (!blob) return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
       link.download = 'giving-pledges-' + (month || year || 'all-periods') + '.' + format;

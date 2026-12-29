@@ -164,6 +164,14 @@ export class ApiError extends Error {
  * navigations don't send.
  */
 async function openBlob(path: string): Promise<void> {
+  const blob = await fetchBlob(path);
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export async function fetchBlob(path: string): Promise<Blob | undefined> {
   const headers = buildHeaders(undefined);
   const res = await fetch(`${BASE}${path}`, { headers });
   if (res.status === 401) {
@@ -182,10 +190,7 @@ async function openBlob(path: string): Promise<void> {
   }
   const blob = await res.blob();
   if (!isCurrentAuthorization(headers['Authorization'])) return;
-  const url = URL.createObjectURL(blob);
-  window.open(url, '_blank', 'noopener');
-  // Revoke after a tick so the new tab has time to load the blob.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return blob;
 }
 
 export const api = {
