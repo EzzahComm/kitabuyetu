@@ -227,7 +227,7 @@ export async function runReconciliation(
           // Self-heal: a payment that completed but whose callback was lost
           // (e.g. 403'd / dropped) gets its contribution + journal created here.
           if (newStatus === 'completed' && row) {
-            if (row.purpose === 'happy_dollar')
+            if (row.purpose === 'happy_dollar' || row.purpose === 'rotary_gift')
               await postHappyDollar(db, row.group_id, row.checkout_request_id, Number(row.amount));
             else await fulfilReconciledContribution(db, row);
           }

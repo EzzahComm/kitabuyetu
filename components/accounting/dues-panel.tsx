@@ -1,6 +1,5 @@
 'use client';
-import { rotaryYear } from '@/lib/groups/rotary';
-import { GuestPledges } from './happy-dollar';
+import { Giving } from './happy-dollar';
 import { RotaryFinance } from './rotary-finance';
 import {
   rotaryLabels,
@@ -27,14 +26,14 @@ const path = '/accounting/dues';
 const select = 'block h-10 w-full min-w-0 rounded-md border bg-background px-2 text-sm';
 const number = (id: string) => 'D-' + id.slice(0, 13).toUpperCase();
 const money = { type: 'number', min: '0.01', step: '0.01', required: true };
-type Action = DuesAction | { action: 'happyPrompt'; invoiceId: string; expectedAmount: string };
+type Action =
+  DuesAction | { action: 'give'; method: string; [key: string]: unknown } | { action: 'withdraw'; id: string };
 type Save = (data: Action) => void;
 
 function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save }) {
   const [cycle, setCycle] = useState(0);
   const [target, setTarget] = useState('');
-  const individual =
-    plan.rotary_kind === 'happy_dollar' || plan.rotary_kind === 'fine' || plan.rotary_kind === 'project';
+  const individual = plan.rotary_kind === 'fine' || plan.rotary_kind === 'project';
   const project = book.rotary?.projects.find((p) => p.id === plan.project_id);
   const raised =
     book.rotary?.totals.filter((t) => t.plan_id === plan.id).reduce((n, t) => n + cents(t.matched), 0) ?? 0;
@@ -47,9 +46,6 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
         {plan.name} · {formatKES(plan.amount)}{' '}
         <span className="text-sm text-muted-foreground">{plan.active ? plan.cadence : 'Paused'}</span>
       </h3>
-      {plan.rotary_kind === 'happy_dollar' && (
-        <p>Issue the pledge to one member, then select their statement below and choose Collect Happy Dollar.</p>
-      )}
       {plan.rotary_kind && <p>{rotaryLabels[plan.rotary_kind]}</p>}
       {project && plan.fundraising_goal && (
         <div className="space-y-1">
@@ -132,9 +128,6 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
           </Button>
         </div>
       )}
-      {plan.rotary_kind === 'happy_dollar' && book.rotary && (
-        <GuestPledges key={book.rotary.guests.length} plan={plan} rotary={book.rotary} save={save} />
-      )}
       <details>
         <summary className="cursor-pointer text-sm font-medium">Change future dues</summary>
         <form
@@ -146,7 +139,7 @@ function Plan({ plan, book, save }: { plan: DuesPlan; book: DuesBook; save: Save
           }}
         >
           <label>
-            {plan.rotary_kind === 'happy_dollar' ? 'Default Happy Dollar amount (KES)' : 'KES per member'}
+            KES per member
             <Input {...money} name="amount" defaultValue={plan.amount} />
           </label>
           <label>
@@ -167,45 +160,13 @@ function Statement({ book, member, save }: { book: DuesBook; member: string; sav
   const [print, setPrint] = useState<DuesInvoice | null>(null);
   const receipt = book.receipts.find((r) => r.id === selected);
   const unpaid = book.invoices.filter((i) => !i.voided && cents(i.balance) > 0);
-  const open = unpaid.filter((i) => !i.disputed && !i.happy);
-  const history = book.invoices
-    .filter((i) => i.happy)
-    .sort((a, b) => (b.happy_date ?? b.due_date).localeCompare(a.happy_date ?? a.due_date));
-  const confirmed = history.filter((i) => i.happy_status === 'paid' && i.happy_date);
-  const years = [...new Set(confirmed.map((i) => rotaryYear(i.happy_date!)))];
+  const open = unpaid.filter((i) => !i.disputed);
 
   const lines = open.filter((i) => Number(split[i.id]) > 0).map((i) => ({ invoiceId: i.id, amount: split[i.id] }));
   const total = lines.reduce((sum, l) => sum + cents(l.amount), 0);
   const left = receipt ? cents(receipt.available) - total : 0;
   return (
     <div className="space-y-4">
-      {history.length > 0 && (
-        <section className="space-y-2 rounded-md border p-4">
-          <h3 className="font-semibold">Happy Dollar · {member}</h3>
-          <p>
-            Received all time {formatKES(confirmed.reduce((n, i) => n + cents(i.amount), 0) / 100)} · {confirmed.length}{' '}
-            payments
-          </p>
-          {years.map((y) => (
-            <p key={y}>
-              {y}–{y + 1} ·{' '}
-              {formatKES(
-                confirmed.filter((i) => rotaryYear(i.happy_date!) === y).reduce((n, i) => n + cents(i.amount), 0) / 100,
-              )}
-            </p>
-          ))}
-          <p>
-            Record each pledge as a one-time Happy Dollar invoice. Collect from the invoice to credit club income
-            directly.
-          </p>
-          {history.map((i) => (
-            <div key={i.id} className="border-t pt-2">
-              {i.happy_date ?? 'Due ' + i.due_date} · {i.description} · {formatKES(i.amount)} ·{' '}
-              {i.voided ? 'Void' : (i.happy_status ?? 'Pledged')} {i.happy_receipt}
-            </div>
-          ))}
-        </section>
-      )}
       <div className="flex flex-wrap justify-between gap-2">
         <h3 className="font-semibold">Invoices</h3>
         <strong>Outstanding {formatKES(unpaid.reduce((sum, i) => sum + cents(i.balance), 0) / 100)}</strong>
@@ -228,46 +189,17 @@ function Statement({ book, member, save }: { book: DuesBook; member: string; sav
             <Button variant="outline" onClick={() => setPrint(i)}>
               View
             </Button>
-            {book.rotary &&
-              i.happy &&
-              !i.disputed &&
-              !i.voided &&
-              (!i.happy_status || i.happy_status === 'failed') &&
-              cents(i.amount) === cents(i.balance) && (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        'Send one M-Pesa request for ' +
-                          formatKES(i.amount) +
-                          ' to ' +
-                          member +
-                          ' for ' +
-                          i.description +
-                          '? Payment credits club income and leaves member savings unchanged.',
-                      )
-                    )
-                      save({ action: 'happyPrompt', invoiceId: i.id, expectedAmount: i.amount });
-                  }}
-                >
-                  Collect Happy Dollar
-                </Button>
-              )}
-            {(!i.happy_status || i.happy_status === 'failed') &&
-              !i.disputed &&
-              !i.voided &&
-              cents(i.amount) === cents(i.balance) && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    const reason = prompt('Why void this invoice? This cycle will stay void.');
-                    if (reason) save({ action: 'void', invoiceId: i.id, reason });
-                  }}
-                >
-                  Void
-                </Button>
-              )}
+            {!i.disputed && !i.voided && cents(i.amount) === cents(i.balance) && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const reason = prompt('Why void this invoice? This cycle will stay void.');
+                  if (reason) save({ action: 'void', invoiceId: i.id, reason });
+                }}
+              >
+                Void
+              </Button>
+            )}
           </div>
         </div>
       ))}
@@ -417,7 +349,7 @@ export function DuesPanel({ groupId }: { groupId: string }) {
   const key = ['dues', groupId];
   const query = useQuery({
     queryKey: [...key, member],
-    refetchInterval: (q) => (q.state.data?.invoices.some((i) => i.happy_status === 'pending') ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.rotary?.gifts.some((x) => x.state === 'pending') ? 5000 : false),
     queryFn: () => api.get<DuesBook>(path + (member ? '?membershipId=' + member : '')),
   });
   const action = useMutation({
@@ -425,11 +357,17 @@ export function DuesPanel({ groupId }: { groupId: string }) {
     onSuccess: async (result, body) => {
       toast({
         title:
-          body.action === 'happyPrompt'
-            ? 'M-Pesa request sent. Awaiting confirmation.'
-            : body.action === 'issue'
-              ? result.count + ' new invoices issued'
-              : 'Dues updated',
+          body.action === 'give'
+            ? body.method === 'mpesa'
+              ? 'M-Pesa request sent. Awaiting confirmation.'
+              : body.method === 'cash'
+                ? 'Cash received'
+                : 'Pledge recorded'
+            : body.action === 'withdraw'
+              ? 'Pledge withdrawn'
+              : body.action === 'issue'
+                ? result.count + ' new invoices issued'
+                : 'Dues updated',
       });
       await client.invalidateQueries({ queryKey: key });
     },
@@ -442,16 +380,12 @@ export function DuesPanel({ groupId }: { groupId: string }) {
   if (query.isError) return <p role="alert">{query.error.message}</p>;
   if (!book) return <p>Loading dues…</p>;
   const kind = book.rotary ? category : '';
-  const fixed =
-    kind === 'subscription'
-      ? 'yearly'
-      : kind === 'happy_dollar' || kind === 'fine' || kind === 'project'
-        ? 'once'
-        : null;
+  const fixed = kind === 'subscription' ? 'yearly' : kind === 'fine' || kind === 'project' ? 'once' : null;
   const selected = book.members.find((m) => m.id === member);
   return (
     <fieldset className="min-w-0 space-y-4 text-sm" disabled={action.isPending}>
       {book.rotary && <RotaryFinance book={book} />}
+      {book.rotary && <Giving book={book} gifts={book.rotary.gifts} save={action.mutateAsync} />}
       <h2 className="text-lg font-semibold">Member dues</h2>
       <p>Choose a cycle and issue invoices when ready. Plans never charge members automatically.</p>
       <details className="rounded-lg border p-4" open={!book.plans.length}>
@@ -524,7 +458,7 @@ export function DuesPanel({ groupId }: { groupId: string }) {
             />
           </label>
           <label>
-            {kind === 'happy_dollar' ? 'Default Happy Dollar amount (KES)' : 'KES per member'}
+            KES per member
             <Input name="amount" {...money} />
           </label>
           <label>

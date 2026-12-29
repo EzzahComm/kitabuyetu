@@ -11,7 +11,7 @@ export const duesAction = z.discriminatedUnion('action', [
       rotary: z
         .discriminatedUnion('kind', [
           z.object({ kind: z.literal('project'), projectId: id, goal: amount }).strict(),
-          z.object({ kind: z.enum(['subscription', 'fellowship', 'fine', 'happy_dollar']) }).strict(),
+          z.object({ kind: z.enum(['subscription', 'fellowship', 'fine']) }).strict(),
         ])
         .optional(),
       name: z.string().trim().min(2).max(100),
@@ -21,29 +21,6 @@ export const duesAction = z.discriminatedUnion('action', [
         .date()
         .refine((s) => s >= '1900-01-01' && s < '8800-01-01', 'Enter a date between 1900 and 8799'),
       cadence: z.enum(['once', 'monthly', 'quarterly', 'yearly']),
-    })
-    .strict(),
-  z
-    .object({ action: z.literal('guest'), requestId: id, planId: id, name: z.string().trim().min(1).max(100), amount })
-    .strict(),
-  z
-    .object({
-      action: z.literal('guestMatch'),
-      pledgeId: id,
-      receipt: z
-        .string()
-        .trim()
-        .toUpperCase()
-        .regex(/^[A-Z0-9]{8,20}$/),
-      campaignId: id,
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal('guestUndo'),
-      pledgeId: id,
-      donationId: id.nullable(),
-      reason: z.string().trim().min(3).max(250),
     })
     .strict(),
   z.object({ action: z.literal('edit'), planId: id, amount, active: z.boolean() }).strict(),

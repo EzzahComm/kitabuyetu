@@ -1,4 +1,4 @@
-import { reserveHappyDollar } from '@/lib/services/happy-dollar.service';
+import { giftRequest, recordGift } from '@/lib/services/happy-dollar.service';
 import { initiateSTKPush } from '@/lib/services/mpesa-stk.service';
 import { assertEntitlement } from '@/lib/auth/subscription-gate';
 import type { NextRequest } from 'next/server';
@@ -19,26 +19,29 @@ export function POST(req: NextRequest) {
   return withPermission(req, 'accounting.manage', async (auth) => {
     await assertGroupModule(auth, 'savings');
     const body = await req.json();
-    if (body?.action === 'happyPrompt') {
-      await assertEntitlement(auth, 'kitabu_yetu');
-      const input = z
-        .object({
-          action: z.literal('happyPrompt'),
-          invoiceId: z.string().uuid(),
-          expectedAmount: z.string().regex(/^\d{1,12}(?:\.00)?$/),
-        })
-        .strict()
-        .parse(body);
-      const payer = await reserveHappyDollar(auth, input.invoiceId, input.expectedAmount);
-      await initiateSTKPush({
-        ...payer,
-        groupId: auth.groupId,
-        initiatedBy: auth.userId,
-        happyInvoiceId: input.invoiceId,
-        purpose: 'happy_dollar',
-        accountReference: 'HAPPYDOLLAR',
-        description: 'Happy Dollar',
-      });
+    if (body?.action === 'withdraw') {
+      await recordGift(
+        auth,
+        z
+          .object({ action: z.literal('withdraw'), id: z.string().uuid() })
+          .strict()
+          .parse(body),
+      );
+      return ok({ count: 1 });
+    }
+    if (body?.action === 'give') {
+      const input = giftRequest.parse(body);
+      if (input.method === 'mpesa') await assertEntitlement(auth, 'kitabu_yetu');
+      const payer = await recordGift(auth, input);
+      if (payer)
+        await initiateSTKPush({
+          ...payer,
+          groupId: auth.groupId,
+          initiatedBy: auth.userId,
+          purpose: input.category === 'Happy Dollar' ? 'happy_dollar' : 'rotary_gift',
+          accountReference: input.category === 'Happy Dollar' ? 'HAPPYDOLLAR' : 'CLUBGIFT',
+          description: input.category === 'Happy Dollar' ? 'Happy Dollar' : 'Club gift',
+        });
       return ok({ count: 1 });
     }
     return ok(await updateDues(auth, duesAction.parse(body)));

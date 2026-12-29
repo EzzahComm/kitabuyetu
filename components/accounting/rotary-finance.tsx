@@ -10,10 +10,10 @@ export function RotaryFinance({ book }: { book: DuesBook }) {
   const current = rotaryYear();
   const [year, setYear] = useState(current);
   if (!book.rotary) return null;
-  const { totals, guests } = book.rotary;
-  const years = Array.from(
-    new Set([current, current - 1, current + 1, ...totals.map((t) => t.year), ...guests.map((g) => g.year)]),
-  ).sort((a, b) => b - a);
+  const { totals } = book.rotary;
+  const years = Array.from(new Set([current, current - 1, current + 1, ...totals.map((t) => t.year)])).sort(
+    (a, b) => b - a,
+  );
   const kinds = new Map(book.plans.map((p) => [p.id, p.rotary_kind]));
   return (
     <Card className="space-y-4 p-4">
@@ -35,15 +35,15 @@ export function RotaryFinance({ book }: { book: DuesBook }) {
         </label>
       </div>
       <p>
-        Rotary invoices and guest pledges due from 1 July {year} to 30 June {year + 1}. Matched amounts reflect eligible
-        M-Pesa receipts, including later payments.
+        Rotary invoices due from 1 July {year} to 30 June {year + 1}. Matched amounts reflect eligible M-Pesa receipts,
+        including later payments.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-right tabular-nums">
           <thead>
             <tr>
               <th className="text-left">Category</th>
-              <th>Billed or pledged</th>
+              <th>Billed</th>
               <th>Matched</th>
               <th>Outstanding</th>
             </tr>
@@ -51,12 +51,8 @@ export function RotaryFinance({ book }: { book: DuesBook }) {
           <tbody>
             {(Object.keys(rotaryLabels) as RotaryKind[]).map((kind) => {
               const rows = totals.filter((t) => t.year === year && kinds.get(t.plan_id) === kind);
-              const pledges = kind === 'happy_dollar' ? guests.filter((g) => g.year === year) : [];
-              const billed =
-                pledges.reduce((sum, g) => sum + cents(g.amount), 0) + rows.reduce((a, t) => a + cents(t.billed), 0);
-              const matched =
-                pledges.reduce((sum, g) => sum + (g.receipt ? cents(g.amount) : 0), 0) +
-                rows.reduce((a, t) => a + cents(t.matched), 0);
+              const billed = rows.reduce((a, t) => a + cents(t.billed), 0);
+              const matched = rows.reduce((a, t) => a + cents(t.matched), 0);
               return (
                 <tr key={kind} className="border-t">
                   <th scope="row" className="py-3 text-left font-medium">

@@ -12,16 +12,11 @@ test.each(Object.keys(rotaryLabels))('accepts Rotary plan %s', (kind) => {
 test('annual subscriptions retain their July due date', () => {
   expect(dueDate({ first_due: plan.firstDue, cadence: 'yearly' }, 1)).toBe('2027-07-01');
 });
-test('guest pledges cannot supply a settlement status or member id', () => {
-  const guest = { action: 'guest', planId: id, requestId: id, name: 'Visitor', amount: '50' };
-  expect(duesAction.parse(guest)).toEqual(guest);
-  for (const invalid of [{ status: 'paid' }, { membershipId: id }, { amount: '0' }, { amount: '1.005' }, { name: ' ' }])
-    expect(duesAction.safeParse({ ...guest, ...invalid }).success).toBe(false);
-});
-test('guest receipt lookup requires a campaign and normalises case', () => {
-  const lookup = { action: 'guestMatch', pledgeId: id, receipt: ' abcd123456 ' };
-  expect(duesAction.safeParse(lookup).success).toBe(false);
-  expect(duesAction.parse({ ...lookup, campaignId: id })).toMatchObject({ receipt: 'ABCD123456' });
+test('Happy Dollar cannot create a dues plan or guest debt', () => {
+  expect(duesAction.safeParse({ ...plan, rotary: { kind: 'happy_dollar' } }).success).toBe(false);
+  expect(
+    duesAction.safeParse({ action: 'guest', planId: id, requestId: id, name: 'Visitor', amount: '50' }).success,
+  ).toBe(false);
 });
 test('fundraising requires a linked project and positive target', () => {
   for (const rotary of [{ kind: 'project' }, { kind: 'project', projectId: id, goal: '0' }])

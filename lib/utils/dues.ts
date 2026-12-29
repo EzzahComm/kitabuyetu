@@ -2,7 +2,7 @@ export const rotaryLabels = {
   subscription: 'Annual subscriptions',
   fellowship: 'Fellowship contributions',
   fine: 'Fines',
-  happy_dollar: 'Happy Dollar',
+
   project: 'Project fundraising',
 };
 export type RotaryKind = keyof typeof rotaryLabels;
@@ -20,10 +20,6 @@ export type DuesPlan = {
   active: boolean;
 };
 export type DuesInvoice = {
-  happy?: boolean;
-  happy_receipt?: string | null;
-  happy_date?: string | null;
-  happy_status?: 'paid' | 'pending' | 'review' | 'failed' | null;
   id: string;
   description: string;
   amount: string;
@@ -44,16 +40,7 @@ export type DuesMatch = {
 };
 export type DuesBook = {
   rotary?: {
-    campaigns: { id: string; title: string; slug: string; status: string }[];
-    guests: {
-      id: string;
-      plan_id: string;
-      guest_name: string;
-      amount: string;
-      donation_id: string | null;
-      receipt: string | null;
-      year: number;
-    }[];
+    gifts: Gift[];
     projects: { id: string; name: string }[];
     totals: RotaryTotal[];
   };
@@ -80,7 +67,7 @@ export function oldestFirst(available: string, invoices: DuesInvoice[]) {
   let left = cents(available);
   const result: Record<string, string> = {};
   for (const invoice of invoices) {
-    if (invoice.happy || invoice.voided || invoice.disputed || left <= 0) continue;
+    if (invoice.voided || invoice.disputed || left <= 0) continue;
     const take = Math.min(left, cents(invoice.balance));
     if (take > 0) result[invoice.id] = (take / 100).toFixed(2);
     left -= take;
@@ -88,3 +75,18 @@ export function oldestFirst(available: string, invoices: DuesInvoice[]) {
   }
   return result;
 }
+
+export type Gift = {
+  id: string;
+  membership_id: string | null;
+  guest_id: string | null;
+  guest_name: string | null;
+  category: string;
+  note: string;
+  method: 'cash' | 'mpesa' | 'pledge';
+  pledge_id: string | null;
+  amount: string;
+  date: string;
+  receipt: string | null;
+  state: 'received' | 'pledged' | 'withdrawn' | 'pending' | 'failed' | 'review';
+};

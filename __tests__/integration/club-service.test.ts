@@ -1,6 +1,5 @@
-import { withAdminDb } from '@/lib/db';
-import { postSystemJournal } from '@/lib/services/accounting.service';
-import { duesBook, updateDues } from '@/lib/services/dues.service';
+import { recordGift } from '@/lib/services/happy-dollar.service';
+import { duesBook } from '@/lib/services/dues.service';
 import { GET, POST } from '@/app/api/v1/meetings/club/route';
 import { PATCH } from '@/app/api/v1/settings/workspace/route';
 import { authHeaders, buildRequest } from './helpers/request';
@@ -127,77 +126,39 @@ it('keeps Rotary profiles and appointments scoped without granting account roles
   expect((await (await records(a)).json()).data.terms).toHaveLength(1);
 });
 
-it('keeps Happy Dollar guests off member statements and prevents bulk charges', async () => {
+it('keeps partial guest gifts and withdrawn pledges out of dues', async () => {
   const { a, b } = await pilot();
   const ctx = { groupId: a.groupId, userId: a.officerId, role: 'chairperson' };
   const other = { ...ctx, groupId: b.groupId, userId: b.officerId };
-  const create = {
-    action: 'create',
-    name: 'July fellowship',
-    firstDue: '2026-07-01',
-    amount: '100',
-    cadence: 'once',
-    rotary: { kind: 'happy_dollar' },
+  const pledge = {
+    category: 'Community project',
+    method: 'pledge',
+    amount: 100,
+    guestName: 'Visitor',
+    requestId: crypto.randomUUID(),
+    note: 'July',
   } as const;
-  await expect(updateDues(ctx, { ...create, cadence: 'monthly' })).rejects.toThrow(/frequency/);
-  await updateDues(ctx, create);
+  await recordGift(ctx, { ...pledge, action: 'give' });
+  const cash = {
+    action: 'give',
+    category: pledge.category,
+    method: 'cash',
+    amount: 60,
+    guestId: pledge.requestId,
+    pledgeId: pledge.requestId,
+    requestId: crypto.randomUUID(),
+    note: '',
+  } as const;
+  await expect(recordGift(other, cash)).rejects.toThrow();
+  await recordGift(ctx, cash);
+  await expect(recordGift(ctx, { ...cash, requestId: crypto.randomUUID() })).rejects.toThrow();
+  await recordGift(ctx, { action: 'withdraw', id: pledge.requestId });
+  await expect(recordGift(ctx, { ...cash, amount: 10, requestId: crypto.randomUUID() })).rejects.toThrow();
   const book = await duesBook(ctx);
-  const planId = book.plans[0].id;
-  const issue = { action: 'issue', cycle: 0, expectedAmount: '100', membershipId: null, planId } as const;
-  await expect(updateDues(ctx, issue)).rejects.toThrow(/individual/);
-  const guest = { action: 'guest', planId, amount: '50', requestId: crypto.randomUUID(), name: 'Visitor' } as const;
-  await updateDues(ctx, guest);
-  await expect(updateDues(ctx, guest)).rejects.toThrow(/already/);
-  expect((await duesBook(other)).rotary?.guests).toEqual([]);
-  const after = await duesBook(ctx);
-  expect(after.members).toEqual(book.members);
-  expect(after.rotary?.guests[0]).toMatchObject({ guest_name: 'Visitor', receipt: null, year: 2026 });
-  await updateDues(ctx, { ...issue, membershipId: book.members[0].id });
-  expect((await duesBook(ctx)).rotary?.totals[0]).toMatchObject({ year: 2026, billed: '100.00' });
-  const [campaign] = await rawQuery<{ id: string }>(
-    `INSERT INTO campaigns(group_id,title,slug,account_code,story,target_amount,status,created_by,reviewed_by,reviewed_at)
-  VALUES ($1,'Happy Dollar','guest-'||gen_random_uuid()::text,'CH'||upper(substr(gen_random_uuid()::text,1,6)),'Club fellowship',5000,'active',$2,$2,now()) RETURNING id`,
-    [a.groupId, a.officerId],
-  );
-  const receipt = 'GUEST12345';
-  const [donation] = await rawQuery<{ id: string }>(
-    `INSERT INTO campaign_donations(group_id,campaign_id,donor_name,donor_phone,amount,mpesa_receipt_number,status)
-  VALUES ($1,$2,'Guest','254700000000',50,$3,'completed') RETURNING id`,
-    [a.groupId, campaign.id, receipt],
-  );
-  const match = { action: 'guestMatch', pledgeId: guest.requestId, campaignId: campaign.id, receipt } as const;
-  await expect(updateDues(ctx, match)).rejects.toThrow(/eligible/);
-  const journal = await withAdminDb((db) =>
-    postSystemJournal(
-      db,
-      a.groupId,
-      null,
-      'Happy Dollar fixture',
-      [
-        { accountCode: '1001', debit: 50 },
-        { accountCode: '4006', credit: 50 },
-      ],
-      { reference: receipt, isTest: false },
-    ),
-  );
-  await rawQuery('UPDATE campaign_donations SET journal_entry_id=$1 WHERE id=$2', [journal, donation.id]);
-  await expect(updateDues(other, match)).rejects.toThrow(/eligible/);
-  await updateDues(ctx, match);
-  expect((await duesBook(ctx)).rotary?.guests[0].receipt).toBe(receipt);
-  await expect(updateDues(ctx, match)).rejects.toThrow(/already matched/);
-  await updateDues(ctx, {
-    action: 'guestUndo',
-    pledgeId: guest.requestId,
-    donationId: donation.id,
-    reason: 'Correction',
-  });
-  await updateDues(ctx, {
-    action: 'guestUndo',
-    pledgeId: guest.requestId,
-    donationId: null,
-    reason: 'Duplicate entry',
-  });
-  expect((await duesBook(ctx)).rotary?.guests).toEqual([]);
+  expect(book.rotary?.gifts.map((x) => x.state).sort()).toEqual(['received', 'withdrawn']);
+  expect(book.rotary?.totals).toEqual([]);
+  expect(book.members.every((m) => Number(m.outstanding) === 0)).toBe(true);
+  expect(await rawQuery('SELECT id FROM dues_invoices WHERE group_id=$1', [a.groupId])).toEqual([]);
 });
 
 jest.mock('@/lib/redis', () => ({
@@ -219,34 +180,29 @@ jest.mock('@/lib/services/mpesa-spine.service', () => ({
   IS_SANDBOX: false,
 }));
 
-it('settles Happy Dollar directly to income once, without member savings', async () => {
+it.each([true, false])('settles voluntary giving directly to income once, member %s', async (member) => {
   const { a, b } = await pilot();
   const ctx = { groupId: a.groupId, userId: a.officerId, role: 'chairperson' };
-  const { reserveHappyDollar } = await import('@/lib/services/happy-dollar.service');
   const { initiateSTKPush, handleSTKCallback } = await import('@/lib/services/mpesa-stk.service');
-  await updateDues(ctx, {
-    action: 'create',
-    name: 'Happy Dollar December',
-    amount: '10',
-    firstDue: '2026-12-29',
-    cadence: 'once',
-    rotary: { kind: 'happy_dollar' },
-  });
-  const { plans, members } = await duesBook(ctx);
-  const membershipId = members[0].id;
-  await updateDues(ctx, { action: 'issue', cycle: 0, planId: plans[0].id, expectedAmount: '10', membershipId });
-  const id = (await duesBook(ctx, membershipId)).invoices[0].id;
-  await expect(reserveHappyDollar({ ...ctx, groupId: b.groupId, userId: b.officerId }, id, '10')).rejects.toThrow();
-  await expect(reserveHappyDollar(ctx, id, '20')).rejects.toThrow();
-  const payer = await reserveHappyDollar(ctx, id, '10');
-  await expect(reserveHappyDollar(ctx, id, '10')).rejects.toThrow();
-  await expect(updateDues(ctx, { action: 'void', invoiceId: id, reason: 'pending payment' })).rejects.toThrow();
+  const membershipId = (await duesBook(ctx)).members[0].id;
+  const request = {
+    action: 'give',
+    method: 'mpesa',
+    ...(member ? { membershipId } : { guestName: 'Guest', phone: '0712345678' }),
+    requestId: crypto.randomUUID(),
+    amount: 10,
+    category: 'Happy Dollar',
+    note: '',
+  } as const;
+  if (member) await expect(recordGift({ ...ctx, groupId: b.groupId, userId: b.officerId }, request)).rejects.toThrow();
+  const payer = (await recordGift(ctx, request))!;
+  await expect(recordGift(ctx, request)).rejects.toThrow();
   await initiateSTKPush({
     ...payer,
     groupId: a.groupId,
     initiatedBy: a.officerId,
-    happyInvoiceId: id,
-    purpose: 'happy_dollar',
+
+    purpose: member ? 'happy_dollar' : 'rotary_gift',
     accountReference: 'HAPPYDOLLAR',
     description: 'Happy Dollar',
   });
@@ -270,14 +226,12 @@ it('settles Happy Dollar directly to income once, without member savings', async
   const settle = () => handleSTKCallback(callback, '127.0.0.1', { skipIpCheck: true });
   await Promise.all([settle(), settle()]);
   const paid = await duesBook(ctx, membershipId);
-  expect(paid.invoices[0]).toMatchObject({
-    happy: true,
-    happy_status: 'paid',
-    happy_receipt: 'HAPPY12345',
-    balance: '0.00',
-  });
-  expect(paid.rotary?.totals[0].matched).toBe('10.00');
-  expect(paid.members.find((m) => m.id === membershipId)?.outstanding).toBe('0.00');
+  expect(paid.invoices).toEqual([]);
+  expect(paid.rotary?.gifts).toMatchObject([
+    { membership_id: member ? membershipId : null, amount: '10.00', state: 'received', receipt: 'HAPPY12345' },
+  ]);
+  expect(paid.rotary?.totals).toEqual([]);
+  expect(Number(paid.members.find((m) => m.id === membershipId)?.outstanding)).toBe(0);
   expect(await rawQuery('SELECT id FROM contributions WHERE group_id=$1', [a.groupId])).toEqual([]);
   expect(
     await rawQuery(

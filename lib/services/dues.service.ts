@@ -1,3 +1,4 @@
+import { gifts } from './happy-dollar.service';
 import { checkPilot } from './club-service';
 import { readWorkspaceTemplate } from './workspace-template.service';
 import type { PoolClient } from 'pg';
@@ -17,17 +18,7 @@ const receipts = `SELECT c.id,c.group_membership_id AS membership_id,p.id AS pay
  AND p.channel IN ('stk','paybill') AND p.status='completed' AND p.payment_method='mpesa' AND p.currency='KES'
  AND p.allocation_status='allocated' AND p.amount>=c.amount AND p.invoice_id IS NULL
  AND j.status='posted' AND NOT j.is_test`;
-const direct = `SELECT i.id AS invoice_id,i.amount,p.mpesa_receipt_number AS receipt,
- (p.payment_date AT TIME ZONE 'Africa/Nairobi')::date::text AS paid_date
- FROM dues_invoices i JOIN payments p ON p.group_id=i.group_id AND p.id=i.happy_payment_id
- JOIN journal_entries j ON j.group_id=i.group_id AND j.id=i.happy_journal_id
- WHERE i.group_id=$1 AND p.status='completed' AND p.allocation_status='allocated'
- AND j.status='posted' AND NOT j.is_test`;
-const donations = `SELECT d.id,d.group_id,d.campaign_id,d.amount,d.mpesa_receipt_number
- FROM campaign_donations d JOIN journal_entries j ON j.group_id=d.group_id AND j.id=d.journal_entry_id
- WHERE d.group_id=$1 AND d.status='completed' AND d.mpesa_receipt_number IS NOT NULL
- AND j.status='posted' AND NOT j.is_test`;
-const plans = `SELECT id,name,first_due::text,amount::text,cadence,active,rotary_kind,project_id,fundraising_goal::text FROM dues_plans WHERE group_id=$1`;
+const plans = `SELECT id,name,first_due::text,amount::text,cadence,active,rotary_kind,project_id,fundraising_goal::text FROM dues_plans WHERE group_id=$1 AND rotary_kind IS DISTINCT FROM 'happy_dollar'`;
 async function statement(db: PoolClient, group: string, member: string) {
   const { rows } = await db.query<Pick<DuesBook, 'invoices' | 'receipts' | 'matches'>>(
     `
@@ -39,16 +30,12 @@ async function statement(db: PoolClient, group: string, member: string) {
  LEFT JOIN r ON r.id=a.contribution_id AND r.payment_id=a.payment_id
  WHERE a.group_id=$1 AND a.membership_id=$2),
  bills AS (
- SELECT i.id,d.rotary_kind='happy_dollar' AS happy,hd.receipt AS happy_receipt,hd.paid_date AS happy_date,
- CASE WHEN i.happy_requested_at IS NULL THEN NULL WHEN hd.invoice_id IS NOT NULL THEN 'paid'
- WHEN hp.status='failed' THEN 'failed' WHEN hp.status='pending' THEN 'pending' ELSE 'review' END AS happy_status,i.description,i.amount::text,i.due_date::text,(i.issued_at AT TIME ZONE 'Africa/Nairobi')::date::text AS issued,
+ SELECT i.id,i.description,i.amount::text,i.due_date::text,(i.issued_at AT TIME ZONE 'Africa/Nairobi')::date::text AS issued,
  i.voided_at IS NOT NULL AS voided,i.due_date < (now() AT TIME ZONE 'Africa/Nairobi')::date AS overdue,
  EXISTS(SELECT FROM links WHERE invoice_id=i.id AND state='inactive') AS disputed,
- (i.amount-coalesce(hd.amount,0)-COALESCE((SELECT SUM(amount) FROM links WHERE invoice_id=i.id AND state='matched'),0))::text AS balance
+ (i.amount-COALESCE((SELECT SUM(amount) FROM links WHERE invoice_id=i.id AND state='matched'),0))::text AS balance
  FROM dues_invoices i JOIN dues_plans d ON d.id=i.plan_id AND d.group_id=i.group_id
- LEFT JOIN (${direct}) hd ON hd.invoice_id=i.id
- LEFT JOIN payments hp ON hp.id=i.happy_payment_id AND hp.group_id=i.group_id
- WHERE i.group_id=$1 AND i.membership_id=$2),
+ WHERE i.group_id=$1 AND d.rotary_kind IS DISTINCT FROM 'happy_dollar' AND i.membership_id=$2),
  funds AS (
  SELECT r.id,r.receipt,r.amount::text,r.date,
  (r.amount-COALESCE((SELECT SUM(amount) FROM links WHERE contribution_id=r.id AND state='matched'),0))::text AS available FROM r)
@@ -70,15 +57,16 @@ export function duesBook(ctx: TenantContext, member?: string): Promise<DuesBook>
  SELECT a.invoice_id,sum(a.amount) AS amount FROM dues_matches a
  JOIN (${receipts}) r ON r.id=a.contribution_id AND r.payment_id=a.payment_id AND r.membership_id=a.membership_id
  WHERE a.group_id=$1 AND a.reversed_at IS NULL GROUP BY a.invoice_id
- UNION ALL SELECT invoice_id,amount FROM (${direct}) hd
+
  ), balances AS (
  SELECT i.membership_id,SUM(i.amount-coalesce(p.amount,0)) AS outstanding
- FROM dues_invoices i LEFT JOIN paid p ON p.invoice_id=i.id
+ FROM dues_invoices i JOIN dues_plans d ON d.id=i.plan_id AND d.group_id=i.group_id AND d.rotary_kind IS DISTINCT FROM 'happy_dollar' LEFT JOIN paid p ON p.invoice_id=i.id
  WHERE i.group_id=$1 AND i.voided_at IS NULL GROUP BY i.membership_id)
  SELECT gm.id,coalesce(b.outstanding,0)::text AS outstanding,concat_ws(' ',m.first_name,m.last_name,gm.membership_no) AS name,
  (gm.is_active AND gm.status='active' AND m.is_active) AS active
  FROM group_members gm JOIN members m ON m.id=gm.member_id LEFT JOIN balances b ON b.membership_id=gm.id
  WHERE gm.group_id=$1 AND ((gm.is_active AND gm.status='active' AND m.is_active)
+ OR EXISTS(SELECT FROM rotary_gifts g WHERE g.group_id=$1 AND g.membership_id=gm.id)
  OR EXISTS(SELECT FROM dues_invoices i WHERE i.group_id=$1 AND i.membership_id=gm.id))
  ORDER BY name,gm.id`,
       [g],
@@ -93,27 +81,16 @@ export function duesBook(ctx: TenantContext, member?: string): Promise<DuesBook>
         `WITH paid AS (
       SELECT a.invoice_id,sum(a.amount) AS amount FROM dues_matches a
       JOIN (${receipts}) r ON r.id=a.contribution_id AND r.payment_id=a.payment_id AND r.membership_id=a.membership_id
-      WHERE a.group_id=$1 AND a.reversed_at IS NULL GROUP BY a.invoice_id UNION ALL SELECT invoice_id,amount FROM (${direct}) hd)
+      WHERE a.group_id=$1 AND a.reversed_at IS NULL GROUP BY a.invoice_id )
       SELECT i.plan_id,extract(year from i.due_date-interval '6 months')::int AS year,
       sum(i.amount)::text AS billed,coalesce(sum(p.amount),0)::text AS matched
       FROM dues_invoices i JOIN dues_plans d ON d.group_id=i.group_id AND d.id=i.plan_id
       LEFT JOIN paid p ON p.invoice_id=i.id
-      WHERE i.group_id=$1 AND d.rotary_kind IS NOT NULL AND i.voided_at IS NULL
+      WHERE i.group_id=$1 AND d.rotary_kind IS NOT NULL AND d.rotary_kind<>'happy_dollar' AND i.voided_at IS NULL
       GROUP BY 1,2 ORDER BY 2 DESC`,
         [g],
       );
-      const guests = await db.query(
-        `SELECT a.id,a.plan_id,a.guest_name,a.amount::text,a.donation_id,
- d.mpesa_receipt_number AS receipt,extract(year from p.first_due-interval '6 months')::int AS year
- FROM rotary_guest_pledges a JOIN dues_plans p ON p.group_id=a.group_id AND p.id=a.plan_id
- LEFT JOIN (${donations}) d ON d.id=a.donation_id AND d.amount=a.amount
- WHERE a.group_id=$1 AND a.voided_at IS NULL ORDER BY a.created_at DESC`,
-        [g],
-      );
-      const campaigns = await db.query('SELECT id,title,slug,status FROM campaigns WHERE group_id=$1 ORDER BY title', [
-        g,
-      ]);
-      rotary = { campaigns: campaigns.rows, guests: guests.rows, projects: projects.rows, totals: totals.rows };
+      rotary = { gifts: await gifts(db, g), projects: projects.rows, totals: totals.rows };
     }
     return {
       rotary,
@@ -132,56 +109,13 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended('dues:' || $1::text,0))", [g]);
     let count = 1;
     switch (input.action) {
-      case 'guest': {
-        await checkPilot(db, g);
-        const added = await db.query(
-          `INSERT INTO rotary_guest_pledges(id,group_id,plan_id,guest_name,amount)
-       SELECT $2,group_id,id,$4,$5 FROM dues_plans WHERE group_id=$1 AND id=$3 AND rotary_kind='happy_dollar' AND active
-       ON CONFLICT DO NOTHING`,
-          [g, input.requestId, input.planId, input.name, input.amount],
-        );
-        if (!added.rowCount) throw new ConflictError('Pledge already recorded or plan unavailable.');
-        break;
-      }
-      case 'guestMatch': {
-        await checkPilot(db, g);
-        const donor = await db.query(`${donations} AND d.mpesa_receipt_number=$2 AND d.campaign_id=$3`, [
-          g,
-          input.receipt,
-          input.campaignId,
-        ]);
-        if (donor.rowCount !== 1)
-          throw new ValidationError('No eligible posted donation for that campaign and receipt.');
-        const match = await db.query(
-          `UPDATE rotary_guest_pledges SET donation_id=$3
-       WHERE group_id=$1 AND id=$2 AND donation_id IS NULL AND voided_at IS NULL AND amount=$4
-       AND NOT EXISTS(SELECT FROM rotary_guest_pledges WHERE group_id=$1 AND donation_id=$3)`,
-          [g, input.pledgeId, donor.rows[0].id, donor.rows[0].amount],
-        );
-        if (!match.rowCount)
-          throw new ConflictError('Check the amount, pledge status and whether this donation was already matched.');
-        break;
-      }
-      case 'guestUndo': {
-        await checkPilot(db, g);
-        const undo = await db.query(
-          `UPDATE rotary_guest_pledges SET donation_id=NULL,
-       voided_at=CASE WHEN donation_id IS NULL THEN now() ELSE NULL END
-       WHERE group_id=$1 AND id=$2 AND voided_at IS NULL AND donation_id IS NOT DISTINCT FROM $3::uuid`,
-          [g, input.pledgeId, input.donationId],
-        );
-        if (!undo.rowCount) throw new ConflictError('Pledge changed. Refresh and review.');
-        break;
-      }
       case 'create': {
         const r = input.rotary;
         if (r) {
-          if (r.kind === 'happy_dollar' && !Number.isInteger(Number(input.amount)))
-            throw new ValidationError('Happy Dollar requires whole shillings.');
           await checkPilot(db, g);
           if (
             (r.kind === 'subscription' && input.cadence !== 'yearly') ||
-            ((r.kind === 'happy_dollar' || r.kind === 'fine' || r.kind === 'project') && input.cadence !== 'once')
+            ((r.kind === 'fine' || r.kind === 'project') && input.cadence !== 'once')
           )
             throw new ValidationError('Invalid frequency for this Rotary plan.');
           if (
@@ -215,7 +149,7 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
       }
       case 'edit': {
         const result = await db.query(
-          "UPDATE dues_plans SET amount=$3,active=$4 WHERE group_id=$1 AND id=$2 AND (rotary_kind IS DISTINCT FROM 'happy_dollar' OR trunc($3::numeric)=$3)",
+          "UPDATE dues_plans SET amount=$3,active=$4 WHERE group_id=$1 AND id=$2 AND rotary_kind IS DISTINCT FROM 'happy_dollar'",
           [g, input.planId, input.amount, input.active],
         );
         if (!result.rowCount) throw new ValidationError('Unknown dues plan.');
@@ -229,10 +163,7 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
           throw new ValidationError('Single charge has only one cycle.');
         if (plan.rotary_kind) {
           await checkPilot(db, g);
-          if (
-            (plan.rotary_kind === 'happy_dollar' || plan.rotary_kind === 'fine' || plan.rotary_kind === 'project') &&
-            !input.membershipId
-          )
+          if ((plan.rotary_kind === 'fine' || plan.rotary_kind === 'project') && !input.membershipId)
             throw new ValidationError('Choose an individual member for this charge.');
         }
         const date = dueDate(plan, input.cycle);
@@ -263,14 +194,7 @@ export function updateDues(ctx: TenantContext, input: DuesAction) {
         for (const line of input.lines) {
           const bill = book.invoices.find((b) => b.id === line.invoiceId);
           left -= cents(line.amount);
-          if (
-            !bill ||
-            bill.happy ||
-            bill.voided ||
-            bill.disputed ||
-            cents(line.amount) > cents(bill.balance) ||
-            left < 0
-          )
+          if (!bill || bill.voided || bill.disputed || cents(line.amount) > cents(bill.balance) || left < 0)
             throw new ValidationError('Check the member, remaining receipt amount and invoice balances.');
           await db.query(
             `INSERT INTO dues_matches(group_id,invoice_id,membership_id,contribution_id,payment_id,amount,request_id,created_by)
