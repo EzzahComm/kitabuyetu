@@ -251,9 +251,38 @@ it('blocks approval of a legacy KES 50 request before approving or dispatching',
   expect(mockQuery).toHaveBeenCalledTimes(1);
 });
 
-jest.mock('@/lib/services/daraja.service', () => ({ initiateB2C: jest.fn() }));
+jest.mock('@/lib/services/daraja.service', () => ({ initiateB2C: jest.fn(), initiateB2B: jest.fn() }));
 
 describe('vendor dispatch diagnostics', () => {
+  it.each(['b2c', 'b2b'] as const)(
+    'keeps the %s request ID when Safaricom does not acknowledge the payout',
+    async (channel) => {
+      const { dispatchVendorPayment } = await import('@/lib/services/vendor-payments.service');
+      const { initiateB2C, initiateB2B } = await import('@/lib/services/daraja.service');
+      const send = jest.mocked(channel === 'b2c' ? initiateB2C : initiateB2B);
+      send.mockReset();
+      send.mockImplementationOnce(async ({ recordRequestId }) => {
+        await recordRequestId?.('KY-trace-id');
+        throw new Error('timeout');
+      });
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [
+            { id: 'vendor', group_id: 'group', channel, amount: '100', payee_name: 'fixture', payee_account: 'ref' },
+          ],
+        })
+        .mockResolvedValue({ rows: [] });
+
+      await dispatchVendorPayment('vendor');
+
+      expect(mockQuery.mock.calls[2][0]).toContain("'vendorPayment.submit'");
+      expect(mockQuery.mock.calls[2][1]).toEqual(['group', 'vendor', '{"requestId":"KY-trace-id"}']);
+      expect(mockQuery.mock.calls[3][0]).toContain("status='timed_out'");
+      expect(mockQuery.mock.calls.map(([sql]) => sql).join(' ')).not.toContain('adjust_account_reserved_amount');
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it.each([
     [
       {
@@ -261,6 +290,22 @@ describe('vendor dispatch diagnostics', () => {
         response: { status: 400, data: { errorCode: '400.002.02', errorMessage: 'Invalid PartyA' } },
       },
       'HTTP 400 · 400.002.02 · Invalid PartyA',
+    ],
+    [
+      {
+        isAxiosError: true,
+        config: { url: '/mpesa/b2c/v1/paymentrequest' },
+        response: { status: 401, data: { errorCode: '401.002.01', errorMessage: 'secret 254712345678' } },
+      },
+      'B2C payment authorization — Safaricom · HTTP 401 · 401.002.01',
+    ],
+    [
+      {
+        isAxiosError: true,
+        config: { url: 'https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials' },
+        response: { status: 401, data: { errorCode: '401.001.01', errorMessage: 'secret 254712345678' } },
+      },
+      'OAuth — Safaricom · HTTP 401 · 401.001.01',
     ],
     [
       {

@@ -14,7 +14,17 @@ beforeEach(() => {
     MPESA_CALLBACK_BASE_URL: 'https://example.invalid',
     MPESA_CALLBACK_TOKEN: 'test',
   };
+  delete process.env.MPESA_B2C_CONSUMER_KEY;
+  delete process.env.MPESA_B2C_CONSUMER_SECRET;
   jest.mocked(getSecurityCredential).mockReturnValue('fixture');
+});
+
+it('blocks B2C before reserving funds when only one dedicated OAuth field is set', () => {
+  process.env.MPESA_B2C_CONSUMER_KEY = 'b2c-app';
+  expect(() => assertPayoutReady('b2c')).toThrow(/OAuth configuration/);
+  expect(() => assertPayoutReady('b2b')).not.toThrow();
+  process.env.MPESA_B2C_CONSUMER_SECRET = 'b2c-secret';
+  expect(() => assertPayoutReady('b2c')).not.toThrow();
 });
 afterEach(() => {
   process.env = original;

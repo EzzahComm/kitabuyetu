@@ -44,6 +44,7 @@ import { logger } from '@/lib/logger';
 import { toMpesaAmount } from '@/lib/utils/currency';
 import { normalizePhone } from '@/lib/utils/phone';
 import { getSecurityCredential } from '@/lib/utils/mpesa-credential';
+import { b2cPaymentOAuthCredentials } from '@/lib/utils/daraja-b2c-oauth';
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 
@@ -180,8 +181,22 @@ async function loadToken(): Promise<string> {
     return cached.token;
   }
 
-  // 3. Fetch fresh token from Safaricom
-  const creds = Buffer.from(`${CONSUMER_KEY}:${CONSUMER_SECRET}`).toString('base64');
+  const entry = await fetchToken(CONSUMER_KEY, CONSUMER_SECRET);
+  _memToken = entry;
+  // Store in Redis with a 60-second safety margin so it expires before we think it does.
+  const cacheTtl = entry.expiresAt - Date.now() - 60_000;
+  if (cacheTtl > 0) {
+    try {
+      await redis.set(REDIS_TOKEN_KEY, JSON.stringify(entry), { px: cacheTtl });
+    } catch {
+      // The in-process token remains usable during Redis outages.
+    }
+  }
+  return entry.token;
+}
+
+async function fetchToken(key: string, secret: string): Promise<TokenEntry> {
+  const creds = Buffer.from(`${key}:${secret}`).toString('base64');
   const { data } = await axios.get<{ access_token: string; expires_in: string }>(
     `${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
     { headers: { Authorization: `Basic ${creds}` }, timeout: 15_000, maxRedirects: 0 },
@@ -197,25 +212,25 @@ async function loadToken(): Promise<string> {
   ) {
     throw new Error('Invalid Daraja OAuth response');
   }
-  const entry: TokenEntry = { token: data.access_token, expiresAt: Date.now() + ttlMs };
+  return { token: data.access_token.trim(), expiresAt: Date.now() + ttlMs };
+}
 
-  _memToken = entry;
-  // Store in Redis with a 60-second safety margin so it expires before we think it does
-  if (ttlMs > 60_000) {
-    try {
-      await redis.set(REDIS_TOKEN_KEY, JSON.stringify(entry), { px: ttlMs - 60_000 });
-    } catch {
-      // The in-process token remains usable during Redis outages.
-    }
-  }
-
-  return entry.token;
+let pendingB2CPaymentToken: Promise<TokenEntry> | undefined;
+async function getB2CPaymentToken(): Promise<string> {
+  const credentials = b2cPaymentOAuthCredentials();
+  if (!credentials) throw new Error('Daraja B2C OAuth requires a complete consumer key and secret pair');
+  // Start a fresh grant for B2C, independent of the shared cache. Coalesce
+  // simultaneous requests on this instance to avoid unnecessary grants.
+  pendingB2CPaymentToken ??= fetchToken(credentials.key, credentials.secret).finally(() => {
+    pendingB2CPaymentToken = undefined;
+  });
+  return (await pendingB2CPaymentToken).token;
 }
 
 // ─── HTTP Client ──────────────────────────────────────────────────────────────
 
-async function makeClient(): Promise<AxiosInstance> {
-  const token = await getAccessToken();
+async function makeClient(scope: 'shared' | 'b2c-payment' = 'shared'): Promise<AxiosInstance> {
+  const token = await (scope === 'b2c-payment' ? getB2CPaymentToken() : getAccessToken());
   return axios.create({
     baseURL: BASE_URL,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -540,6 +555,7 @@ export interface B2CInput {
   commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment';
   remarks: string;
   occasion?: string;
+  recordRequestId?: (requestId: string) => Promise<void>;
 }
 
 export interface B2CResponse {
@@ -577,8 +593,9 @@ export async function initiateB2C(
   const origId = pilot?.requestId ?? (version === 'v3' ? crypto.randomUUID() : originatorId());
   const credential = getSecurityCredential();
   if (!credential?.trim()) throw new Error('Daraja payout initiator credential missing');
-  const c = await makeClient();
+  const c = await makeClient('b2c-payment');
 
+  await input.recordRequestId?.(origId);
   const { data } = await withRetry(
     () =>
       c.post<{
@@ -711,6 +728,7 @@ export interface B2BInput {
   accountReference: string;
   remarks: string;
   requester?: string;
+  recordRequestId?: (requestId: string) => Promise<void>;
 }
 
 export interface B2BResponse {
@@ -753,6 +771,7 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
   };
   if (input.requester) payload.Requester = input.requester;
 
+  await input.recordRequestId?.(origId);
   const { data } = await withRetry(
     () =>
       c.post<{

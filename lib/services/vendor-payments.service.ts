@@ -403,6 +403,18 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
   });
   if (!claimed) return;
 
+  // Safaricom supplies its conversation IDs in the acknowledgement. Keep the
+  // submitted ID separately so operations can trace a request if the acknowledgement is lost.
+  const recordRequestId = async (requestId: string): Promise<void> => {
+    await withAdminDb((db) =>
+      db.query(
+        `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
+         VALUES ($1, NULL, 'vendorPayment.submit', 'vendor_payment', $2, $3)`,
+        [claimed.group_id, id, JSON.stringify({ requestId })],
+      ),
+    );
+  };
+
   let detail: string | undefined;
   try {
     const amount = parseFloat(claimed.amount);
@@ -419,6 +431,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
         commandId: 'BusinessPayment',
         occasion: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
         remarks: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
+        recordRequestId,
       });
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;
@@ -433,6 +446,7 @@ export async function dispatchVendorPayment(id: string): Promise<void> {
         commandId: claimed.b2b_command ?? 'BusinessPayBill',
         accountReference: claimed.payee_account!.slice(0, 20),
         remarks: `Vendor payment — ${claimed.payee_name}`.slice(0, 100),
+        recordRequestId,
       });
       originatorConversationId = res.originatorConversationId;
       conversationId = res.conversationId;

@@ -24,6 +24,10 @@ const pilot = {
 const envKeys = [
   'MPESA_ENV',
   'MPESA_SHORTCODE',
+  'MPESA_CONSUMER_KEY',
+  'MPESA_CONSUMER_SECRET',
+  'MPESA_B2C_CONSUMER_KEY',
+  'MPESA_B2C_CONSUMER_SECRET',
   'MPESA_MEMBER_PAYOUT_LIVE_ENABLED',
   'MPESA_B2C_SHORTCODE',
   'MPESA_CALLBACK_TOKEN',
@@ -34,6 +38,10 @@ const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[ke
 beforeEach(() => {
   jest.resetModules();
   jest.clearAllMocks();
+  process.env.MPESA_CONSUMER_KEY = 'fixture-key';
+  process.env.MPESA_CONSUMER_SECRET = 'fixture-secret';
+  delete process.env.MPESA_B2C_CONSUMER_KEY;
+  delete process.env.MPESA_B2C_CONSUMER_SECRET;
   mockOAuth.mockResolvedValue({ data: { access_token: 'sandbox-token', expires_in: '3600' } });
 });
 
