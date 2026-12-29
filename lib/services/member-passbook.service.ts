@@ -106,7 +106,8 @@ export async function listMyPassbook(
       -- of the member_payout journal, carrying the same KY-DIS reference.
       -- Rejected/cancelled requests never moved money and are not shown.
       SELECT id, 'member_payout'::text AS type,
-             COALESCE(purpose_description, 'Disbursement')::text AS label,
+             COALESCE(purpose_description, 'Disbursement') ||
+               CASE WHEN command_id = 'BusinessPayToPochi' THEN ' · Pochi la Biashara' ELSE '' END AS label,
              amount, 'out'::text AS direction,
              (CASE WHEN status = 'completed' THEN 'completed'
                    WHEN status = 'failed' THEN 'failed'

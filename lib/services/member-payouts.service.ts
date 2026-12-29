@@ -56,7 +56,7 @@ export interface InitiateMemberPayoutInput {
   purpose: PayoutPurpose;
   description: string;
   notes?: string;
-  paymentMethod: 'mpesa';
+  paymentMethod: 'mpesa' | 'pochi';
   idempotencyKey: string;
 }
 
@@ -182,16 +182,12 @@ async function requireOffice(
 export const memberPayoutsService = {
   /** Chairperson or secretary submits a disbursement; funds are reserved and it waits for the treasurer. */
   async initiate(ctx: TenantContext, input: InitiateMemberPayoutInput): Promise<DisbursementRow> {
-    if (input.paymentMethod !== 'mpesa') {
+    if (input.paymentMethod !== 'mpesa' && input.paymentMethod !== 'pochi') {
       throw new ForbiddenError('Member disbursements require M-Pesa');
     }
     const office = await withDb(ctx, (db) =>
       requireOffice(db, ctx, ['chairperson', 'secretary'], 'initiate a member disbursement'),
     );
-
-    if (input.paymentMethod !== 'mpesa') {
-      throw new ValidationError('Member payouts are M-Pesa-only.');
-    }
 
     const row = await disbursementsService.initiateDisbursement(ctx, {
       welfareRequestId: input.welfareRequestId,
@@ -200,7 +196,9 @@ export const memberPayoutsService = {
         purpose: input.purpose,
         description: input.description.trim(),
         notes: input.notes?.trim() || null,
-        paymentMethod: input.paymentMethod,
+        // Both wallets use the M-Pesa ledger. The command identifies the destination.
+        paymentMethod: 'mpesa',
+        payToPochi: input.paymentMethod === 'pochi',
         initiatorRole: office as 'chairperson' | 'secretary',
       },
       amount: input.amount,
@@ -385,7 +383,7 @@ export const memberPayoutsService = {
   async listAwaitingPlatform() {
     return withAdminDb(async (db) => {
       const { rows } = await db.query(
-        `SELECT dr.id, dr.reference, dr.group_id, g.name AS group_name, dr.amount, dr.payment_method,
+        `SELECT dr.id, dr.reference, dr.group_id, g.name AS group_name, dr.amount, dr.payment_method, dr.command_id,
                 dr.payment_reference, dr.payout_purpose, dr.purpose_description, dr.phone,
                 m.first_name || ' ' || m.last_name AS recipient_name, gm.membership_no AS recipient_membership_no,
                 im.first_name || ' ' || im.last_name AS initiated_by_name, dr.initiated_by_role,

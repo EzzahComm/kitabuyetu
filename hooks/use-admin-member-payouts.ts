@@ -9,6 +9,7 @@ export interface PlatformPayoutRow {
   group_id: string;
   group_name: string;
   amount: string;
+  command_id: string;
   payment_method: 'mpesa' | 'cash' | 'bank_transfer';
   payment_reference: string | null;
   payout_purpose: string;

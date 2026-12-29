@@ -577,7 +577,6 @@ export async function initiateB2C(
   },
 ): Promise<B2CResponse & { originatorId: string }> {
   const isPochi = input.commandId === 'BusinessPayToPochi';
-  if (pilot && isPochi) throw new Error('Member payout dispatch requires a standard B2C command');
   if (pilot && pilot.environment !== (IS_SANDBOX ? 'sandbox' : 'production')) {
     throw new Error('The payout environment does not match the Daraja client');
   }

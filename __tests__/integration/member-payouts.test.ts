@@ -764,33 +764,39 @@ describe('member disbursements', () => {
       }
     });
 
-    it('keeps a timeout reserved until an authenticated status check confirms final failure', async () => {
-      const { json } = await initiate(g, chair, { amount: 620 });
-      const id = json.data!.id;
-      await act(g, treasurer, id, { action: 'approve' });
-      mockProviderDispatch('NOCONFIRMATION');
-      expect((await platform(id, 'approve')).status).toBe(200);
-      const evidenceId = await recordPilotCallback(id, 'timeout', { Result: {} });
-      await processPilotEvidence(evidenceId!);
-      expect((await cash(g.groupId)).reserved).toBe(620);
-      const [member] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [id]);
-      await expect(reconcilePilotPayout(id, PLATFORM_ADMIN)).rejects.toThrow('No provider transaction ID');
-      const failure = providerSuccess('NOCONFIRMATION', 620);
-      failure.Result.ResultCode = 1;
-      await deliverResult(id, failure);
-      await reconcilePilotPayout(id, PLATFORM_ADMIN);
-      expect((await cash(g.groupId)).reserved).toBe(620);
-      const [, { resultUrl }] = (queryTransactionStatus as jest.Mock).mock.calls.at(-1)!;
-      await receiveQuery(resultUrl, {
-        ReceiptNo: 'NOCONFIRMATION',
-        Amount: '620.00',
-        TransactionStatus: 'Failed',
-        DebitPartyName: '600000 - Sender',
-        CreditPartyName: member.phone,
-      });
-      expect(await row(id)).toEqual(expect.objectContaining({ status: 'failed', journal_entry_id: null }));
-      expect((await cash(g.groupId)).reserved).toBe(0);
-    });
+    it.each(['mpesa', 'pochi'])(
+      'keeps a %s timeout reserved until an authenticated status check confirms final failure',
+      async (paymentMethod) => {
+        const { json } = await initiate(g, chair, { amount: 620, paymentMethod });
+        const id = json.data!.id;
+        await act(g, treasurer, id, { action: 'approve' });
+        const receipt = paymentMethod === 'pochi' ? 'NOPOCHI' : 'NOCONFIRMATION';
+        mockProviderDispatch(receipt);
+        expect((await platform(id, 'approve')).status).toBe(200);
+        const evidenceId = await recordPilotCallback(id, 'timeout', { Result: {} });
+        await processPilotEvidence(evidenceId!);
+        expect((await cash(g.groupId)).reserved).toBe(620);
+        const [member] = await rawQuery<{ phone: string }>('SELECT phone FROM disbursement_requests WHERE id = $1', [
+          id,
+        ]);
+        await expect(reconcilePilotPayout(id, PLATFORM_ADMIN)).rejects.toThrow('No provider transaction ID');
+        const failure = providerSuccess(receipt, 620);
+        failure.Result.ResultCode = 1;
+        await deliverResult(id, failure);
+        await reconcilePilotPayout(id, PLATFORM_ADMIN);
+        expect((await cash(g.groupId)).reserved).toBe(620);
+        const [, { resultUrl }] = (queryTransactionStatus as jest.Mock).mock.calls.at(-1)!;
+        await receiveQuery(resultUrl, {
+          ReceiptNo: receipt,
+          Amount: '620.00',
+          TransactionStatus: 'Failed',
+          DebitPartyName: '600000 - Sender',
+          CreditPartyName: member.phone,
+        });
+        expect(await row(id)).toEqual(expect.objectContaining({ status: 'failed', journal_entry_id: null }));
+        expect((await cash(g.groupId)).reserved).toBe(0);
+      },
+    );
 
     it('defers a fast callback until the acknowledgement and reserves the fee exactly once', async () => {
       const { computeB2CCharge } = await import('@/lib/services/mpesa-charges.service');
@@ -872,17 +878,21 @@ describe('member disbursements', () => {
       expect((await cash(g.groupId)).reserved).toBe(0);
     });
 
-    it('dispatches on sign-off and posts both ledgers when Safaricom confirms — once', async () => {
-      mockProviderDispatch('RCPTMEMBER1');
-      const { json } = await initiate(g, chair, { amount: 500, paymentMethod: 'mpesa' });
+    it.each([
+      ['mpesa', 'BusinessPayment', 'RCPTMEMBER1'],
+      ['pochi', 'BusinessPayToPochi', 'RCPTMEMBER2'],
+    ])('dispatches %s on sign-off and posts both ledgers once', async (paymentMethod, commandId, receipt) => {
+      mockProviderDispatch(receipt);
+      const { json } = await initiate(g, chair, { amount: 500, paymentMethod });
       const id = json.data!.id;
       await act(g, treasurer, id, { action: 'approve' });
       expect((await platform(id, 'approve')).status).toBe(200);
       expect((await row(id)).status).toBe('dispatched');
       expect(emitted('member_payout.completed')).toEqual([]);
 
-      const success = providerSuccess('RCPTMEMBER1', 500);
-      await deliverResult(id, providerSuccess('RCPTMEMBER1', 100));
+      expect(darajaB2C).toHaveBeenLastCalledWith(expect.objectContaining({ commandId }), expect.anything());
+      const success = providerSuccess(receipt, 500);
+      await deliverResult(id, providerSuccess(receipt, 100));
       expect(await row(id)).toEqual(expect.objectContaining({ status: 'timed_out', journal_entry_id: null }));
       expect((await cash(g.groupId)).reserved).toBe(500);
       await Promise.all([deliverResult(id, success), deliverResult(id, success)]);
@@ -890,6 +900,9 @@ describe('member disbursements', () => {
 
       const r = await row(id);
       expect(r.status).toBe('completed');
+      expect(
+        await rawQuery('SELECT command_id FROM mpesa_b2c_transactions WHERE disbursement_request_id = $1', [id]),
+      ).toEqual([{ command_id: commandId }]);
       const journals = await rawQuery(`SELECT 1 FROM journal_entries WHERE reference = $1`, [r.reference]);
       expect(journals).toHaveLength(1);
       expect((await cash(g.groupId)).reserved).toBe(0);

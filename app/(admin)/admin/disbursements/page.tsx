@@ -98,7 +98,7 @@ export default function AdminDisbursementsPage() {
                   </p>
                   <p className="text-muted-foreground">{r.purpose_description}</p>
                   <p className="text-xs text-muted-foreground">
-                    {METHOD_LABEL[r.payment_method]}
+                    {r.command_id === 'BusinessPayToPochi' ? 'Pochi la Biashara' : METHOD_LABEL[r.payment_method]}
                     {r.payment_method === 'mpesa' ? ` to ${r.phone}` : ''}
                     {r.payment_reference ? ` · ${r.payment_reference}` : ''} · initiated by {r.initiated_by_name} (
                     {r.initiated_by_role}) {formatDate(r.created_at)} · approved by treasurer {r.approved_by_name}
@@ -190,7 +190,14 @@ export default function AdminDisbursementsPage() {
           details={[
             { label: 'Group', value: approving.group_name },
             { label: 'Member', value: approving.recipient_name },
-            { label: 'Method', value: METHOD_LABEL[approving.payment_method] },
+            {
+              label: 'Method',
+              value:
+                approving.command_id === 'BusinessPayToPochi'
+                  ? 'Pochi la Biashara'
+                  : METHOD_LABEL[approving.payment_method],
+            },
+            { label: 'Phone', value: approving.phone },
             { label: 'Purpose', value: approving.purpose_description },
             { label: 'Treasurer', value: approving.approved_by_name ?? '—' },
           ]}
