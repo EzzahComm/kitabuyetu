@@ -41,3 +41,9 @@ Apply migration 264 (`20261228184448_264_rotary_finance.sql`) before deploying t
 - For **Happy Dollar**, open the non-member section of the plan and record the guest name and pledge. Use a dedicated approved campaign to accept guest donations. Confirm the donor, purpose and full amount before matching the campaign and receipt. Only a completed donation with a posted, non-test journal can settle a pledge. One donation covers one pledge. Undo a match before voiding a pledge. Neither action refunds money.
 - For members, select a statement and allocate available posted M-Pesa contributions across invoices. The provider reconciliation page handles transaction mismatches. Matching links existing entries without posting income again.
 - The year selector filters the summary by due date, including Happy Dollar guest pledges. General dues are excluded. Statements and plan lists span all years. Guest pledges never appear in member balances. Confirm a reversed receipt stops counting in the summary and try rejecting duplicate matches in staging.
+
+### Member Happy Dollar records
+
+In Rotary finances, create a one-time Happy Dollar plan for the event and issue an invoice to the consenting member. Open their member statement and use **Collect Happy Dollar** on that invoice. The general savings prompt credits savings and should never be used for Happy Dollar.
+
+A confirmed collection debits Cash and M-Pesa (1001) and credits Other Income (4004). The statement shows each pledge, payment status, date and receipt, plus confirmed totals by Rotary year (July through June) and all time. Keep guest donations separate. If delivery is uncertain, reconcile the original request before trying again.
