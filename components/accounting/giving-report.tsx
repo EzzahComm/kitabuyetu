@@ -1,3 +1,5 @@
+import { givingSections, exportData } from '@/lib/utils/giving-export';
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import type { Gift } from '@/lib/utils/dues';
 import { givingReport, yearLabel, type Totals } from '@/lib/utils/giving-report';
@@ -59,7 +61,7 @@ function Table({
     </section>
   );
 }
-export function GivingReport({ gifts, names }: { gifts: Gift[]; names: Map<string, string> }) {
+export function GivingReport({ group, gifts, names }: { group: string; gifts: Gift[]; names: Map<string, string> }) {
   const [category, setCategory] = useState('Happy Dollar'),
     [type, setType] = useState(''),
     [year, setYear] = useState(''),
@@ -80,11 +82,29 @@ export function GivingReport({ gifts, names }: { gifts: Gift[]; names: Map<strin
       </select>
     </label>
   );
-  const periods = (map: Map<string, Totals>) =>
-    [...map.keys()]
-      .sort()
-      .reverse()
-      .map((k): [string, string, Totals] => [k, k, map.get(k)!]);
+  const sections = givingSections(report);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function download(format: 'pdf' | 'xlsx') {
+    setBusy(true);
+    setError('');
+    try {
+      const data = exportData(group, [category, type, year, month], sections);
+      const blob =
+        format === 'pdf'
+          ? await (await import('../pdf/giving-report')).givingPdf(data)
+          : await (await import('@/lib/utils/giving-workbook')).givingWorkbook(data);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'giving-pledges-' + (month || year || 'all-periods') + '.' + format;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch {
+      setError('Could not create this report. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="space-y-4 py-3 text-sm">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -111,15 +131,19 @@ export function GivingReport({ gifts, names }: { gifts: Gift[]; names: Map<strin
         made. Applied includes all payments against those pledges through today. Outstanding is voluntary and creates no
         arrears. Rotary years run July through June.
       </p>
-      <Table title="Contributor" total={report.total} rows={[...report.people].map(([id, t]) => [id, t.label, t])} />
-      <Table
-        title="Outstanding pledges"
-        balances
-        total={report.total}
-        rows={report.open.map((o) => [o.id, o.label, o.totals])}
-      />
-      <Table title="Month" total={report.total} rows={periods(report.months)} />
-      <Table title="Rotary year" total={report.total} rows={periods(report.years)} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" disabled={busy} onClick={() => download('pdf')}>
+          Download PDF
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => download('xlsx')}>
+          Download Excel
+        </Button>
+        {busy && <span role="status">Preparing report…</span>}
+        {error && <span role="alert">{error}</span>}
+      </div>
+      {sections.map((section) => (
+        <Table key={section.title} {...section} />
+      ))}
     </div>
   );
 }

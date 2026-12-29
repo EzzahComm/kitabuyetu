@@ -47,7 +47,7 @@ export function Giving({
       <h2 className="text-lg font-semibold">Happy Dollar & voluntary giving</h2>
       <details className="rounded-lg border p-3">
         <summary className="cursor-pointer font-semibold">Happy Dollar & pledge reports</summary>
-        <GivingReport gifts={gifts} names={names} />
+        <GivingReport group={book.group} gifts={gifts} names={names} />
       </details>
       <p>
         Record a gift directly or track an optional pledge. Only received gifts count as club income. Pledges never
