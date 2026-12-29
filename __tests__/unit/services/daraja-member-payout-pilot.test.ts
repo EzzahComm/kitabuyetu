@@ -53,17 +53,21 @@ afterEach(() => {
   }
 });
 
-it('submits a single request to the sandbox using the persisted reference, even on an ambiguous network failure', async () => {
+it.each([
+  ['BusinessPayment', '/mpesa/b2c/v1/paymentrequest'],
+  ['BusinessPayToPochi', '/mpesa/b2pochi/v1/paymentrequest'],
+] as const)('submits %s once using the persisted reference even on network failure', async (commandId, endpoint) => {
   process.env.MPESA_ENV = 'sandbox';
   const { initiateB2C } = await import('@/lib/services/daraja.service');
   mockPost.mockRejectedValueOnce(new Error('response lost'));
 
-  await expect(initiateB2C(payment, pilot)).rejects.toThrow('response lost');
+  await expect(initiateB2C({ ...payment, commandId }, pilot)).rejects.toThrow('response lost');
   expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ baseURL: 'https://sandbox.safaricom.co.ke' }));
   expect(mockPost).toHaveBeenCalledTimes(1);
   expect(mockPost).toHaveBeenCalledWith(
-    '/mpesa/b2c/v1/paymentrequest',
+    endpoint,
     expect.objectContaining({
+      CommandID: commandId,
       OriginatorConversationID: pilot.requestId,
       PartyA: pilot.shortcode,
       PartyB: payment.phone,

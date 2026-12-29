@@ -43,8 +43,8 @@ import type { Tone } from '@/lib/ui/tokens';
 import type { PaginatedResult } from '@/types/db.types';
 
 type Purpose = 'savings_withdrawal' | 'merry_go_round' | 'other';
-type Method = 'mpesa' | 'cash' | 'bank_transfer'; // Includes legacy records for display.
-type NewPayoutMethod = 'mpesa';
+type Method = 'pochi' | 'mpesa' | 'cash' | 'bank_transfer'; // Includes legacy records for display.
+type NewPayoutMethod = 'mpesa' | 'pochi';
 type PayoutStatus =
   | 'pending_approval'
   | 'awaiting_platform'
@@ -66,6 +66,7 @@ interface PayoutRow {
   payout_purpose: Purpose;
   purpose_description: string | null;
   notes: string | null;
+  command_id: string;
   payment_method: Method;
   payment_reference: string | null;
   phone: string;
@@ -129,7 +130,8 @@ const PURPOSE_LABEL: Record<Purpose, string> = {
   other: 'Other disbursement',
 };
 const METHOD_LABEL: Record<Method, string> = {
-  mpesa: 'M-Pesa (registered phone)',
+  mpesa: 'Personal M-Pesa (registered phone)',
+  pochi: 'Pochi la Biashara (registered phone)',
   cash: 'Cash',
   bank_transfer: 'Bank transfer',
 };
@@ -289,7 +291,7 @@ export default function DisbursementsPage() {
     if (elig && purpose === 'savings_withdrawal' && amt > elig.withdrawableSavings) {
       return `Exceeds ${elig.memberName}'s withdrawable savings (${formatKES(elig.withdrawableSavings)})`;
     }
-    if (elig && method === 'mpesa' && !elig.phone) return 'This member has no registered phone for M-Pesa';
+    if (elig && !elig.phone) return 'This member has no registered phone for M-Pesa';
     return null;
   })();
   const formIncomplete =
@@ -578,7 +580,9 @@ export default function DisbursementsPage() {
                       {row.purpose_description ?? PURPOSE_LABEL[row.payout_purpose]}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {row.reference} · {METHOD_LABEL[row.payment_method]} · by {row.initiated_by_name ?? 'unknown'}
+                      {row.reference} ·{' '}
+                      {METHOD_LABEL[row.command_id === 'BusinessPayToPochi' ? 'pochi' : row.payment_method]} · by{' '}
+                      {row.initiated_by_name ?? 'unknown'}
                       {row.initiated_by_role ? ` (${row.initiated_by_role})` : ''} · {formatDate(row.created_at)}
                       {row.approved_by_name ? ` · approved by ${row.approved_by_name}` : ''}
                       {row.mpesa_receipt_number ? ` · M-Pesa ${row.mpesa_receipt_number}` : ''}
@@ -710,7 +714,7 @@ export default function DisbursementsPage() {
                   onChange={(e) => setMethod(e.target.value as NewPayoutMethod)}
                   className={selectClass}
                 >
-                  {(['mpesa'] as NewPayoutMethod[]).map((m) => (
+                  {(['mpesa', 'pochi'] as NewPayoutMethod[]).map((m) => (
                     <option key={m} value={m}>
                       {METHOD_LABEL[m]}
                     </option>
@@ -803,7 +807,8 @@ export default function DisbursementsPage() {
             <Row label="Purpose" value={description.trim()} />
             <Row label="Type" value={PURPOSE_LABEL[purpose]} />
             <Row label="Paid by" value={METHOD_LABEL[method]} />
-            {method === 'mpesa' && <Row label="Phone" value={elig?.phone ?? '—'} />}
+            <Row label="Phone" value={elig?.phone ?? '—'} />
+            {method === 'pochi' && <p>Confirm the member wants this payment in their Pochi la Biashara wallet.</p>}
             <Row label="Initiated by" value={`${user?.firstName ?? ''} ${user?.lastName ?? ''} — ${office ?? ''}`} />
             <Row label="Group" value={tenantUser?.groupName ?? '—'} />
             {groupAvailable !== null && (
@@ -870,7 +875,12 @@ export default function DisbursementsPage() {
                 {reviewing.recipient_membership_no && (
                   <Row label="Member #" value={reviewing.recipient_membership_no} />
                 )}
-                <Row label="Paid by" value={METHOD_LABEL[reviewing.payment_method]} />
+                <Row
+                  label="Paid by"
+                  value={
+                    METHOD_LABEL[reviewing.command_id === 'BusinessPayToPochi' ? 'pochi' : reviewing.payment_method]
+                  }
+                />
                 {reviewing.payment_method === 'mpesa' && <Row label="Phone" value={reviewing.phone} />}
                 {reviewing.payment_reference && <Row label="Reference" value={reviewing.payment_reference} />}
               </section>

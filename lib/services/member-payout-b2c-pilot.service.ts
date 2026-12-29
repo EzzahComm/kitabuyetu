@@ -134,6 +134,7 @@ async function assertCashPosting(db: PoolClient, groupId: string, amount: number
 }
 
 type Attempt = {
+  command_id: 'BusinessPayment' | 'BusinessPayToPochi';
   payout_id: string;
   request_id: string;
   environment: DarajaEnvironment;
@@ -157,7 +158,7 @@ type Attempt = {
 
 async function lockAttempt(db: PoolClient, id: string): Promise<Attempt | undefined> {
   const { rows } = await db.query<Attempt>(
-    `SELECT a.*, d.group_id, d.member_id, d.cash_account_id, d.amount, d.phone,
+    `SELECT a.*, d.command_id, d.group_id, d.member_id, d.cash_account_id, d.amount, d.phone,
             d.reference, d.initiated_by, d.mpesa_receipt_number, d.status AS payout_status
        FROM member_payout_b2c_attempts a JOIN disbursement_requests d ON d.id = a.payout_id
       WHERE a.payout_id = $1 FOR UPDATE OF a, d`,
@@ -351,7 +352,7 @@ export async function dispatchMemberPayoutPilot(id: string) {
       {
         phone: send.row.phone,
         amount: Number(send.row.amount),
-        commandId: 'BusinessPayment',
+        commandId: send.row.command_id,
         remarks: send.row.reference,
       },
       {
@@ -470,7 +471,7 @@ async function settlePaid(db: PoolClient, row: Attempt, receipt: string, body: u
        (group_id, mpesa_transaction_id, originator_conversation_id, conversation_id, phone, amount,
         command_id, status, disbursed_by, source_account, disbursement_request_id,
         mpesa_receipt_number, raw_result, result_received_at)
-     VALUES ($1,$2,$3,$4,$5,$6,'BusinessPayment','completed',$7,$8,$9,$10,$11,now()) RETURNING id`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'completed',$8,$9,$10,$11,$12,now()) RETURNING id`,
     [
       row.group_id,
       tx.id,
@@ -478,6 +479,7 @@ async function settlePaid(db: PoolClient, row: Attempt, receipt: string, body: u
       row.provider_conversation_id,
       row.phone,
       row.amount,
+      row.command_id,
       row.initiated_by,
       row.shortcode,
       row.payout_id,

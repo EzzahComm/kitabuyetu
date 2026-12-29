@@ -66,7 +66,7 @@ export const MemberPayoutSchema = z
     purpose: z.enum(['savings_withdrawal', 'merry_go_round', 'other']),
     description: z.string().trim().min(3, 'Describe the purpose (3+ characters)').max(200),
     notes: z.string().trim().max(500).optional(),
-    paymentMethod: z.enum(['mpesa']).default('mpesa'),
+    paymentMethod: z.enum(['mpesa', 'pochi']).default('mpesa'),
   })
   .strict();
 

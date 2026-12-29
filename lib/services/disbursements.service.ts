@@ -38,6 +38,7 @@ export interface MemberPayoutSpec {
   description: string;
   notes?: string | null;
   paymentMethod: PayoutMethod;
+  payToPochi?: boolean;
   /** The initiator's live office — re-verified by the migration-218 trigger. */
   initiatorRole: 'chairperson' | 'secretary';
 }
@@ -70,6 +71,7 @@ export interface DisbursementRow {
   payout_purpose: PayoutPurpose | null;
   purpose_description: string | null;
   notes: string | null;
+  command_id: string;
   payment_method: PayoutMethod | null;
   payment_reference: string | null;
   initiated_by_role: string | null;
@@ -231,7 +233,7 @@ export const disbursementsService = {
           cashAccountId,
           phone,
           input.amount.toFixed(2),
-          input.commandId ?? 'BusinessPayment',
+          input.member?.payToPochi ? 'BusinessPayToPochi' : (input.commandId ?? 'BusinessPayment'),
           input.occasion,
           requiresApproval ? 'pending_approval' : 'approved',
           requiresApproval,
@@ -267,6 +269,7 @@ export const disbursementsService = {
             loan_id: disbursement.loan_id,
             member_id: disbursement.member_id ?? null,
             payout_purpose: disbursement.payout_purpose ?? null,
+            command_id: disbursement.command_id,
             payment_method: disbursement.payment_method ?? null,
             reference: disbursement.reference,
           }),
