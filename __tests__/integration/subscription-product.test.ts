@@ -220,10 +220,20 @@ describe('multi-product subscriptions (migration 127)', () => {
     expect(await accountCount(groupId)).toBe(0);
   });
 
-  it('a Kitabu Yetu signup still gets all 19 accounts', async () => {
+  async function expectKitabuYetuChart(groupId: string) {
+    // Migration 272 restored the Welfare Fund liability to the default chart.
+    expect(await accountCount(groupId)).toBe(20);
+    const welfare = await rawQuery(
+      `SELECT name, type, is_system FROM accounts WHERE group_id = $1 AND account_code = '2102'`,
+      [groupId],
+    );
+    expect(welfare).toEqual([{ name: 'Welfare Fund', type: 'liability', is_system: true }]);
+  }
+
+  it('a Kitabu Yetu signup gets the full chart including Welfare Fund', async () => {
     await resetDatabase();
     const { groupId } = await createTestGroup('chairperson', { subscribed: false });
-    expect(await accountCount(groupId)).toBe(19);
+    await expectKitabuYetuChart(groupId);
   });
 
   it('buying Kitabu Yetu later seeds the ledger the group never had', async () => {
@@ -240,7 +250,7 @@ describe('multi-product subscriptions (migration 127)', () => {
 
     await billingService.activatePlanWithoutPayment(ctxFor(groupId, officerId), 'starter');
 
-    expect(await accountCount(groupId)).toBe(19);
+    await expectKitabuYetuChart(groupId);
   });
 
   it('seeding is idempotent, so a second purchase does not duplicate accounts', async () => {
@@ -248,10 +258,10 @@ describe('multi-product subscriptions (migration 127)', () => {
     const { groupId, officerId } = await createTestGroup('chairperson', { subscribed: false });
     const ctx = ctxFor(groupId, officerId);
 
-    // Already has 19 from registration; activating twice more must not add any.
+    // Already has the full chart from registration; activating twice more must not add any.
     await billingService.activatePlanWithoutPayment(ctx, 'starter');
     await billingService.activatePlanWithoutPayment(ctx, 'growth');
 
-    expect(await accountCount(groupId)).toBe(19);
+    await expectKitabuYetuChart(groupId);
   });
 });
