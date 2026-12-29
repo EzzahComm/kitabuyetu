@@ -191,8 +191,8 @@ export const translations: Readonly<Record<string, string>> = {
   'Launch checks need attention': 'Ukaguzi wa uzinduzi unahitaji hatua',
   'Verify active cash account 1001 and welfare liability account 2102 before collecting payments.':
     'Thibitisha akaunti ya fedha 1001 na akaunti ya madeni ya ustawi 2102 kabla ya kukusanya michango.',
-  'Check migration 269 and enable both welfare notification triggers.':
-    'Kagua sasisho la hifadhidata 269 na uwashe vichochezi vyote viwili vya arifa za ustawi.',
+  'Check migration 274 and enable both welfare notification triggers.':
+    'Kagua sasisho la hifadhidata 274 na uwashe vichochezi vyote viwili vya arifa za ustawi.',
   'M-Pesa collections ·': 'Michango ya M-Pesa ·',
   'pending over 15 minutes ·': 'zinasubiri zaidi ya dakika 15 ·',
   'failed in 24 hours ·': 'zimeshindwa katika saa 24 ·',

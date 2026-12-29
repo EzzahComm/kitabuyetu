@@ -47,7 +47,7 @@ export function Setup({
               {tr('Verify active cash account 1001 and welfare liability account 2102 before collecting payments.')}
             </p>
           )}
-          {!query.data.notices && <p>{tr('Check migration 269 and enable both welfare notification triggers.')}</p>}
+          {!query.data.notices && <p>{tr('Check migration 274 and enable both welfare notification triggers.')}</p>}
         </div>
       )}
       <section className="rounded-xl border p-4 text-sm">

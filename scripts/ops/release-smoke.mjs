@@ -38,6 +38,11 @@ const checks = [
     },
   ],
   ['/', 200, (body) => /<title>[^<]*Kitabu Yetu/i.test(body)],
+  [
+    '/welfare-yetu',
+    200,
+    (body) => body.includes('href="/register?product=welfare"') && body.includes('href="/login?product=welfare"'),
+  ],
   // A database outage can produce a 200 response with a fallback instead of the jobs board.
   [
     '/jobs',

@@ -25,6 +25,6 @@ async function main() {
   }
 }
 main().catch(() => {
-  console.error('CHECK database connectivity, permissions and migrations through 269');
+  console.error('CHECK database connectivity, permissions and migrations through 274');
   process.exitCode = 1;
 });

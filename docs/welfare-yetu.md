@@ -10,19 +10,19 @@ when the group has enabled it. No existing subscription is converted.
 ## Database rollout
 
 Apply pending migrations in this order before upgrading the web app and workers.
-Commit migration 265 before using the new product value.
+Commit migration 270 before using the new product value.
 
-| Migration | Effect |
-| --- | --- |
-| 263 | Creates schemes and keeps existing receipts and requests in General welfare |
-| 264 | Adds beneficiaries, monthly dues and officer decisions |
-| 265 | Adds the welfare_yetu subscription product |
-| 266 | Links collections, appeals, reminders and payout settlement |
-| 267 | Adds welfare liability account 2102 to existing charts and seeds it for new groups |
-| 268 | Adds QR membership tokens, private claim images and versioned scheme constitutions |
-| 269 | Adds review windows, in-app claim and contribution notifications and duplicate protection |
+| Migration | Effect                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------- |
+| 268       | Creates schemes and keeps existing receipts and requests in General welfare               |
+| 269       | Adds beneficiaries, monthly dues and officer decisions                                    |
+| 270       | Adds the welfare_yetu subscription product                                                |
+| 271       | Links collections, appeals, reminders and payout settlement                               |
+| 272       | Adds welfare liability account 2102 to existing charts and seeds it for new groups        |
+| 273       | Adds QR membership tokens, private claim images and versioned scheme constitutions        |
+| 274       | Adds review windows, in-app claim and contribution notifications and duplicate protection |
 
-Verify the production chart matches the account list in migration 267 before
+Verify the production chart matches the account list in migration 272 before
 replacing the seed function. This migration creates accounts without reposting
 historical receipts. Reconcile opening balances before authorising payouts.
 
@@ -193,7 +193,7 @@ can incur messaging charges.
    unreconciled payment. Preserve transaction references for investigation and
    reconcile outstanding provider callbacks before retrying.
 
-Phase 5 requires no additional migration after 267.
+Phase 5 requires no additional migration after 272.
 
 ## Phase 6 controlled collections pilot
 
@@ -207,7 +207,7 @@ reminders disabled for these tests.
 
 ### Release checks
 
-1. Apply migrations through 267 on staging. Verify the database and Redis,
+1. Apply migrations through 272 on staging. Verify the database and Redis,
    sandbox credentials, registered test phone, public HTTPS callback and
    callback authentication. Confirm the manager sees **sandbox** and a group
    outside the cohort sees **paused**. Never enter a real M-Pesa PIN.
@@ -285,13 +285,13 @@ overdue active members, largest arrears first. Search by name or clear
 and the CSV includes only the filtered rows. Keep member exports private.
 Arrears exclude the open month. The separate amount due includes it.
 
-No new migration is required after 267. The reporting endpoint requires
+No new migration is required after 272. The reporting endpoint requires
 `welfare.manage` and accepts a scheme UUID or `general` at
 `GET /api/v1/welfare/report?schemeId=general`.
 
 ## Phase 9 member self-service
 
-Apply migration 268 before deploying the updated application. Both workspace
+Apply migration 273 before deploying the updated application. Both workspace
 modes use the same membership, scheme and permission checks.
 
 - **My membership card** displays a QR code and includes it in the PNG.
@@ -322,7 +322,7 @@ proxy. Verify that another group cannot retrieve a document by its ID.
 
 ## Phase 10 communications and launch checks
 
-Apply **269** after 268 and before deploying the application. Database triggers
+Apply **274** after 273 and before deploying the application. Database triggers
 write to the existing in-app inbox in the same transaction as a new claim,
 claim status change or payment-linked contribution. They do not backfill old
 events. Repeated writes of the same status for a claim do not create extra
@@ -349,7 +349,7 @@ documents, amounts and beneficiary names stay out of the inbox.
 
 ### Staging release checklist
 
-1. Verify migrations 263–269 and confirm the two notice triggers and active
+1. Verify migrations 268–274 and confirm the two notice triggers and active
    ledger accounts 1001 and 2102 pass the manager checks. Missing checks
    produce warnings. They do not suspend payments automatically.
 2. With two isolated test groups, submit a claim, check the first and second
@@ -373,7 +373,7 @@ payment prompts, card verification, claims, reviews, scheme configuration,
 committee reports, arrears and pilot checks. Names, announcements and policies
 stay as entered. CSV files, downloaded documents, some validation and provider
 messages, and the wider Kitabu Yetu billing screens may still use English.
-No additional database migration is required after 269.
+No additional database migration is required after 274.
 
 ### Run the sandbox checks
 
@@ -407,3 +407,16 @@ test if it appears. Confirm the amount, member and scheme are unchanged
 across language switches. Open a claim in each language and distinguish
 **Limeidhinishwa** (approved) from **Limelipwa** (paid). Repeat with a
 manager account and check the overdue list, reporting and payout prompts.
+
+## Phase 12 release checks
+
+Run `npm run test:integration -- welfare-pilot` only against a disposable,
+fully migrated PostgreSQL database. The suite clears tenant data. Repeat
+with the CI tenant role configured. Both products must issue a member card,
+deny cross-group access, process a claim and keep private details out of notifications.
+
+The production workflow checks both Welfare Yetu account links before
+promotion and on the live domain. Keep collection groups empty until
+callback and reconciliation checks pass. Publishing the app does not
+authorize a live payment. For application rollback, promote the previous
+verified build and retain the additive migrations and member records.

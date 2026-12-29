@@ -10,6 +10,10 @@ const routes = {
     body: JSON.stringify({ data: Array.from({ length: 47 }, (_, code) => ({ code })) }),
   },
   '/': { status: 200, body: '<title>Kitabu Yetu</title>' },
+  '/welfare-yetu': {
+    status: 200,
+    body: '<a href="/register?product=welfare">Join</a><a href="/login?product=welfare">Sign in</a>',
+  },
   '/jobs': { status: 200, body: 'Search roles No open roles right now' },
   '/careers': { status: 200, body: 'Open Positions <a href="/jobs">Explore all employers</a>' },
   '/opportunities': { status: 200, body: '<nav aria-label="Explore opportunities"><a href="/jobs">Jobs</a></nav>' },
@@ -45,6 +49,7 @@ test('rejects misleading responses and stops immediately without logging content
     ['/api/health', 200, 'secret-response'],
     ['/api/v1/jurisdictions/counties', 200, '{"data":[]}'],
     ['/', 302, '<title>Kitabu Yetu</title>'],
+    ['/welfare-yetu', 200, '<a href="/register?product=welfare">Join</a>'],
     ['/jobs', 200, 'Kitabu Yetu vacancies are temporarily unavailable.'],
     ['/jobs', 200, 'Search roles External jobs are temporarily unavailable.'],
     ['/careers', 200, routes['/careers'].body + 'Open roles are temporarily unavailable.'],
