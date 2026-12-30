@@ -273,38 +273,38 @@ export async function insertJob(
   return rows[0]?.id ?? null;
 }
 
-/**
- * Delete completed/failed jobs older than `days` days.
- * Called from the cleanup job to prevent unbounded table growth.
- */
-export async function pruneOldJobs(days = 30): Promise<number> {
-  const { rowCount } = await pool.query(
-    `DELETE FROM job_queue
-     WHERE status IN ('completed', 'failed')
-       AND updated_at < NOW() - ($1 || ' days')::INTERVAL`,
+// Keep the audit FKs intact. ON DELETE SET NULL would still be an UPDATE
+// rejected by the immutable dispatch trigger. Only retire routine worker ticks.
+export async function pruneOldJobs(days = 30, db: Queryable = pool): Promise<number> {
+  const { rowCount } = await db.query(
+    `WITH victims AS (
+       SELECT j.id FROM job_queue j
+       WHERE j.status = 'completed'
+         AND j.updated_at < NOW() - make_interval(days => $1)
+         AND j.type IN ('mpesa_reconcile','sms_release_stale_reservations','sms_poll_dlr',
+           'sms_process_schedules','mpesa_replay_callbacks','organization_report_schedules_process',
+           'sms_retry_failed','email_retry_failed','system_health_check','admin_alert_digest',
+           'outbox_dispatch','cleanup_old_jobs')
+         AND NOT EXISTS (SELECT 1 FROM reminder_dispatch_log r WHERE r.job_execution_id=j.id)
+         AND NOT EXISTS (SELECT 1 FROM organization_report_exports e WHERE e.job_id=j.id)
+         AND NOT EXISTS (SELECT 1 FROM job_logs l WHERE l.job_id=j.id AND l.status NOT IN ('started','completed'))
+       ORDER BY j.updated_at,j.id LIMIT 500 FOR UPDATE OF j SKIP LOCKED
+     )
+     DELETE FROM job_queue j USING victims v WHERE j.id=v.id`,
     [days],
   );
   return rowCount ?? 0;
 }
 
-/**
- * job_logs has no retention of its own — pruneOldJobs only ever deletes the
- * *job_queue* row (job_logs then cascades via job_logs_job_id_fkey), so a
- * job still inside its 30-day retention window keeps accumulating "started"/
- * "completed" log rows indefinitely across every retry. Measured live:
- * 451,892 inserts, 0 updates, 58MB, with 'started' alone 51.6% of rows and
- * zero application code reading the table by id (docs/audits/
- * optimization-2026-09).
- *
- * 'failed' and 'retried' rows are kept regardless of age — they're the only
- * rows with real diagnostic content and the ones an operator would actually
- * want after a week.
- */
-export async function pruneOldJobLogs(days = 7): Promise<number> {
-  const { rowCount } = await pool.query(
-    `DELETE FROM job_logs
-     WHERE status IN ('started', 'completed')
-       AND created_at < NOW() - ($1 || ' days')::INTERVAL`,
+// Run separately from queue pruning so the cascade cannot compete for locks.
+export async function pruneOldJobLogs(days = 7, db: Queryable = pool): Promise<number> {
+  const { rowCount } = await db.query(
+    `WITH victims AS (
+       SELECT id FROM job_logs WHERE status IN ('started','completed')
+       AND created_at < NOW() - make_interval(days => $1)
+       ORDER BY created_at,id LIMIT 1000 FOR UPDATE SKIP LOCKED
+     )
+     DELETE FROM job_logs l USING victims v WHERE l.id=v.id`,
     [days],
   );
   return rowCount ?? 0;

@@ -67,7 +67,7 @@ export type JobType =
   | 'admin_alert_deliver' // Ad-hoc: deliver one administrator SMS/email (retries with backoff)
   | 'admin_alert_digest' // Send the aggregated admin activity digest (every 5 min, self-gated by window)
   | 'system_health_check' // Check DB/Redis/jobs/SMS/callbacks and alert admins on failures (every 5 min)
-  | 'cleanup_old_jobs'; // Prune completed/failed job_queue + stale job_logs rows (1st of month, 08:00 UTC)
+  | 'cleanup_old_jobs'; // Hourly bounded retention of unlinked maintenance jobs and routine logs
 
 export interface Job {
   id: string;
