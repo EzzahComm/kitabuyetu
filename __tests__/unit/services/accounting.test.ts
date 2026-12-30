@@ -495,3 +495,31 @@ describe('cashless manual journal controls', () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('GL snapshot validation', () => {
+  const snapshot = (Value: string) => ({
+    completed_at: new Date().toISOString(),
+    raw_response: { Result: { ResultParameters: { ResultParameter: [{ Key: 'AccountBalance', Value }] } } },
+  });
+  it.each([
+    '',
+    'Working Account|KES|1|0|0',
+    'Working Account|KES|bad|0|0&Utility Account|KES|0|0|0',
+    'Working Account|USD|2|0|0&Utility Account|KES|0|0|0',
+    'Utility Account|KES|1|0|0&Utility Account|KES|2|0|0&Working Account|KES|1|0|0',
+  ])('rejects incomplete or ambiguous snapshots %s', async (value) => {
+    mockQuery.mockResolvedValueOnce({ rows: [snapshot(value)] });
+    await expect(reconcileGLCashToMpesaBalance()).rejects.toThrow('Invalid M-Pesa');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['Working Account|KES|10|0|0|0&Utility Account|KES|0|0|0', '0.00'],
+    ['Working Account|KES|2,000|1,100|0|0&Utility Account|KES|2|0|0', '1102.00'],
+  ])('compares available funds in %s', async (value, total) => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [snapshot(value)] })
+      .mockResolvedValueOnce({ rows: [{ total }] })
+      .mockResolvedValueOnce({ rows: [] });
+    expect(await reconcileGLCashToMpesaBalance()).toMatchObject({ status: 'ok', mpesaBalance: total });
+  });
+});

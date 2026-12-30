@@ -106,3 +106,37 @@ export function readStatus(
   if (status === 'Failed') return 'failed';
   return null;
 }
+
+// A missing wallet must never become a zero balance. Use the same five/six
+// column convention as readFloat, but require both GL wallets exactly once.
+export function readGLCash(parameters: unknown): number {
+  const invalid = (): never => {
+    throw new Error('Invalid M-Pesa cash balance snapshot');
+  };
+  if (!Array.isArray(parameters)) return invalid();
+  const wallets = new Map<string, number>();
+  function add(name: string, value: unknown) {
+    const amount = money(value);
+    if (amount === null || wallets.has(name)) return invalid();
+    wallets.set(name, amount);
+  }
+  let packed = false;
+  for (const item of parameters) {
+    if (item?.Key === 'WorkingAccountAvailableFunds') add('Working Account', item.Value);
+    if (item?.Key === 'UtilityAccountAvailableFunds') add('Utility Account', item.Value);
+    if (item?.Key !== 'AccountBalance') continue;
+    if (packed || typeof item.Value !== 'string') return invalid();
+    packed = true;
+    for (const row of item.Value.split('&')) {
+      const fields = row.split('|').map((field: string) => field.trim());
+      const [name, currency] = fields;
+      if (name !== 'Working Account' && name !== 'Utility Account') continue;
+      if (currency !== 'KES' || ![5, 6].includes(fields.length)) return invalid();
+      add(name, fields.length === 6 ? fields[3] : fields[2]);
+    }
+  }
+  const working = wallets.get('Working Account');
+  const utility = wallets.get('Utility Account');
+  if (working === undefined || utility === undefined) return invalid();
+  return working + utility;
+}
