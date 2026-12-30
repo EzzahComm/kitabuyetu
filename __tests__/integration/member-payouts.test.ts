@@ -33,6 +33,8 @@ import { createTestGroup, addGroupOfficer, fundGroupCashAccount } from './helper
 import { rawQuery } from './helpers/db';
 import { resetDatabase } from './helpers/cleanup';
 import { authHeaders, backofficeHeaders, buildRequest } from './helpers/request';
+import { GET as ledger } from '@/app/api/v1/mpesa/balance/route';
+import { GET as floatStatus, POST as checkFloat } from '@/app/api/admin/b2c-balance/route';
 import { POST as initiateRoute } from '@/app/api/v1/member-payouts/route';
 import { GET as detailRoute, POST as actionRoute } from '@/app/api/v1/member-payouts/[id]/route';
 import { GET as monitorRoute } from '@/app/api/admin/member-payouts/route';
@@ -319,6 +321,43 @@ describe('member disbursements', () => {
         rawQuery(`UPDATE disbursement_requests SET status = 'completed' WHERE id = $1`, [id]),
       ).rejects.toThrow(/treasurer/);
       await act(g, chair, id, { action: 'cancel' });
+    });
+
+    it('isolates group balances and blocks tenant access to shared shortcode funds', async () => {
+      const headers = as(g.treasurerId, g.groupId, 'treasurer', ['mpesa.view']);
+      const before = (queryAccountBalance as jest.Mock).mock.calls.length;
+      const { json } = await initiate(g, chair, { amount: 300, paymentMethod: 'pochi', purpose: 'savings_withdrawal' });
+      try {
+        const response = await ledger(buildRequest('/api/v1/mpesa/balance?groupId=' + other.groupId, { headers }));
+        expect((await response.json()).data).toEqual({
+          balance: 100000,
+          reserved: 300,
+          available: 99700,
+          queriedAt: expect.any(String),
+        });
+        const otherResponse = await ledger(
+          buildRequest('/api/v1/mpesa/balance', {
+            headers: as(other.treasurerId, other.groupId, 'treasurer', ['mpesa.view']),
+          }),
+        );
+        expect((await otherResponse.json()).data).toMatchObject({ reserved: 0, available: 100000 });
+        for (const [method, route] of [
+          ['GET', floatStatus],
+          ['POST', checkFloat],
+        ] as const) {
+          expect([401, 403]).toContain(
+            (await route(buildRequest('/api/admin/b2c-balance', { method, headers }))).status,
+          );
+        }
+        expect(queryAccountBalance).toHaveBeenCalledTimes(before);
+        const over = await initiate(g, chair, { amount: 49900, paymentMethod: 'pochi', purpose: 'savings_withdrawal' });
+        expect(over.json.error).toMatch(/withdrawable savings/);
+        expect((await initiate(g, chair, { amount: 99800, paymentMethod: 'pochi' })).json.error).toMatch(
+          /Insufficient available balance/,
+        );
+      } finally {
+        await act(g, chair, json.data!.id, { action: 'cancel' });
+      }
     });
 
     it('is scoped to the caller’s group', async () => {

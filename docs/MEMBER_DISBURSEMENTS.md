@@ -184,3 +184,13 @@ Deploy the recipient restriction before enabling production. Keep the settings s
 - Set `MPESA_MEMBER_PAYOUT_LIVE_ENABLED=true` and redeploy the reviewed commit. Check availability in the group's payouts dashboard. Record activation and actual payment results separately.
 
 To pause new sends, set the switch to `false` and redeploy. Keep the callback secret, original sender configuration and recovery worker available for in-flight results and read-only checks. Review queued attempts before resuming because they remain eligible for dispatch when re-enabled.
+
+### Check the B2C float without making a payment
+
+A current super-admin can open **Admin → Member disbursements → Safaricom B2C float → Check balance**. Check the environment and shortcode before interpreting the result. The utility amount is shared provider cash. The charges account is shown separately when Safaricom reports it. A missing, expired or failed result gives no assurance of available funds.
+
+The admin POST to `/api/admin/b2c-balance` accepts no sender override. It sends one AccountBalance request using `MPESA_B2C_SHORTCODE`. Allow the HTTPS callback path `/api/v1/mpesa/callback/b2c-balance` on the configured callback origin. Redis must be available to both routes. Signed callbacks are matched to the inquiry and both Daraja identifiers. The admin GET stops returning amounts two minutes after the request. This inquiry creates no ledger entries, payout requests or reservations. Payouts still require their own balance check.
+
+Group Treasury reads account 1001 for the authenticated group. The GET response at `/api/v1/mpesa/balance` now contains `balance`, `reserved`, `available` and `queriedAt` (or null if no active account exists). The legacy POST remains available for general reconciliation. Treasury refresh reads the ledger only.
+
+Member payout requests lock group cash and check available funds after reservations. Savings withdrawals also check the member's completed contributions in that group less committed savings withdrawals. The contribution check is specific to savings withdrawals. Merry-go-round and other payouts may use pooled group cash. A successful shortcode inquiry grants no group spending authority.

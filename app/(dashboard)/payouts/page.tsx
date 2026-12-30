@@ -237,22 +237,22 @@ export default function DisbursementsPage() {
   });
   const availability = payoutsQ.data?.availability;
   const reconQ = useQuery<Reconciliation>({
-    queryKey: ['payouts', 'reconciliation'],
+    queryKey: ['payouts', 'reconciliation', tenantUser?.groupId],
     queryFn: () => api.get<Reconciliation>('/member-payouts/reconciliation'),
     enabled: canAccess,
   });
   const membersQ = useQuery<{ items: MemberRow[] }>({
-    queryKey: ['payouts', 'members'],
+    queryKey: ['payouts', 'members', tenantUser?.groupId],
     queryFn: () => activeMemberOptions<MemberRow>(),
     enabled: canAccess,
   });
   const eligibilityQ = useQuery<Eligibility>({
-    queryKey: ['payouts', 'eligibility', memberId],
+    queryKey: ['payouts', 'eligibility', tenantUser?.groupId, memberId],
     queryFn: () => api.get<Eligibility>(`/member-payouts/eligibility?memberId=${memberId}`),
     enabled: (creating || confirming) && !!memberId,
   });
   const detailQ = useQuery<Detail>({
-    queryKey: ['payouts', 'detail', reviewId],
+    queryKey: ['payouts', 'detail', tenantUser?.groupId, reviewId],
     queryFn: () => api.get<Detail>(`/member-payouts/${reviewId}`),
     enabled: !!reviewId,
   });
