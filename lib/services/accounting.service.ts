@@ -1,3 +1,4 @@
+import { readGLCash } from './member-payout-daraja-results';
 import { PoolClient } from 'pg';
 import { calendarDate } from '@/lib/db/calendar-date';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
@@ -963,8 +964,7 @@ export async function reconcileGLCashToMpesaBalance(): Promise<GLCashReconciliat
     type ResultParam = { Key: string; Value: string | number };
     type BalResult = { Result?: { ResultParameters?: { ResultParameter?: ResultParam[] } } };
     const params = (snapRows[0].raw_response as BalResult).Result?.ResultParameters?.ResultParameter ?? [];
-    const get = (k: string) => Number(params.find((p) => p.Key === k)?.Value ?? 0);
-    const mpesaBalance = get('WorkingAccountAvailableFunds') + get('UtilityAccountAvailableFunds');
+    const mpesaBalance = readGLCash(params);
 
     const { rows: glRows } = await db.query<{ total: string }>(
       `SELECT COALESCE(SUM(balance), 0)::text AS total FROM accounts
