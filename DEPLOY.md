@@ -307,3 +307,13 @@ curl -X POST https://kitabuyetu.vercel.app/api/cron \
 # SELECT status, count(*) FROM job_queue GROUP BY status;
 # SELECT * FROM job_logs ORDER BY created_at DESC LIMIT 50;
 ```
+
+## Migration and runtime alignment
+
+The root application targets Node 24.x, matching the main Vercel project and CI major. Check the function runtime after promotion. Independently built sites retain their own engines. Supabase pg_cron owns the five-minute application schedule.
+
+Use the single-file runner `scripts/ops/apply-migration.ts` for repository migrations. The migration ledger is shared with EC/Nexus. Keep unrelated records outside the Kitabu Yetu migration sequence. Never bulk repair history or replay by comparing timestamp lists alone.
+
+The hosted version 20261228160810 corresponds to 20261223155400_262_vendor_phone_approval.sql. The recorded SQL and both live wa_payment_gate triggers were verified on 2026-12-30. The runner recognizes this specific alias only with matching SQL. A name collision, changed statement, split SQL array or missing history text requires manual comparison. Do not rewrite the ledger or rerun the trigger DDL to resolve a timestamp difference.
+
+For each Vercel target verify the admin and tenant DSNs point to the intended isolated database with separate roles, validate the runtime schema in lib/env.ts, and run the messaging preflight in the intended environment. A staging project can receive production-target deployments. Check that scope separately from preview. Keep live sends and payouts disabled in test environments. Never print secret values in CI.
