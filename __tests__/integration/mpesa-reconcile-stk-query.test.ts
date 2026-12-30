@@ -170,6 +170,33 @@ describe('runReconciliation — STK Push Query outcomes', () => {
     expect(row.contribution_payment_id).toBe(row.payment_id);
   });
 
+  it('holds a checkout when its archived receipt already credits a contribution', async () => {
+    const checkout = await seedStale(groupId, 'manual_duplicate', '0', {
+      purpose: 'contribution',
+      phone: memberPhone,
+    });
+    await rawQuery(
+      `INSERT INTO contributions(group_id,member_id,group_membership_id,amount,contribution_date,status,payment_method,mpesa_receipt_number)
+       SELECT gm.group_id,gm.member_id,gm.id,100,CURRENT_DATE,'completed','mpesa','UI12345678'
+       FROM group_members gm JOIN members m ON m.id=gm.member_id WHERE gm.group_id=$1 AND m.phone=$2`,
+      [groupId, memberPhone],
+    );
+    const payload = {
+      Body: {
+        stkCallback: {
+          CheckoutRequestID: checkout,
+          ResultCode: 0,
+          CallbackMetadata: { Item: [{ Name: 'MpesaReceiptNumber', Value: 'UI12345678' }] },
+        },
+      },
+    };
+    await rawQuery("INSERT INTO mpesa_callbacks(callback_type,body) VALUES ('stk_push',$1)", [JSON.stringify(payload)]);
+    const result = await runReconciliation(groupId, null);
+    expect(result.resolvedCount).toBe(0);
+    expect(await statuses(checkout)).toEqual({ stk: 'pending', payment: 'pending' });
+    expect(await rawQuery('SELECT id FROM contributions WHERE group_id=$1', [groupId])).toHaveLength(1);
+  });
+
   it('distinguishes an already posted recovery from a second credit without modifying either', async () => {
     const checkout = await seedStale(groupId, 'review', '0', {
       purpose: 'contribution',

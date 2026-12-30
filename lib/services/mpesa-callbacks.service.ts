@@ -7,6 +7,7 @@
 import { reverseInvoiceReceipt } from '@/lib/billing/reverse-invoice-receipt';
 import { logPaymentEvent } from './mpesa-spine.service';
 import { withAdminDb } from '@/lib/db';
+import { captureWalletResult } from './wallet-control';
 import { assertSafaricomIp } from './daraja.service';
 import { handleSTKCallback, runStkPostCommitEffects, type StkCallbackBody } from './mpesa-stk.service';
 import { handleC2BConfirmation, type C2BCallbackBody } from './mpesa-c2b.service';
@@ -242,6 +243,7 @@ export async function handleBalanceResult(body: Record<string, unknown>, callerI
 
   type RawResult = {
     Result?: {
+      ResultParameters?: { ResultParameter?: unknown };
       ResultCode?: number;
       ConversationID?: string;
       OriginatorConversationID?: string;
@@ -270,6 +272,10 @@ export async function handleBalanceResult(body: Record<string, unknown>, callerI
        RETURNING id, group_id`,
       [newStatus, JSON.stringify(body), r.OriginatorConversationID, r.ConversationID],
     );
+
+    if (!tx && r.ResultCode === 0 && r.ResultParameters) {
+      await captureWalletResult(db, r.OriginatorConversationID!, r.ConversationID!, r.ResultParameters.ResultParameter);
+    }
 
     // Audit transaction status change
     if (tx) {

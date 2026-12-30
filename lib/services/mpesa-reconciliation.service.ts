@@ -25,6 +25,7 @@ export interface ReconciliationResult {
 }
 
 export interface ReconStkRow {
+  receipt_conflict?: boolean;
   id: string;
   checkout_request_id: string;
   group_id: string;
@@ -203,11 +204,35 @@ export async function runReconciliation(
           // Lock the STK row so a late callback and this sweep can't both fulfil.
           const { rows: full } = await db.query<ReconStkRow>(
             `SELECT id, checkout_request_id, group_id, purpose, loan_repayment_id,
-                    account_reference, amount, contribution_id::text AS contribution_id, phone
-             FROM   mpesa_stk_requests WHERE id=$1 FOR UPDATE`,
+                    account_reference, amount, contribution_id::text AS contribution_id, phone,
+                    EXISTS (
+                      SELECT 1 FROM contributions c
+                      WHERE c.group_id=s.group_id AND c.status='completed' AND (
+                       c.payment_id IN (SELECT p.id FROM payments p WHERE p.mpesa_checkout_request_id=s.checkout_request_id)
+                       OR (NULLIF(trim(c.mpesa_receipt_number),'') IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM mpesa_callbacks b
+                        WHERE b.callback_type='stk_push'
+                        AND b.body#>>'{Body,stkCallback,CheckoutRequestID}'=s.checkout_request_id
+                        AND b.body#>>'{Body,stkCallback,ResultCode}'='0'
+                        AND (b.body::jsonb#>'{Body,stkCallback,CallbackMetadata,Item}') @>
+                        jsonb_build_array(jsonb_build_object('Name','MpesaReceiptNumber','Value',upper(trim(c.mpesa_receipt_number))))
+                       ))
+                      )
+                    ) AS receipt_conflict
+             FROM   mpesa_stk_requests s WHERE id=$1 FOR UPDATE OF s`,
             [req.id],
           );
           const row = full[0];
+
+          // Archived callbacks can veto a duplicate, never authorize money.
+          if (
+            newStatus === 'completed' &&
+            row?.purpose === 'contribution' &&
+            row.receipt_conflict &&
+            !row.contribution_id
+          ) {
+            return 'review' as const;
+          }
 
           // Guarded on 'pending': a callback that settled the row after the
           // scan above already did the work (and sent any SMS) — touch nothing.
@@ -233,6 +258,10 @@ export async function runReconciliation(
           }
           return row ?? null;
         });
+        if (settled === 'review') {
+          details.push({ id: req.id, action: 'existing_contribution_review' });
+          continue;
+        }
         if (!settled) {
           details.push({ id: req.id, action: 'already_settled', code: statusRes.resultCode });
           continue;

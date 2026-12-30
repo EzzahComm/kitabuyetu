@@ -526,7 +526,7 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     );
   }
 
-  // ── Daily 06:00 EAT — GL-to-real-cash reconciliation ─
+  // ── Daily 06:00 EAT — wallet movements and GL evidence ─
   // One hour after the balance snapshot trigger above, so its async Daraja
   // result has had time to land (ACCOUNTING_ARCHITECTURE_AUDIT.md §16).
   if (hour === 6 && fiveMinBucket === 0) {

@@ -459,11 +459,8 @@ async function handleMpesaDailyReport(): Promise<HandlerResult> {
 }
 
 async function handleMpesaBalanceSnapshot(): Promise<HandlerResult> {
-  // One Account Balance query returns every sub-account balance via the async
-  // callback (handleBalanceResult persists it). Fired once daily per group that
-  // has officers; here we trigger a single org-level query.
-  const { queryAccountBalance } = await import('@/lib/services/daraja.service');
-  await queryAccountBalance();
+  const { requestWalletSnapshot } = await import('@/lib/services/wallet-control');
+  await requestWalletSnapshot();
   return { message: 'M-Pesa balance snapshot requested' };
 }
 
@@ -612,33 +609,25 @@ async function handleGLCashReconciliation(): Promise<HandlerResult> {
   const { reconcileGLCashToMpesaBalance } = await import('@/lib/services/accounting.service');
   const result = await reconcileGLCashToMpesaBalance();
   const message = {
-    ok: 'GL cash reconciliation: matches the real M-Pesa balance',
-    mismatch: `GL cash reconciliation: MISMATCH — GL ${result.glCashTotal} vs M-Pesa ${result.mpesaBalance} (diff ${result.difference}) — investigate`,
-    no_snapshot: 'GL cash reconciliation: no balance snapshot available yet',
-    stale_snapshot: `GL cash reconciliation: latest balance snapshot is stale (${result.snapshotAge} old) — skipped`,
+    ok: 'M-Pesa movements agree with the change in available float',
+    baseline: 'First scheduled M-Pesa snapshot saved. Awaiting a second snapshot.',
+    mismatch: 'M-Pesa wallet movement discrepancy',
+    review: 'M-Pesa movement or contribution evidence needs review',
+    no_snapshot: 'No matched scheduled M-Pesa snapshot',
+    stale_snapshot: 'Scheduled M-Pesa balance snapshot is stale',
   }[result.status];
-
-  // A mismatch means the books and the actual float disagree about how much
-  // money exists. 'no_snapshot'/'stale_snapshot' are NOT alerted: those say
-  // the check could not run, which is an operational gap rather than a
-  // discrepancy, and alerting on them would train the reader to ignore this.
   const { raiseStaffAlert, clearStaffAlert } = await import('@/lib/services/staff-alerts');
   let alerted = false;
-  if (result.status === 'mismatch') {
+  // A clean forward interval cannot resolve the historical GL discrepancy.
+  const key = 'mpesa_wallet_control';
+  if (result.status === 'ok') await clearStaffAlert(key);
+  else if (result.status !== 'baseline') {
     alerted = await raiseStaffAlert({
-      key: 'gl_cash_mismatch',
-      subject: 'GL cash does not match the real M-Pesa balance',
-      body:
-        'The general ledger and the actual M-Pesa float disagree about how much money exists. ' +
-        'One of them is wrong and only a person can decide which.',
-      details: {
-        glCashTotal: result.glCashTotal,
-        mpesaBalance: result.mpesaBalance,
-        difference: result.difference,
-      },
+      key,
+      subject: message,
+      body: 'Review scheduled balance evidence, wallet movements and contribution postings. Historical balances are outside this check.',
+      details: { ...result },
     });
-  } else if (result.status === 'ok') {
-    await clearStaffAlert('gl_cash_mismatch');
   }
 
   return { message, ...result, alerted };
