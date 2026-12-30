@@ -273,6 +273,15 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
 
   // ── Hourly — payment-spine orphan monitor (§16) ────────────────
   if (fiveMinBucket === 0) {
+    // Drain a bounded slice each hour, including any backlog after an outage.
+    queued.cleanup_old_jobs = await safe(
+      'cleanup_old_jobs',
+      {},
+      {
+        priority: 1,
+        dedup_key: 'cleanup_old_jobs',
+      },
+    );
     queued.payment_orphan_monitor = await safe(
       'payment_orphan_monitor',
       {},
@@ -597,20 +606,9 @@ export async function enqueueTimeBasedJobs(): Promise<Record<string, string | nu
     );
   }
 
-  // ── 1st of month 08:00 EAT — prune old jobs ───────────────────
+  // ── 1st of month 08:00 EAT — contribution reminders ───────────────────
   if (date === 1 && hour === 8 && fiveMinBucket === 0) {
     const monthStr = dateStr.slice(0, 7); // YYYY-MM
-
-    // Was a bare direct `await pruneOldJobs(30)` call, bypassing the
-    // safe()/dedup_key mechanism every other entry here uses — that meant it
-    // fired on all 12 five-minute ticks of this hour instead of once
-    // (docs/audits/optimization-2026-09). Routing it through the queue with
-    // a monthly key fixes that.
-    queued.cleanup_old_jobs = await safe(
-      'cleanup_old_jobs',
-      {},
-      { priority: 1, dedup_key: `cleanup_old_jobs:${monthStr}` },
-    );
 
     // ── 1st of month 08:00 EAT — contribution-reminders ──
     // SMS each member in arrears (per their group's configured

@@ -676,7 +676,8 @@ async function handleCleanupExpiredTokens(): Promise<HandlerResult> {
  */
 async function handleCleanupOldJobs(): Promise<HandlerResult> {
   const { pruneOldJobs, pruneOldJobLogs } = await import('./db');
-  const [queueDeleted, logsDeleted] = await Promise.all([pruneOldJobs(30), pruneOldJobLogs(7)]);
+  const queueDeleted = await pruneOldJobs(30);
+  const logsDeleted = await pruneOldJobLogs(7);
   return {
     message: 'Old job_queue and job_logs rows pruned',
     queueDeleted,
