@@ -314,6 +314,8 @@ The root application targets Node 24.x, matching the main Vercel project and CI 
 
 Use the single-file runner `scripts/ops/apply-migration.ts` for repository migrations. The migration ledger is shared with EC/Nexus. Keep unrelated records outside the Kitabu Yetu migration sequence. Never bulk repair history or replay by comparing timestamp lists alone.
 
+With `--apply`, the runner locks the shared migration ledger before checking history and releases it at transaction end. Other ledger writers, including EC/Nexus, may wait for the migration to finish. Schedule long migrations accordingly. Dry runs use a read-only query and may reflect an earlier committed state.
+
 The hosted version 20261228160810 corresponds to 20261223155400_262_vendor_phone_approval.sql. The recorded SQL and both live wa_payment_gate triggers were verified on 2026-12-30. The runner recognizes this specific alias only with matching SQL. A name collision, changed statement, split SQL array or missing history text requires manual comparison. Do not rewrite the ledger or rerun the trigger DDL to resolve a timestamp difference.
 
 For each Vercel target verify the admin and tenant DSNs point to the intended isolated database with separate roles, validate the runtime schema in lib/env.ts, and run the messaging preflight in the intended environment. A staging project can receive production-target deployments. Check that scope separately from preview. Keep live sends and payouts disabled in test environments. Never print secret values in CI.

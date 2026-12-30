@@ -45,12 +45,19 @@ async function main() {
 
   const client = await pool.connect();
   try {
+    if (apply) {
+      // Serialize ledger writers before reading history. A waiting runner must
+      // see the preceding commit before deciding whether to execute the DDL.
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query('LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE');
+    }
     const { rows } = await client.query<{ version: string; name: string | null; statements: string[] | null }>(
       'SELECT version, name, statements FROM supabase_migrations.schema_migrations WHERE version = $1 OR name = $2',
       [version, name],
     );
     const recorded = recordedVersion(version, name, sql, rows);
     if (recorded) {
+      if (apply) await client.query('COMMIT');
       console.log(`Version ${recorded} (${name}) is already recorded — nothing to do.`);
       return;
     }
@@ -63,7 +70,6 @@ async function main() {
     }
 
     const body = migrationTransactionBody(sql);
-    await client.query('BEGIN');
     await client.query(body);
     await client.query(
       `INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
@@ -73,7 +79,7 @@ async function main() {
     await client.query('COMMIT');
     console.log(`Applied and recorded ${version} (${name}).`);
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (apply) await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();
