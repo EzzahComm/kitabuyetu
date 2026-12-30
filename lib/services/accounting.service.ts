@@ -1,4 +1,4 @@
-import { readGLCash } from './member-payout-daraja-results';
+import { anchors, movementCheck, walletScope } from './wallet-control';
 import { PoolClient } from 'pg';
 import { calendarDate } from '@/lib/db/calendar-date';
 import { withDb, withTransaction, withAdminDb, type TenantContext } from '@/lib/db';
@@ -903,104 +903,67 @@ export async function detectBalanceDrift(): Promise<BalanceDriftResult> {
 // ─── GL-to-real-cash reconciliation (platform-wide scheduled job) ───────────
 
 export interface GLCashReconciliationResult {
-  status: 'ok' | 'mismatch' | 'no_snapshot' | 'stale_snapshot';
-  glCashTotal?: string;
+  status: 'ok' | 'mismatch' | 'no_snapshot' | 'stale_snapshot' | 'baseline' | 'review';
+  expectedBalance?: string;
   mpesaBalance?: string;
   difference?: string;
   snapshotAge?: string;
+  exceptions?: number;
+  cutoff?: string;
 }
 
-const GL_CASH_RECONCILE_TOLERANCE = 1; // KES — allows for sub-shilling rounding only
-const GL_CASH_SNAPSHOT_MAX_AGE_HOURS = 36;
-
-/**
- * ACCOUNTING_ARCHITECTURE_AUDIT.md §16 Critical finding: Daraja's own
- * AccountBalance figure was fetched and displayed on the treasury dashboard
- * but never compared to anything. All groups share one M-Pesa shortcode, so
- * the correct comparison is platform-wide: SUM of every group's "1001 Cash
- * and M-Pesa" GL account against the one real Daraja Working+Utility balance
- * — not a per-group comparison, since no single group's ledger represents
- * the whole paybill.
- *
- * Reads the latest completed balance_query row in mpesa_transactions (the
- * treasurer-triggered "Query balance" action on the treasury page — see
- * app/api/v1/mpesa/balance/route.ts). Detection only, same as
- * detectBalanceDrift: a mismatch is logged and recorded, never silently
- * "corrected".
- *
- * KNOWN GAP (tracked, not fixed here): the daily `mpesa_balance_snapshot`
- * cron job only fires the Daraja query (lib/jobs/handlers.ts
- * handleMpesaBalanceSnapshot) — it does not insert the placeholder
- * mpesa_transactions row the authenticated POST route inserts before
- * querying, so the async result callback (handleBalanceResult, matched by
- * originator_conversation_id) has no row to attach to and the scheduled
- * snapshot's result is silently dropped. mpesa_transactions.group_id is
- * NOT NULL, and there is no platform-level anchor group to attach a
- * shortcode-wide (not group-specific) query to — fixing that cleanly is a
- * schema decision (nullable group_id, or a dedicated platform-balance table)
- * outside this fix's scope. Until it's addressed, this reconciliation runs
- * against whichever group's treasurer most recently clicked "Query balance".
- */
+// Keep the scheduler entry point. This is a forward wallet control, never
+// certification of the historical GL or an opening journal adjustment.
 export async function reconcileGLCashToMpesaBalance(): Promise<GLCashReconciliationResult> {
   return withAdminDb(async (db) => {
-    const { rows: snapRows } = await db.query<{ raw_response: unknown; completed_at: string }>(
-      `SELECT raw_response, completed_at FROM mpesa_transactions
-       WHERE transaction_type = 'balance_query' AND status = 'completed'
-       ORDER BY completed_at DESC LIMIT 1`,
-    );
-    if (!snapRows[0]) {
-      logger.warn('[accounting] GL-to-cash reconciliation: no balance snapshot exists yet');
-      return { status: 'no_snapshot' };
-    }
-
-    const ageHours = (Date.now() - new Date(snapRows[0].completed_at).getTime()) / 3_600_000;
-    if (ageHours > GL_CASH_SNAPSHOT_MAX_AGE_HOURS) {
-      logger.warn('[accounting] GL-to-cash reconciliation: latest balance snapshot is stale', {
-        ageHours: ageHours.toFixed(1),
-      });
-      return { status: 'stale_snapshot', snapshotAge: `${ageHours.toFixed(1)}h` };
-    }
-
-    type ResultParam = { Key: string; Value: string | number };
-    type BalResult = { Result?: { ResultParameters?: { ResultParameter?: ResultParam[] } } };
-    const params = (snapRows[0].raw_response as BalResult).Result?.ResultParameters?.ResultParameter ?? [];
-    const mpesaBalance = readGLCash(params);
-
-    const { rows: glRows } = await db.query<{ total: string }>(
-      `SELECT COALESCE(SUM(balance), 0)::text AS total FROM accounts
-       WHERE account_code = '1001' AND is_active = true`,
-    );
-    const glCashTotal = parseFloat(glRows[0]?.total ?? '0');
-    const difference = mpesaBalance - glCashTotal;
-
-    if (Math.abs(difference) > GL_CASH_RECONCILE_TOLERANCE) {
-      logger.error('[accounting] GL-to-cash mismatch detected', {
-        glCashTotal: glCashTotal.toFixed(2),
-        mpesaBalance: mpesaBalance.toFixed(2),
-        difference: difference.toFixed(2),
-      });
-    }
-
+    const scope = walletScope();
+    const {
+      rows: [snap],
+    } = await db.query(anchors, [...scope]);
+    if (!snap) return { status: 'no_snapshot' };
+    const age = (Date.now() - new Date(snap.cutoff).getTime()) / 3600000;
+    if (!Number.isFinite(age) || age < 0 || age > 6)
+      return { status: 'stale_snapshot', snapshotAge: age.toFixed(1) + 'h' };
+    if (String(snap.start_at) === String(snap.cutoff)) return { status: 'baseline', cutoff: snap.cutoff };
+    const sameWallet = (process.env.MPESA_B2C_SHORTCODE ?? scope[1]).trim() === scope[1];
+    const {
+      rows: [summary],
+    } = await db.query(movementCheck, [
+      snap.start_at,
+      snap.cutoff,
+      scope[1],
+      sameWallet,
+      snap.opening,
+      snap.available_kes,
+    ]);
+    const difference = Number(summary.difference);
+    const exceptions = Number(summary.exceptions);
+    if (!Number.isFinite(difference) || !Number.isSafeInteger(exceptions)) throw new Error('Invalid wallet totals');
+    const result: GLCashReconciliationResult = {
+      status: exceptions ? 'review' : difference !== 0 ? 'mismatch' : 'ok',
+      expectedBalance: summary.expected,
+      mpesaBalance: snap.available_kes,
+      difference: summary.difference,
+      exceptions,
+      cutoff: snap.cutoff,
+    };
     await db.query(
       `INSERT INTO mpesa_reconciliations
-         (group_id, initiated_by, status, reconciliation_type,
-          transactions_checked, mismatches_found, resolved_count, details, completed_at)
-       VALUES (NULL, NULL, 'completed', 'gl_cash_mismatch', 1, $1, 0, $2, NOW())`,
+      (group_id, initiated_by, status, reconciliation_type, transactions_checked, mismatches_found, resolved_count, details, completed_at)
+      VALUES (NULL,NULL,'completed','gl_cash_mismatch',$1,$2,0,$3,NOW())`,
       [
-        Math.abs(difference) > GL_CASH_RECONCILE_TOLERANCE ? 1 : 0,
+        Number(summary.checked),
+        exceptions + Number(difference !== 0),
         JSON.stringify({
-          glCashTotal: glCashTotal.toFixed(2),
-          mpesaBalance: mpesaBalance.toFixed(2),
-          difference: difference.toFixed(2),
+          ...result,
+          basis: 'wallet_movements_v1',
+          physicalCashNet: summary.physical_cash,
+          walletGLNet: summary.wallet_gl,
+          opening: snap.opening,
+          start: snap.start_at,
         }),
       ],
     );
-
-    return {
-      status: Math.abs(difference) > GL_CASH_RECONCILE_TOLERANCE ? 'mismatch' : 'ok',
-      glCashTotal: glCashTotal.toFixed(2),
-      mpesaBalance: mpesaBalance.toFixed(2),
-      difference: difference.toFixed(2),
-    };
+    return result;
   });
 }

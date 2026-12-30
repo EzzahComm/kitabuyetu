@@ -5,6 +5,7 @@
  *   expense accounts → debit - credit  (returns positive total for debit-normal)
  * And that netProfit = totalIncome - totalExpenses.
  */
+import { captureWalletResult } from '@/lib/services/wallet-control';
 import type { PoolClient } from 'pg';
 import { withDb, withTransaction, withAdminDb } from '@/lib/db';
 import {
@@ -421,56 +422,47 @@ describe('postContributionJournal', () => {
 
 // ACCOUNTING_ARCHITECTURE_AUDIT.md §16 — GL-to-real-cash reconciliation.
 describe('reconcileGLCashToMpesaBalance', () => {
-  const rawResponse = (working: number, utility: number) => ({
-    Result: {
-      ResultParameters: {
-        ResultParameter: [
-          { Key: 'WorkingAccountAvailableFunds', Value: working },
-          { Key: 'UtilityAccountAvailableFunds', Value: utility },
-        ],
-      },
+  const original = process.env;
+  beforeEach(() => {
+    process.env = { ...original, MPESA_SHORTCODE: '123456', MPESA_ENV: 'production' };
+  });
+  afterEach(() => {
+    process.env = original;
+  });
+  const recent = () => new Date().toISOString();
+  const snap = { opening: '328.00', start_at: '2026-01-01T00:00:00Z', available_kes: '498.00' };
+  it.each([
+    [[], 'no_snapshot'],
+    [[{ ...snap, cutoff: new Date(Date.now() - 25 * 3600000).toISOString() }], 'stale_snapshot'],
+    [[{ ...snap, start_at: 'same', cutoff: 'same' }], 'stale_snapshot'],
+  ])('does not certify unavailable data %p', async (rows, status) => {
+    mockQuery.mockResolvedValueOnce({ rows });
+    expect((await reconcileGLCashToMpesaBalance()).status).toBe(status);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+  });
+  it('does not report an opening adjustment or zero variance for the baseline', async () => {
+    const cutoff = recent();
+    mockQuery.mockResolvedValueOnce({ rows: [{ ...snap, start_at: cutoff, cutoff }] });
+    expect((await reconcileGLCashToMpesaBalance()).status).toBe('baseline');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['498.00', 0, 'ok', '0.00'],
+    ['497.99', 0, 'mismatch', '0.01'],
+    ['498.00', 1, 'review', '0.00'],
+  ])(
+    'checks the same interval and flags unsupported entries %s %s',
+    async (expected, exceptions, status, difference) => {
+      const cutoff = recent();
+      mockQuery
+        .mockResolvedValueOnce({ rows: [{ ...snap, cutoff }] })
+        .mockResolvedValueOnce({ rows: [{ expected, exceptions, difference, checked: 3 }] })
+        .mockResolvedValueOnce({ rows: [] });
+      expect(await reconcileGLCashToMpesaBalance()).toMatchObject({ status, difference, cutoff });
+      expect(mockQuery.mock.calls[1][1].slice(0, 3)).toEqual([snap.start_at, cutoff, '123456']);
+      expect(mockQuery.mock.calls[2][0]).toContain('gl_cash_mismatch');
     },
-  });
-
-  it('reports no_snapshot when no balance query has ever completed', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-    const result = await reconcileGLCashToMpesaBalance();
-    expect(result.status).toBe('no_snapshot');
-  });
-
-  it('reports stale_snapshot when the latest snapshot is too old', async () => {
-    const oldDate = new Date(Date.now() - 48 * 3_600_000).toISOString();
-    mockQuery.mockResolvedValueOnce({ rows: [{ raw_response: rawResponse(1000, 500), completed_at: oldDate }] });
-    const result = await reconcileGLCashToMpesaBalance();
-    expect(result.status).toBe('stale_snapshot');
-  });
-
-  it('reports ok when GL cash matches the M-Pesa balance within tolerance', async () => {
-    const recent = new Date().toISOString();
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ raw_response: rawResponse(700, 300), completed_at: recent }] })
-      .mockResolvedValueOnce({ rows: [{ total: '1000.00' }] })
-      .mockResolvedValueOnce({ rows: [] });
-
-    const result = await reconcileGLCashToMpesaBalance();
-    expect(result.status).toBe('ok');
-    expect(result.difference).toBe('0.00');
-  });
-
-  it('reports mismatch and records it when GL cash diverges from the M-Pesa balance', async () => {
-    const recent = new Date().toISOString();
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ raw_response: rawResponse(700, 300), completed_at: recent }] })
-      .mockResolvedValueOnce({ rows: [{ total: '850.00' }] })
-      .mockResolvedValueOnce({ rows: [] });
-
-    const result = await reconcileGLCashToMpesaBalance();
-    expect(result.status).toBe('mismatch');
-    expect(result.difference).toBe('150.00');
-    expect(mockQuery).toHaveBeenCalledTimes(3);
-    const insertCall = mockQuery.mock.calls[2];
-    expect(insertCall[0]).toContain('gl_cash_mismatch');
-  });
+  );
 });
 
 describe('cashless manual journal controls', () => {
@@ -497,10 +489,10 @@ describe('cashless manual journal controls', () => {
 });
 
 describe('GL snapshot validation', () => {
-  const snapshot = (Value: string) => ({
-    completed_at: new Date().toISOString(),
-    raw_response: { Result: { ResultParameters: { ResultParameter: [{ Key: 'AccountBalance', Value }] } } },
-  });
+  const capture = (Value: string) =>
+    captureWalletResult({ query: mockQuery } as unknown as PoolClient, 'origin', 'conversation', [
+      { Key: 'AccountBalance', Value },
+    ]);
   it.each([
     '',
     'Working Account|KES|1|0|0',
@@ -508,18 +500,14 @@ describe('GL snapshot validation', () => {
     'Working Account|USD|2|0|0&Utility Account|KES|0|0|0',
     'Utility Account|KES|1|0|0&Utility Account|KES|2|0|0&Working Account|KES|1|0|0',
   ])('rejects incomplete or ambiguous snapshots %s', async (value) => {
-    mockQuery.mockResolvedValueOnce({ rows: [snapshot(value)] });
-    await expect(reconcileGLCashToMpesaBalance()).rejects.toThrow('Invalid M-Pesa');
-    expect(mockQuery).toHaveBeenCalledTimes(1);
+    await expect(capture(value)).rejects.toThrow('Invalid M-Pesa');
+    expect(mockQuery).not.toHaveBeenCalled();
   });
   it.each([
     ['Working Account|KES|10|0|0|0&Utility Account|KES|0|0|0', '0.00'],
     ['Working Account|KES|2,000|1,100|0|0&Utility Account|KES|2|0|0', '1102.00'],
   ])('compares available funds in %s', async (value, total) => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [snapshot(value)] })
-      .mockResolvedValueOnce({ rows: [{ total }] })
-      .mockResolvedValueOnce({ rows: [] });
-    expect(await reconcileGLCashToMpesaBalance()).toMatchObject({ status: 'ok', mpesaBalance: total });
+    await capture(value);
+    expect(mockQuery.mock.calls[0][1].at(-1)).toEqual(total);
   });
 });

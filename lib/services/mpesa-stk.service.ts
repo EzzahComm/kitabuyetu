@@ -575,8 +575,8 @@ export async function handleSTKCallback(
     //    idempotency check below must run under this lock: checked before it,
     //    two concurrent deliveries both saw 'pending' and the second re-ran
     //    fulfilment after the first committed (double-applying loan money).
-    const { rows: stkRows } = await db.query<StkRequestRow>(
-      `SELECT id, group_id, purpose, invoice_id, loan_repayment_id,
+    const { rows: stkRows } = await db.query<StkRequestRow & { contribution_id: string | null }>(
+      `SELECT id, contribution_id, group_id, purpose, invoice_id, loan_repayment_id,
               account_reference, amount, plan_type, product, billing_cycle,
               campaign_id, donor_name, donor_message, is_anonymous,welfare_scheme_id,initiated_by
        FROM   mpesa_stk_requests
@@ -600,6 +600,9 @@ export async function handleSTKCallback(
     if (existing?.status === 'completed') {
       return { paymentId: existing.id, alreadyDone: true };
     }
+
+    // A sweep can fulfil a checkout without a payments row.
+    if (stkReq?.contribution_id) return { paymentId: existing?.id ?? null, alreadyDone: true };
 
     // 3. Mark payments / invoices / m-pesa rows completed.
     const { rows: payRows } = await db.query<{
