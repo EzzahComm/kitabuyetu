@@ -905,7 +905,11 @@ async function fulfilStkCallback(db: PoolClient, stkReq: StkRequestRow, in_: Ful
  * request, underpayment, a negotiated tier sold through self-serve) is logged
  * and swallowed, leaving the group on its current plan for ops to resolve.
  */
-async function activateSubscriptionFromSTK(db: PoolClient, stkReq: StkRequestRow, in_: FulfilmentInput): Promise<void> {
+export async function activateSubscriptionFromSTK(
+  db: PoolClient,
+  stkReq: StkRequestRow,
+  in_: FulfilmentInput,
+): Promise<void> {
   // Pre-138 rows, or a client that skipped the fields, carry no plan to
   // activate. Nothing sane to guess here: the account reference is the
   // constant 'SUBSCRIPT' and matching on amount alone would pick a plan by
@@ -936,9 +940,9 @@ async function activateSubscriptionFromSTK(db: PoolClient, stkReq: StkRequestRow
     return;
   }
 
-  const { rows: pay } = await db.query<{ id: string }>(
-    `SELECT id FROM payments WHERE mpesa_receipt_number = $1 LIMIT 1`,
-    [in_.receipt],
+  const { rows: pay } = await db.query<{ id: string; invoice_id: string | null }>(
+    `SELECT id, invoice_id FROM payments WHERE mpesa_receipt_number = $1 AND group_id=$2 LIMIT 1`,
+    [in_.receipt, stkReq.group_id],
   );
   if (!pay[0]) {
     logger.error('[mpesa] subscription payment row not found — not activating', {
@@ -976,56 +980,55 @@ async function activateSubscriptionFromSTK(db: PoolClient, stkReq: StkRequestRow
       // `?? 'monthly'` default applies — same behaviour a pre-155 row always had.
       billingCycle: (stkReq.billing_cycle as BillingCycle | null) ?? undefined,
     });
-    if (sub) {
-      logger.info('[mpesa] subscription activated', {
-        groupId: stkReq.group_id,
+    if (!sub) return;
+    logger.info('[mpesa] subscription activated', {
+      groupId: stkReq.group_id,
+      product: stkReq.product,
+      planType: stkReq.plan_type,
+      paymentId: pay[0].id,
+    });
+
+    await recordActivityInTx(db, {
+      type: ActivityEventType.SUBSCRIPTION_CREATED,
+      dedupKey: `subscription:${in_.receipt}`,
+      group: { id: stkReq.group_id, name: '' },
+      transaction: {
+        id: pay[0].id,
+        reference: in_.receipt,
+        type: 'Subscription payment',
+        amount: in_.amount,
+        currency: 'KES',
+        status: 'active',
+      },
+      metadata: {
         product: stkReq.product,
-        planType: stkReq.plan_type,
-        paymentId: pay[0].id,
-      });
+        plan: stkReq.plan_type,
+        billingCycle: stkReq.billing_cycle ?? 'monthly',
+        paymentMethod: 'M-Pesa STK',
+        smsLines: [`Plan: ${stkReq.product} ${stkReq.plan_type}`],
+      },
+    });
 
-      await recordActivityInTx(db, {
-        type: ActivityEventType.SUBSCRIPTION_CREATED,
-        dedupKey: `subscription:${in_.receipt}`,
-        group: { id: stkReq.group_id, name: '' },
-        transaction: {
-          id: pay[0].id,
-          reference: in_.receipt,
-          type: 'Subscription payment',
-          amount: in_.amount,
-          currency: 'KES',
-          status: 'active',
-        },
-        metadata: {
-          product: stkReq.product,
-          plan: stkReq.plan_type,
-          billingCycle: stkReq.billing_cycle ?? 'monthly',
-          paymentMethod: 'M-Pesa STK',
-          smsLines: [`Plan: ${stkReq.product} ${stkReq.plan_type}`],
-        },
-      });
-
-      // Audit: subscription successfully activated
-      await db.query(
-        `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
+    // Audit: subscription successfully activated
+    await db.query(
+      `INSERT INTO audit_logs (group_id, actor_id, action, resource_type, resource_id, new_values)
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          stkReq.group_id,
-          null, // system-triggered via M-Pesa callback
-          'subscription.activate_from_stk',
-          'subscription',
-          typeof sub === 'object' && 'id' in sub ? ((sub as { id?: string }).id ?? stkReq.id) : stkReq.id,
-          JSON.stringify({
-            plan_type: stkReq.plan_type,
-            product: stkReq.product,
-            billing_cycle: stkReq.billing_cycle ?? 'monthly',
-            payment_id: pay[0].id,
-            mpesa_receipt: in_.receipt,
-            amount_paid: in_.amount.toFixed(2),
-          }),
-        ],
-      );
-    }
+      [
+        stkReq.group_id,
+        null, // system-triggered via M-Pesa callback
+        'subscription.activate_from_stk',
+        'subscription',
+        typeof sub === 'object' && 'id' in sub ? ((sub as { id?: string }).id ?? stkReq.id) : stkReq.id,
+        JSON.stringify({
+          plan_type: stkReq.plan_type,
+          product: stkReq.product,
+          billing_cycle: stkReq.billing_cycle ?? 'monthly',
+          payment_id: pay[0].id,
+          mpesa_receipt: in_.receipt,
+          amount_paid: in_.amount.toFixed(2),
+        }),
+      ],
+    );
   } catch (err) {
     // Underpayment or a non-self-serve tier. Deliberately not rethrown: the
     // payment is legitimate and must stay recorded, and Safaricom must still
@@ -1059,7 +1062,26 @@ async function activateSubscriptionFromSTK(db: PoolClient, stkReq: StkRequestRow
         }),
       ],
     );
+    return;
   }
+
+  // Invoice payments already posted in the callback. A replay returns null
+  // from activation under the payment lock. Never bill or activate twice.
+  if (pay[0].invoice_id) return;
+  const journalId = await postTemplatedJournal(
+    db,
+    stkReq.group_id,
+    null,
+    'subscription_payment',
+    'Platform subscription payment — direct STK',
+    { amount: in_.amount },
+    { reference: in_.receipt, isTest: IS_SANDBOX },
+  );
+  if (!journalId) {
+    logger.error('[mpesa] subscription needs journal review', { paymentId: pay[0].id });
+    return;
+  }
+  await markSpineAllocated(db, in_.receipt, { detail: { product: 'subscription', journalId } });
 }
 
 async function applyContributionFromSTK(db: PoolClient, stkReq: StkRequestRow, in_: FulfilmentInput): Promise<void> {
