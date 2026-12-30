@@ -91,11 +91,12 @@ async function checkRedis(): Promise<CheckResult> {
 async function checkJobs(): Promise<CheckResult[]> {
   const { rows } = await withAdminDb((db) =>
     db.query<{ stalled: string; oldest_min: string | null; failed_1h: string }>(
-      `SELECT COUNT(*) FILTER (WHERE status = 'pending' AND run_at < NOW() - INTERVAL '30 minutes')::text AS stalled,
-              (EXTRACT(EPOCH FROM (NOW() - MIN(run_at) FILTER (WHERE status = 'pending' AND run_at < NOW() - INTERVAL '30 minutes'))) / 60)::text AS oldest_min,
-              COUNT(*) FILTER (WHERE status = 'failed' AND updated_at > NOW() - INTERVAL '1 hour')::text AS failed_1h
+      `SELECT COUNT(*)::text AS stalled,
+              (EXTRACT(EPOCH FROM (NOW() - MIN(run_at))) / 60)::text AS oldest_min,
+              (SELECT COUNT(*)::text FROM job_queue
+               WHERE status = 'failed' AND updated_at > NOW() - INTERVAL '1 hour') AS failed_1h
        FROM job_queue
-       WHERE status IN ('pending','failed')`,
+       WHERE status = 'pending' AND run_at < NOW() - INTERVAL '30 minutes'`,
     ),
   );
   const stalled = Number(rows[0]?.stalled ?? 0);
