@@ -6,9 +6,6 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/utils/error
 import { DEFAULT_PRODUCT, type SubscriptionProduct, type PlanType, type BillingCycle } from '@/types/enums';
 import { cached, keys } from '@/lib/redis';
 import { computeMemberFinancialSnapshot } from './member-balances.service';
-import { postContributionJournal } from './accounting.service';
-import { markSpineAllocated } from './mpesa-spine.service';
-import { billingService } from './billing.service';
 import {
   PAYMENT_OWNER_TOTALS_SQL,
   PLATFORM_RECENT_PAYMENTS_SQL,
@@ -255,43 +252,47 @@ export async function getPlatformStats() {
   // this cache exists to absorb (docs/audits/optimization-2026-09).
   return cached(keys.cache('platform-stats-v2', 'platform'), 150, () =>
     withAdminDb(async (db: PoolClient) => {
-      const [groups, organizations, members, subscriptions, revenueByProductPlan, ownerTotals, tickets, activity] =
-        await Promise.all([
-          db.query(`
+      const groups = await db.query(`
         SELECT
           COUNT(*)                                              AS total,
           COUNT(*) FILTER (WHERE onboarding_status = 'active') AS active,
           COUNT(*) FILTER (WHERE onboarding_status = 'suspended') AS suspended,
           COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days') AS new_this_month
         FROM public.groups
-      `),
-          db.query(`
+      `);
+
+      const organizations = await db.query(`
         SELECT
           COUNT(*)                                  AS total,
           COUNT(*) FILTER (WHERE is_active = true)  AS active,
           COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days') AS new_this_month
         FROM public.organizations
-      `),
-          db.query(`
+      `);
+
+      const members = await db.query(`
         SELECT
           COUNT(*) AS total,
           COUNT(*) FILTER (WHERE is_active = true) AS active,
           COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days') AS new_this_month
         FROM public.members
-      `),
-          db.query(PLATFORM_SUBSCRIPTION_SUMMARY_SQL),
-          // Settled platform payments are reported separately from monthly plan value.
-          db.query(PLATFORM_REVENUE_BY_PRODUCT_PLAN_SQL),
-          db.query(PAYMENT_OWNER_TOTALS_SQL),
-          db.query(`
+      `);
+
+      const subscriptions = await db.query(PLATFORM_SUBSCRIPTION_SUMMARY_SQL);
+      // Settled platform payments are reported separately from monthly plan value.
+      const revenueByProductPlan = await db.query(PLATFORM_REVENUE_BY_PRODUCT_PLAN_SQL);
+
+      const ownerTotals = await db.query(PAYMENT_OWNER_TOTALS_SQL);
+
+      const tickets = await db.query(`
         SELECT
           COUNT(*) AS total,
           COUNT(*) FILTER (WHERE status = 'open')        AS open,
           COUNT(*) FILTER (WHERE status = 'in_progress') AS in_progress,
           COUNT(*) FILTER (WHERE sla_breach_at < NOW() AND status NOT IN ('resolved','closed')) AS sla_breached
         FROM public.support_tickets
-      `),
-          db.query(`
+      `);
+
+      const activity = await db.query(`
         SELECT
           al.action, al.resource_type AS table_name, al.created_at,
           g.name AS group_name
@@ -299,8 +300,7 @@ export async function getPlatformStats() {
         LEFT JOIN public.groups g ON g.id = al.group_id
         ORDER BY al.created_at DESC
         LIMIT 10
-      `),
-        ]);
+      `);
 
       const byProductPlan = revenueByProductPlan.rows;
       const sumOf = (field: 'total' | 'this_month' | 'this_week') =>
@@ -348,8 +348,7 @@ export async function getPlatformStats() {
 export async function getProductRevenueBreakdown() {
   return cached(keys.cache('product-revenue', 'platform'), 120, () =>
     withAdminDb(async (db: PoolClient) => {
-      const [collected, untagged, book] = await Promise.all([
-        db.query(`
+      const collected = await db.query(`
         SELECT product, plan_type,
                COUNT(*)                                                       AS payment_count,
                COALESCE(SUM(amount), 0)                                       AS total_collected,
@@ -358,13 +357,15 @@ export async function getProductRevenueBreakdown() {
         WHERE status = 'completed' AND product IS NOT NULL
         GROUP BY product, plan_type
         ORDER BY product, plan_type
-      `),
-        db.query(`
+      `);
+
+      const untagged = await db.query(`
         SELECT COUNT(*) AS payment_count, COALESCE(SUM(amount), 0) AS total_collected
         FROM public.payments
         WHERE status = 'completed' AND product IS NULL
-      `),
-        db.query(`
+      `);
+
+      const book = await db.query(`
         SELECT product, plan_type,
                COUNT(*)                          AS active_subscriptions,
                COALESCE(SUM(monthly_fee), 0)     AS mrr
@@ -372,8 +373,7 @@ export async function getProductRevenueBreakdown() {
         WHERE status = 'active' AND ${inSubscriptionWindow}
         GROUP BY product, plan_type
         ORDER BY product, plan_type
-      `),
-      ]);
+      `);
       return {
         collected: collected.rows,
         untagged: untagged.rows[0],
@@ -400,8 +400,7 @@ export async function getRiskDashboardData(): Promise<RiskDashboardPayload> {
   // (docs/audits/optimization-2026-09).
   return cached(keys.cache('risk-dashboard', 'platform'), 150, () =>
     withAdminDb(async (db: PoolClient) => {
-      const [groups, transactions, trend, heatmap] = await Promise.all([
-        db.query(`
+      const groups = await db.query(`
         SELECT g.id, g.name, g.type AS group_type, g.risk_score, g.engagement_score, g.onboarding_status, g.created_at,
                m.first_name || ' ' || m.last_name AS admin_name
         FROM public.groups g
@@ -409,14 +408,16 @@ export async function getRiskDashboardData(): Promise<RiskDashboardPayload> {
         LEFT JOIN public.members m ON m.id = gm.member_id
         ORDER BY g.created_at DESC
         LIMIT 12
-      `),
-        db.query(`
+      `);
+
+      const transactions = await db.query(`
         SELECT id, amount, status, created_at, transaction_type, failure_reason, description
         FROM public.mpesa_transactions
         ORDER BY created_at DESC
         LIMIT 12
-      `),
-        db.query(`
+      `);
+
+      const trend = await db.query(`
         SELECT TO_CHAR(d.day, 'Dy') AS day,
                COUNT(t.id) FILTER (WHERE t.status IN ('failed','pending'))     AS alerts,
                COUNT(t.id) FILTER (WHERE t.status NOT IN ('failed','pending')) AS resolved
@@ -424,8 +425,9 @@ export async function getRiskDashboardData(): Promise<RiskDashboardPayload> {
         LEFT JOIN public.mpesa_transactions t ON t.created_at::date = d.day
         GROUP BY d.day
         ORDER BY d.day
-      `),
-        db.query(`
+      `);
+
+      const heatmap = await db.query(`
         WITH txn AS (
           SELECT g.type::text AS segment,
                  COUNT(*) AS total,
@@ -462,8 +464,7 @@ export async function getRiskDashboardData(): Promise<RiskDashboardPayload> {
         LEFT JOIN gov ON gov.segment = g.type::text
         GROUP BY g.type
         ORDER BY g.type
-      `),
-      ]);
+      `);
 
       const prettySegment = (s: string) =>
         s === 'sacco'
@@ -488,10 +489,9 @@ export async function getRiskDashboardData(): Promise<RiskDashboardPayload> {
 export async function getMonitoringDashboardData(): Promise<MonitoringDashboardPayload> {
   return cached(keys.cache('monitoring-dashboard', 'platform'), 20, () =>
     withAdminDb(async (db: PoolClient) => {
-      const [channels, smsHealth, hourly, smsUsage, transactions, stuckCallbacks] = await Promise.all([
-        // Per-channel M-Pesa health from real transactions (last 24h): success
-        // rate + average round-trip latency (completed_at − initiated_at).
-        db.query(`
+      // Per-channel M-Pesa health from real transactions (last 24h): success
+      // rate + average round-trip latency (completed_at − initiated_at).
+      const channels = await db.query(`
         SELECT transaction_type,
                COUNT(*)                                                 AS total,
                COUNT(*) FILTER (WHERE status NOT IN ('failed','pending')) AS ok,
@@ -500,23 +500,25 @@ export async function getMonitoringDashboardData(): Promise<MonitoringDashboardP
         FROM public.mpesa_transactions
         WHERE created_at >= NOW() - INTERVAL '24 hours'
         GROUP BY transaction_type
-      `),
-        db.query(`
+      `);
+
+      const smsHealth = await db.query(`
         SELECT COUNT(*) AS total,
                COUNT(*) FILTER (WHERE status IN ('sent','delivered')) AS ok
         FROM public.sms_usage_logs
         WHERE created_at >= NOW() - INTERVAL '24 hours'
-      `),
-        // Today's transaction volume by hour (real).
-        db.query(`
+      `);
+      // Today's transaction volume by hour (real).
+      const hourly = await db.query(`
         SELECT TO_CHAR(DATE_TRUNC('hour', created_at), 'HH24:00') AS hour,
                COUNT(*) AS count, COALESCE(SUM(amount), 0) AS value
         FROM public.mpesa_transactions
         WHERE created_at >= CURRENT_DATE
         GROUP BY DATE_TRUNC('hour', created_at)
         ORDER BY DATE_TRUNC('hour', created_at)
-      `),
-        db.query(`
+      `);
+
+      const smsUsage = await db.query(`
         SELECT COALESCE(SUM(CASE WHEN status = 'sent' OR status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered,
                COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS failed,
                COALESCE(SUM(CASE WHEN status = 'queued' OR status = 'sent' THEN 1 ELSE 0 END), 0) AS pending,
@@ -524,28 +526,28 @@ export async function getMonitoringDashboardData(): Promise<MonitoringDashboardP
                (SELECT COALESCE(SUM(sms_credits), 0) FROM public.billing_accounts) AS credits_remaining
         FROM public.sms_usage_logs
         WHERE created_at >= CURRENT_DATE
-      `),
-        db.query(`
+      `);
+
+      const transactions = await db.query(`
         SELECT id, transaction_type, phone_number, amount, status, mpesa_receipt_number, reference, created_at
         FROM public.mpesa_transactions
         WHERE transaction_type IN ('c2b', 'b2c', 'stk_push')
         ORDER BY created_at DESC
         LIMIT 12
-      `),
-        // Callbacks the DLQ replay (mpesa_replay_callbacks, every 5 min) has had
-        // many chances at and is still failing — a real signal something is
-        // structurally broken (e.g. a schema/code mismatch), not just transient
-        // provider flakiness. This is the "surfaced for administrator action"
-        // half of the retry story; replay itself already exists and is
-        // idempotent (lib/services/mpesa-callbacks.service.ts).
-        db.query(`
+      `);
+      // Callbacks the DLQ replay (mpesa_replay_callbacks, every 5 min) has had
+      // many chances at and is still failing — a real signal something is
+      // structurally broken (e.g. a schema/code mismatch), not just transient
+      // provider flakiness. This is the "surfaced for administrator action"
+      // half of the retry story; replay itself already exists and is
+      // idempotent (lib/services/mpesa-callbacks.service.ts).
+      const stuckCallbacks = await db.query(`
         SELECT COUNT(*) AS stuck
         FROM public.mpesa_callbacks
         WHERE processed = false
           AND callback_type IN ('stk_push','c2b_confirmation')
           AND created_at < NOW() - INTERVAL '30 minutes'
-      `),
-      ]);
+      `);
 
       // ── Build real service-health rows from the channel aggregates ──────
       type SvcStatus = 'operational' | 'degraded' | 'down';
@@ -704,9 +706,8 @@ export async function listGroups(params: GroupListParams) {
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const [data, count] = await Promise.all([
-      db.query(
-        `
+    const data = await db.query(
+      `
         SELECT
           g.id, g.name, g.type AS group_type, g.onboarding_status, g.workspace_modules,
           hs.score AS health_score, hs.category AS health_rag, g.created_at,
@@ -768,10 +769,11 @@ export async function listGroups(params: GroupListParams) {
         ORDER BY g.created_at DESC
         LIMIT $${idx} OFFSET $${idx + 1}
       `,
-        [...values, limit, offset],
-      ),
-      db.query(
-        `
+      [...values, limit, offset],
+    );
+
+    const count = await db.query(
+      `
         SELECT COUNT(DISTINCT g.id) AS total
         FROM public.groups g
         LEFT JOIN LATERAL (
@@ -781,9 +783,8 @@ export async function listGroups(params: GroupListParams) {
         ) s ON true
         ${where}
       `,
-        values,
-      ),
-    ]);
+      values,
+    );
 
     return { items: data.rows, total: parseInt(count.rows[0].total, 10), page, limit };
   });
@@ -791,9 +792,8 @@ export async function listGroups(params: GroupListParams) {
 
 export async function getGroupById(groupId: string) {
   return withAdminDb(async (db: PoolClient) => {
-    const [group, stats, recentActivity] = await Promise.all([
-      db.query(
-        `
+    const group = await db.query(
+      `
         SELECT g.*, g.type AS group_type, s.plan_type AS plan, s.status AS subscription_status,
                s.expires_at AS current_period_end, s.next_billing_date,
                m.first_name || ' ' || m.last_name AS admin_name,
@@ -809,10 +809,11 @@ export async function getGroupById(groupId: string) {
         WHERE g.id = $1
         LIMIT 1
       `,
-        [groupId],
-      ),
-      db.query(
-        `
+      [groupId],
+    );
+
+    const stats = await db.query(
+      `
         -- LATERAL per child table, not a flat multi-table LEFT JOIN: joining
         -- group_members/contributions/loans/payments/support_tickets in one
         -- flat join cross-products every combination of their rows for this
@@ -854,19 +855,19 @@ export async function getGroupById(groupId: string) {
         ) tk ON true
         WHERE g.id = $1
       `,
-        [groupId],
-      ),
-      db.query(
-        `
+      [groupId],
+    );
+
+    const recentActivity = await db.query(
+      `
         SELECT action, resource_type AS table_name, created_at
         FROM public.audit_logs
         WHERE group_id = $1
         ORDER BY created_at DESC
         LIMIT 20
       `,
-        [groupId],
-      ),
-    ]);
+      [groupId],
+    );
 
     if (!group.rows[0]) return null;
     return { ...group.rows[0], stats: stats.rows[0] ?? {}, recentActivity: recentActivity.rows };
@@ -1156,9 +1157,8 @@ export async function listPlatformUsers(params: { page: number; limit: number; s
 
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
-    const [data, count] = await Promise.all([
-      db.query(
-        `
+    const data = await db.query(
+      `
         SELECT
           m.id, m.first_name, m.last_name, m.email,
           m.phone AS phone_number,
@@ -1184,22 +1184,21 @@ export async function listPlatformUsers(params: { page: number; limit: number; s
         ORDER BY m.created_at DESC
         LIMIT $${idx} OFFSET $${idx + 1}
       `,
-        [...vals, limit, offset],
-      ),
-      // COUNT(*), not COUNT(DISTINCT m.id): the data query above lists one
-      // ROW PER ACTIVE MEMBERSHIP (a member in 2 active groups renders twice,
-      // with that membership's own group_name/role/status/joined_at — the
-      // multi-group registration feature, 2026-08-15, makes this a real and
-      // growing population). COUNT(DISTINCT m.id) counts people instead of
-      // rows, so it silently undercounted the true row total, which desyncs
-      // totalPages and can push real membership rows past the last page
-      // (docs/audits/optimization-2026-09) — both queries must count the
-      // same thing the same way.
-      db.query(
-        `SELECT COUNT(*) AS total FROM public.members m LEFT JOIN public.group_members gm ON gm.member_id = m.id AND gm.status = 'active' ${where}`,
-        vals,
-      ),
-    ]);
+      [...vals, limit, offset],
+    );
+    // COUNT(*), not COUNT(DISTINCT m.id): the data query above lists one
+    // ROW PER ACTIVE MEMBERSHIP (a member in 2 active groups renders twice,
+    // with that membership's own group_name/role/status/joined_at — the
+    // multi-group registration feature, 2026-08-15, makes this a real and
+    // growing population). COUNT(DISTINCT m.id) counts people instead of
+    // rows, so it silently undercounted the true row total, which desyncs
+    // totalPages and can push real membership rows past the last page
+    // (docs/audits/optimization-2026-09) — both queries must count the
+    // same thing the same way.
+    const count = await db.query(
+      `SELECT COUNT(*) AS total FROM public.members m LEFT JOIN public.group_members gm ON gm.member_id = m.id AND gm.status = 'active' ${where}`,
+      vals,
+    );
 
     return { items: data.rows, total: parseInt(count.rows[0].total, 10), page, limit };
   });
@@ -1224,9 +1223,8 @@ export async function listGroupMembers(groupId: string, params: { page: number; 
     const { page, limit } = params;
     const offset = (page - 1) * limit;
 
-    const [data, count] = await Promise.all([
-      db.query(
-        `
+    const data = await db.query(
+      `
         SELECT m.id, m.first_name, m.last_name, m.email, m.phone,
                gm.member_code, gm.role AS group_role, gm.status, gm.joined_at
         FROM public.group_members gm
@@ -1235,12 +1233,13 @@ export async function listGroupMembers(groupId: string, params: { page: number; 
         ORDER BY m.first_name, m.last_name
         LIMIT $2 OFFSET $3
       `,
-        [groupId, limit, offset],
-      ),
-      db.query(`SELECT COUNT(*) AS total FROM public.group_members WHERE group_id = $1 AND status = 'active'`, [
-        groupId,
-      ]),
-    ]);
+      [groupId, limit, offset],
+    );
+
+    const count = await db.query(
+      `SELECT COUNT(*) AS total FROM public.group_members WHERE group_id = $1 AND status = 'active'`,
+      [groupId],
+    );
 
     return { items: data.rows, total: parseInt(count.rows[0].total, 10), page, limit };
   });
@@ -1393,10 +1392,12 @@ export async function getAdminMemberDetail(memberId: string, groupId?: string) {
     const profile = profileRows[0];
     if (!profile) return null;
 
-    const [snapshot, activity, creditScore] = await Promise.all([
-      profile.group_id ? computeMemberFinancialSnapshot(db, profile.group_id, memberId) : Promise.resolve([]),
-      db.query(
-        `
+    const snapshot = await (profile.group_id
+      ? computeMemberFinancialSnapshot(db, profile.group_id, memberId)
+      : Promise.resolve([]));
+
+    const activity = await db.query(
+      `
         SELECT id, 'contribution' AS type, amount, contribution_date::text AS date, status
         FROM public.contributions WHERE member_id = $1
         UNION ALL
@@ -1404,19 +1405,19 @@ export async function getAdminMemberDetail(memberId: string, groupId?: string) {
         FROM public.loan_repayments WHERE member_id = $1
         ORDER BY date DESC LIMIT 10
       `,
-        [memberId],
-      ),
-      profile.group_id
-        ? db.query(
-            `
+      [memberId],
+    );
+
+    const creditScore = await (profile.group_id
+      ? db.query(
+          `
             SELECT overall_score, financial_score, social_score, reliability_tier, loan_eligibility_limit, computed_at
             FROM public.credit_scores WHERE member_id = $1 AND group_id = $2
             ORDER BY computed_at DESC LIMIT 1
           `,
-            [memberId, profile.group_id],
-          )
-        : Promise.resolve({ rows: [] }),
-    ]);
+          [memberId, profile.group_id],
+        )
+      : Promise.resolve({ rows: [] }));
 
     return {
       profile,
@@ -1454,9 +1455,9 @@ export async function updatePlatformUserRole(memberId: string, platformRole: str
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getBillingOverview() {
   return withAdminDb(async (db: PoolClient) => {
-    const [summary, byPlan, recentPayments, outstanding] = await Promise.all([
-      db.query(PLATFORM_SUBSCRIPTION_SUMMARY_SQL),
-      db.query(`
+    const summary = await db.query(PLATFORM_SUBSCRIPTION_SUMMARY_SQL);
+
+    const byPlan = await db.query(`
         WITH active_plans AS (
           SELECT product::text AS product, plan_type::text AS plan, monthly_fee
           FROM public.subscriptions s WHERE status = 'active' AND ${inSubscriptionWindow}
@@ -1467,9 +1468,11 @@ export async function getBillingOverview() {
         FROM active_plans
         GROUP BY product, plan
         ORDER BY revenue DESC, product, plan
-      `),
-      db.query(PLATFORM_RECENT_PAYMENTS_SQL),
-      db.query(`
+      `);
+
+    const recentPayments = await db.query(PLATFORM_RECENT_PAYMENTS_SQL);
+
+    const outstanding = await db.query(`
         SELECT i.id, i.invoice_number,
                (i.total_amount - COALESCE(i.paid_amount, 0)) AS amount_due,
                i.due_date, i.status,
@@ -1479,8 +1482,7 @@ export async function getBillingOverview() {
         LEFT JOIN public.groups g ON g.id = i.group_id
         WHERE ${OPEN_INVOICE_SQL}
         ORDER BY i.due_date ASC LIMIT 20
-      `),
-    ]);
+      `);
 
     return {
       summary: summary.rows[0],
@@ -1526,9 +1528,8 @@ export async function listSupportTickets(params: {
 
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
-    const [data, count, summary] = await Promise.all([
-      db.query(
-        `
+    const data = await db.query(
+      `
         SELECT t.*, g.name AS group_name,
                m.first_name || ' ' || m.last_name AS member_name,
                a.first_name || ' ' || a.last_name AS assigned_name,
@@ -1543,27 +1544,27 @@ export async function listSupportTickets(params: {
           t.created_at DESC
         LIMIT $${idx} OFFSET $${idx + 1}
       `,
-        [...vals, limit, offset],
-      ),
-      db.query(`SELECT COUNT(*) AS total FROM public.support_tickets t ${where}`, vals),
-      // Queue-wide, not page-wide: the KPI tiles were computed in JS over
-      // just the current 20-row page (items.filter(...)), which silently
-      // diverges from these numbers the moment any filter is applied or the
-      // queue exceeds one page (docs/audits/optimization-2026-09). Same
-      // FILTER shape getPlatformStats already computes for the platform
-      // dashboard, scoped here to this call's own WHERE so it agrees with
-      // whatever status/priority/search the operator is currently viewing.
-      db.query(
-        `
+      [...vals, limit, offset],
+    );
+
+    const count = await db.query(`SELECT COUNT(*) AS total FROM public.support_tickets t ${where}`, vals);
+    // Queue-wide, not page-wide: the KPI tiles were computed in JS over
+    // just the current 20-row page (items.filter(...)), which silently
+    // diverges from these numbers the moment any filter is applied or the
+    // queue exceeds one page (docs/audits/optimization-2026-09). Same
+    // FILTER shape getPlatformStats already computes for the platform
+    // dashboard, scoped here to this call's own WHERE so it agrees with
+    // whatever status/priority/search the operator is currently viewing.
+    const summary = await db.query(
+      `
         SELECT
           COUNT(*) FILTER (WHERE t.status = 'open')        AS open,
           COUNT(*) FILTER (WHERE t.status = 'in_progress') AS in_progress,
           COUNT(*) FILTER (WHERE t.sla_breach_at < NOW() AND t.status NOT IN ('resolved','closed')) AS sla_breached
         FROM public.support_tickets t ${where}
       `,
-        vals,
-      ),
-    ]);
+      vals,
+    );
 
     return {
       items: data.rows,
@@ -1683,14 +1684,13 @@ export async function listAuditLogs(params: {
 
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
-    const [data, count] = await Promise.all([
-      // 7 rendered columns, not `al.*`: old_values/new_values/user_agent are
-      // never read by the UI (AuditLogRow declares only the 8 fields below)
-      // but made up 81% of every row's bytes — measured live at 811,464
-      // bytes / 570 rows, 656,902 of it old_values+new_values
-      // (docs/audits/optimization-2026-09).
-      db.query(
-        `
+    // 7 rendered columns, not `al.*`: old_values/new_values/user_agent are
+    // never read by the UI (AuditLogRow declares only the 8 fields below)
+    // but made up 81% of every row's bytes — measured live at 811,464
+    // bytes / 570 rows, 656,902 of it old_values+new_values
+    // (docs/audits/optimization-2026-09).
+    const data = await db.query(
+      `
         SELECT al.id, al.action, al.resource_type AS table_name, al.resource_id AS record_id,
                al.ip_address, al.created_at,
                g.name AS group_name,
@@ -1702,10 +1702,10 @@ export async function listAuditLogs(params: {
         ORDER BY al.created_at DESC
         LIMIT $${idx} OFFSET $${idx + 1}
       `,
-        [...vals, limit, offset],
-      ),
-      db.query(`SELECT COUNT(*) AS total FROM public.audit_logs al ${where}`, vals),
-    ]);
+      [...vals, limit, offset],
+    );
+
+    const count = await db.query(`SELECT COUNT(*) AS total FROM public.audit_logs al ${where}`, vals);
 
     return { items: data.rows, total: parseInt(count.rows[0].total, 10), page, limit };
   });
@@ -1738,8 +1738,7 @@ export async function toggleFeatureFlag(key: string, enabled: boolean, adminId: 
 export async function getPlatformAnalytics() {
   return cached(keys.cache('platform-analytics', 'platform'), 120, () =>
     withAdminDb(async (db: PoolClient) => {
-      const [growth, topGroups, loanHealth, welfareStats] = await Promise.all([
-        db.query(`
+      const growth = await db.query(`
         SELECT
           DATE_TRUNC('month', created_at) AS month,
           TO_CHAR(DATE_TRUNC('month', created_at), 'Mon YYYY') AS label,
@@ -1749,8 +1748,9 @@ export async function getPlatformAnalytics() {
         WHERE created_at >= NOW() - INTERVAL '12 months'
         GROUP BY DATE_TRUNC('month', created_at)
         ORDER BY month ASC
-      `),
-        db.query(`
+      `);
+
+      const topGroups = await db.query(`
         -- Correlated subqueries, not a 3-way LEFT JOIN + GROUP BY: joining
         -- group_members/contributions/loans directly onto groups fans every
         -- contribution row out across every loan row (and vice versa)
@@ -1773,8 +1773,9 @@ export async function getPlatformAnalytics() {
         FROM group_stats
         ORDER BY contributions DESC
         LIMIT 10
-      `),
-        db.query(`
+      `);
+
+      const loanHealth = await db.query(`
         SELECT
           COUNT(*) FILTER (WHERE status = 'active')    AS active,
           COUNT(*) FILTER (WHERE status = 'defaulted') AS defaulted,
@@ -1782,16 +1783,16 @@ export async function getPlatformAnalytics() {
           COALESCE(SUM(principal_amount) FILTER (WHERE status = 'active'), 0) AS total_outstanding,
           COALESCE(AVG(interest_rate), 0) AS avg_interest_rate
         FROM public.loans
-      `),
-        db.query(`
+      `);
+
+      const welfareStats = await db.query(`
         SELECT
           COUNT(*) AS total_requests,
           COALESCE(SUM(amount_requested), 0) AS total_requested,
           COALESCE(SUM(amount_disbursed) FILTER (WHERE status = 'disbursed'), 0) AS total_disbursed,
           COUNT(*) FILTER (WHERE status = 'pending') AS pending_requests
         FROM public.welfare_requests
-      `),
-      ]);
+      `);
 
       return {
         growth: growth.rows,
@@ -1846,9 +1847,8 @@ export async function listUnroutedPayments(params: { page: number; limit: number
     }
     const where = `WHERE ${conds.join(' AND ')}`;
 
-    const [data, count] = await Promise.all([
-      db.query<UnroutedPaymentRow>(
-        `
+    const data = await db.query<UnroutedPaymentRow>(
+      `
         SELECT u.id, u.receipt, u.phone, u.amount, u.bill_ref, u.reason,
                u.candidate_group_id, g.name AS candidate_group_name,
                u.resolved, u.created_at
@@ -1858,19 +1858,18 @@ export async function listUnroutedPayments(params: { page: number; limit: number
         ORDER  BY u.created_at ASC
         LIMIT  $${idx} OFFSET $${idx + 1}
       `,
-        [...vals, limit, offset],
-      ),
-      // SUM alongside COUNT in the same scan: the UI's "Total value" tile
-      // was reducing only the current 20-row page while the adjacent
-      // "Unresolved" tile counted the whole queue — once the backlog exceeds
-      // one page, "Total value" silently understates the true unreconciled
-      // amount, the worst failure direction for a reconciliation queue
-      // (docs/audits/optimization-2026-09).
-      db.query(
-        `SELECT COUNT(*) AS total, COALESCE(SUM(u.amount), 0) AS total_value FROM public.mpesa_unrouted u ${where}`,
-        vals,
-      ),
-    ]);
+      [...vals, limit, offset],
+    );
+    // SUM alongside COUNT in the same scan: the UI's "Total value" tile
+    // was reducing only the current 20-row page while the adjacent
+    // "Unresolved" tile counted the whole queue — once the backlog exceeds
+    // one page, "Total value" silently understates the true unreconciled
+    // amount, the worst failure direction for a reconciliation queue
+    // (docs/audits/optimization-2026-09).
+    const count = await db.query(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(u.amount), 0) AS total_value FROM public.mpesa_unrouted u ${where}`,
+      vals,
+    );
 
     return {
       items: data.rows,

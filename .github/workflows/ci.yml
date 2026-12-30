@@ -380,7 +380,7 @@ jobs:
 
           if [ -f "vercel.json" ]; then
             if grep -q '"crons"' vercel.json; then
-              echo "ERROR: vercel.json still contains 'crons' — this fails on Vercel Hobby plan"
+              echo "ERROR: vercel.json still contains 'crons' — Supabase pg_cron already owns the application schedule"
               echo "Remove the crons key and use Supabase pg_cron instead"
               exit 1
             fi

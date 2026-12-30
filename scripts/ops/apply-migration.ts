@@ -20,6 +20,7 @@
 import { readFileSync } from 'fs';
 import { basename } from 'path';
 import { pool } from '../../lib/db';
+import { recordedVersion } from './migration-history';
 import { migrationTransactionBody } from './migration-transaction';
 
 function parseName(file: string): { version: string; name: string } {
@@ -44,12 +45,13 @@ async function main() {
 
   const client = await pool.connect();
   try {
-    const { rows: already } = await client.query<{ version: string }>(
-      `SELECT version FROM supabase_migrations.schema_migrations WHERE version = $1`,
-      [version],
+    const { rows } = await client.query<{ version: string; name: string | null; statements: string[] | null }>(
+      'SELECT version, name, statements FROM supabase_migrations.schema_migrations WHERE version = $1 OR name = $2',
+      [version, name],
     );
-    if (already[0]) {
-      console.log(`Version ${version} (${name}) is already recorded — nothing to do.`);
+    const recorded = recordedVersion(version, name, sql, rows);
+    if (recorded) {
+      console.log(`Version ${recorded} (${name}) is already recorded — nothing to do.`);
       return;
     }
 
