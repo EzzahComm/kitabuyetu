@@ -38,6 +38,8 @@ interface WatchdogNotifyInfo {
   eventData: { status: 'failed' | 'completed'; failureReason?: string; receipt?: string | null };
 }
 
+type ResultParameter = { Key: string; Value: unknown };
+
 interface DarajaResult {
   Result?: {
     TransactionID?: string;
@@ -45,7 +47,7 @@ interface DarajaResult {
     ResultDesc?: string;
     OriginatorConversationID?: string;
     ConversationID?: string;
-    ResultParameters?: { ResultParameter?: { Key: string; Value: unknown }[] };
+    ResultParameters?: { ResultParameter?: ResultParameter | ResultParameter[] };
   };
 }
 
@@ -59,8 +61,14 @@ function parseResult(body: Record<string, unknown>) {
     r.ResultCode < 0
   )
     return null;
-  const params = r.ResultParameters?.ResultParameter ?? [];
-  if (!Array.isArray(params)) return null;
+  // Daraja can serialize a lone parameter as an object on Pochi failures.
+  const raw = r.ResultParameters?.ResultParameter ?? [];
+  if (
+    !Array.isArray(raw) &&
+    (r.ResultCode === 0 || typeof raw.Key !== 'string' || !raw.Key.trim() || !('Value' in raw))
+  )
+    return null;
+  const params = Array.isArray(raw) ? raw : [raw];
   const get = (key: string) => params.find((p) => p?.Key === key)?.Value;
   const receipt = get('TransactionReceipt') ?? r.TransactionID;
   const amount = get('TransactionAmount') ?? get('Amount');
