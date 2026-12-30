@@ -146,6 +146,18 @@ jobs:
       - name: Test (jest --ci)
         run: npm run test:ci
 
+      - name: Install PDF text reader
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+
+      - name: Verify Happy Dollar and pledge PDF and Excel exports
+        env:
+          NODE_ENV: test
+        run: npm run test:giving-exports
+
       # ── Next.js build ─────────────────────────────────────────────────────
       # Verifies the production bundle compiles without errors.
       # Uses fake env vars (above) so lib/env.ts validation passes.

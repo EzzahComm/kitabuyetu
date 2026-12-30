@@ -113,6 +113,8 @@ Required variables:
 
 ### 4d. Validate and release
 
+The Quality Gate runs `npm run test:giving-exports` before building on pull requests and pushes to main. The same check runs in `npm run ci`. Install Poppler (`poppler-utils` on Ubuntu) for local runs. The test renders both formats in memory from synthetic records and requires no database or payment credentials. On failure, use the logged category, contributor type, Rotary year and month to identify the selection. Blank filters mean all.
+
 1. Verify the PR in Vercel Preview with isolated data and test providers. Check the signed-in tenant experience separately. Resolve the database preflight and confirm the previous live deployment ID before merging.
 2. Use one production promoter. Before rollout, configure the Kitabu Yetu Vercel project to skip Git builds of main while retaining Preview builds. Check for shared repository consumers before changing any project setting. The GitHub production job cannot prevent an independent Vercel Git promotion.
 3. The main-branch CI job checks the team, project and current commit, builds with `vercel deploy --prod --skip-domain`, and runs `node scripts/ops/release-smoke.mjs <deployment-url>` using Vercel authentication. A failed check or changed branch head stops promotion. The job promotes that exact build and repeats the checks on the public alias with `--live`.
