@@ -52,7 +52,7 @@ export async function isFeatureEnabled(
   client: PoolClient,
   key: string,
   scope: { groupId?: string | null; memberId?: string | null },
-  options: { missing: boolean } = { missing: true },
+  options: { missing: boolean; onlyAppliesTo?: FlagRow['applies_to'] } = { missing: true },
 ): Promise<boolean> {
   const { rows } = await client.query<FlagRow>(
     `SELECT enabled, rollout_pct, applies_to, conditions FROM feature_flags WHERE key = $1`,
@@ -61,7 +61,7 @@ export async function isFeatureEnabled(
   if (rows.length === 0) return options.missing;
 
   const flag = rows[0];
-  if (!flag.enabled) return false;
+  if (!flag.enabled || (options.onlyAppliesTo && flag.applies_to !== options.onlyAppliesTo)) return false;
 
   const conditions = flag.conditions ?? {};
 

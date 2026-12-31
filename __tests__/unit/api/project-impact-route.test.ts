@@ -17,6 +17,10 @@ jest.mock('@/lib/db', () => ({ withDb: jest.fn() }));
 jest.mock('@/lib/services/project-impact.service', () => ({
   projectImpactService: { page: (...a: unknown[]) => page(...a), stage: (...a: unknown[]) => stage(...a) },
 }));
+const report = jest.fn(async (..._args: unknown[]) => ({ included: 0, series: [] }));
+jest.mock('@/lib/services/project-impact-report.service', () => ({
+  readImpactReport: (...a: unknown[]) => report(...a),
+}));
 import { GET, POST } from '@/app/api/v1/projects/impact/route';
 const id = '10000000-0000-4000-8000-000000000001';
 describe('Project Impact private HTTP entry point', () => {
@@ -61,5 +65,22 @@ describe('Project Impact private HTTP entry point', () => {
       (await POST(req({ ...body, batch: { ...batch, values: [{ ...batch.values[0], phone: 'private' }] } }))).status,
     ).toBe(422);
     expect(stage).toHaveBeenCalledTimes(1);
+  });
+  it('routes only bounded report windows through the existing private officer guard', async () => {
+    const result = await GET(
+      new NextRequest(
+        'https://localhost/api/v1/projects/impact?projectId=' + id + '&view=report&from=2026-01-01&to=2026-12-31',
+      ),
+    );
+    expect(result.status).toBe(200);
+    expect(result.headers.get('cache-control')).toBe('private, no-store');
+    expect(report).toHaveBeenCalledWith(mockAuth, id, { from: '2026-01-01', to: '2026-12-31' });
+    const bad = await GET(
+      new NextRequest(
+        'https://localhost/api/v1/projects/impact?projectId=' + id + '&view=report&from=2025-01-01&to=2026-12-31',
+      ),
+    );
+    expect(bad.status).toBe(422);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 });

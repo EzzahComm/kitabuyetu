@@ -14,7 +14,11 @@ const client = z.object({
   jwksUrl: httpsUrl,
   clientId: z.string().min(1).max(200),
   subject: z.string().min(1).max(200),
-  scopes: z.array(z.enum(['billing.read', 'products.read'])).min(1),
+  scopes: z.array(z.enum(['billing.read', 'products.read', 'impact.read'])).min(1),
+  impactProjects: z
+    .array(z.object({ groupId: z.string().uuid(), projectId: z.string().uuid() }).strict())
+    .max(100)
+    .optional(),
   products: z.array(z.enum(['kitabu_yetu', 'chama_reminder', 'changisha'])).default([]),
 });
 const schema = z

@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { useAuth, isTenantUser } from '@/lib/auth/context';
 import { api } from '@/lib/api/client';
 import { getErrorMessage } from '@/lib/utils';
+import { ProjectImpactReport } from '@/components/projects/project-impact-report';
 import { impactRowsFromCsv } from '@/lib/groups/project-impact-csv';
 import {
   IMPACT_OFFICERS,
@@ -60,10 +61,21 @@ export default function ProjectImpactPage() {
       groupId={user.groupId}
       userId={user.id}
       projectId={params.projectId}
+      canStage={user.groupRole === 'chairperson'}
     />
   );
 }
-function ProjectImpact({ groupId, userId, projectId }: { groupId: string; userId: string; projectId: string }) {
+function ProjectImpact({
+  groupId,
+  userId,
+  projectId,
+  canStage,
+}: {
+  groupId: string;
+  userId: string;
+  projectId: string;
+  canStage: boolean;
+}) {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | undefined>();
@@ -235,6 +247,7 @@ function ProjectImpact({ groupId, userId, projectId }: { groupId: string; userId
               </p>
             </CardContent>
           </Card>
+          <ProjectImpactReport groupId={groupId} userId={userId} projectId={projectId} canStage={canStage} />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>

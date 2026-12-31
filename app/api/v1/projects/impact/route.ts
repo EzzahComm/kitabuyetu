@@ -6,6 +6,8 @@ import { projectImpactService, projectImpactEnabled } from '@/lib/services/proje
 import { withDb } from '@/lib/db';
 import { ok } from '@/lib/utils/response';
 import { ValidationError } from '@/lib/utils/errors';
+import { readImpactReport } from '@/lib/services/project-impact-report.service';
+import { ImpactReportRangeSchema } from '@/lib/groups/project-impact-report';
 import { assertAuthFresh } from '@/lib/services/membership-guard';
 
 async function noStore(response: Promise<Response>) {
@@ -21,6 +23,10 @@ export function GET(req: NextRequest) {
       const q = req.nextUrl.searchParams;
       if (!q.has('projectId')) return ok({ enabled: await withDb(auth, (db) => projectImpactEnabled(db, auth)) });
       const projectId = z.string().uuid().parse(q.get('projectId'));
+      if (q.get('view') === 'report') {
+        const range = ImpactReportRangeSchema.parse({ from: q.get('from'), to: q.get('to') });
+        return ok(await readImpactReport(auth, projectId, range));
+      }
       const page = z.coerce
         .number()
         .int()

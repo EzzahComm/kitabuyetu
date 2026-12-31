@@ -2,7 +2,11 @@
 import { withDb, type TenantContext } from '@/lib/db';
 import { projectImpactService, projectImpactEnabled } from '@/lib/services/project-impact.service';
 import type { ImpactImportInput } from '@/lib/groups/project-impact';
-import { createTestGroup, addGroupOfficer } from '../helpers/fixtures';
+import { readImpactReport } from '@/lib/services/project-impact-report.service';
+import { projectImpactReleaseService } from '@/lib/services/project-impact-release.service';
+import { readEnterpriseImpactRelease } from '@/lib/enterprise-integration/impact';
+import type { EnterpriseIntegrationClient } from '@/lib/enterprise-integration/config';
+import { createTestGroup, addGroupOfficer, createTestOrganization } from '../helpers/fixtures';
 import { rawQuery } from '../helpers/db';
 import { resetDatabase } from '../helpers/cleanup';
 
@@ -85,6 +89,9 @@ describe('Project Impact isolated tenant pilot', () => {
   afterAll(async () => {
     await rawQuery(
       "UPDATE feature_flags SET enabled=false,applies_to='group',conditions='{\"group_ids\":[]}'::jsonb WHERE key='project_impact'",
+    );
+    await rawQuery(
+      "UPDATE feature_flags SET enabled=false,applies_to='group',conditions='{\"group_ids\":[]}'::jsonb WHERE key='project_impact_sharing'",
     );
     await resetDatabase();
   });
@@ -169,4 +176,125 @@ describe('Project Impact isolated tenant pilot', () => {
       )[0].n,
     ).toBe(0);
   });
+  it('reports approved rows only and shares immutable snapshots only with the exact approved audience', async () => {
+    const [{ id: project }] = await rawQuery<{ id: string }>(
+      'INSERT INTO group_projects(group_id,name) VALUES($1,$2) RETURNING id',
+      [a.groupId, 'Synthetic reporting project'],
+    );
+    const indicator = await projectImpactService.createIndicator(a, project, definition);
+    const pending = await projectImpactService.stage(a, project, { ...batch, locations: [] });
+    const range = { from: '2026-01-01', to: '2026-12-31' };
+    expect((await readImpactReport(a, project, range)).included).toBe(0);
+    await projectImpactService.review(reviewer, project, pending.id, 'approved');
+    await projectImpactService.stage(a, project, {
+      ...batch,
+      sourceVersion: 'pending',
+      locations: [],
+      values: [{ ...batch.values[0], periodStart: '2026-04-01', periodEnd: '2026-04-30', value: '99' }],
+    });
+    expect((await readImpactReport(a, project, range)).series[0]).toMatchObject({
+      summary: '0.0000',
+      observed: 1,
+      missing: 1,
+    });
+    await expect(readImpactReport(b, project, range)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(readImpactReport(member, project, range)).rejects.toMatchObject({ statusCode: 403 });
+    const input = {
+      projectId: project,
+      range,
+      indicatorIds: [indicator.id],
+      audience: 'public' as const,
+      organizationId: null,
+      privacyReviewed: true as const,
+    };
+    expect((await projectImpactReleaseService.list(a, project)).enabled).toBe(false);
+    await expect(projectImpactReleaseService.stage(a, input)).rejects.toMatchObject({ statusCode: 403 });
+    await rawQuery(
+      "INSERT INTO feature_flags(key,name,description,enabled,applies_to,rollout_pct,conditions) VALUES('project_impact_sharing','Project Impact sharing','Synthetic test fixture',true,'group',100,$1::jsonb) ON CONFLICT(key) DO UPDATE SET enabled=true,applies_to='group',rollout_pct=100,conditions=EXCLUDED.conditions",
+      [JSON.stringify({ group_ids: [a.groupId] })],
+    );
+    const publicRelease = await projectImpactReleaseService.stage(a, input);
+    expect((await projectImpactReleaseService.stage(a, input)).replayed).toBe(true);
+    await expect(projectImpactReleaseService.publicArtifact(a, project, publicRelease.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await expect(projectImpactReleaseService.change(a, project, publicRelease.id, 'approved')).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await expect(projectImpactReleaseService.list(b, project)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await withDb(b, async (db) => (await db.query('SELECT * FROM project_impact_releases')).rowCount)).toBe(0);
+    await expect(
+      withDb(a, (db) =>
+        db.query("UPDATE project_impact_releases SET payload='{}'::jsonb WHERE id=$1", [publicRelease.id]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    await projectImpactReleaseService.change(reviewer, project, publicRelease.id, 'approved');
+    expect(await projectImpactReleaseService.publicArtifact(a, project, publicRelease.id)).toMatchObject({
+      audience: 'public',
+      snapshot: { indicators: [{ summary: '0.0000' }] },
+    });
+    const { organizationId, coordinatorId } = await createTestOrganization({ seedMembership: false });
+    const other = await createTestOrganization({ seedMembership: false });
+    await rawQuery(
+      "INSERT INTO organization_group_access(organization_id,group_id,access_level,granted_by,is_active,status) VALUES($1,$2,'read',$3,true,'approved')",
+      [organizationId, a.groupId, coordinatorId],
+    );
+    const client: EnterpriseIntegrationClient = {
+      organizationId,
+      issuer: 'https://example.invalid',
+      audience: 'test',
+      jwksUrl: 'https://example.invalid/keys',
+      clientId: 'test',
+      subject: 'test',
+      products: ['kitabu_yetu'],
+      scopes: ['impact.read'],
+      impactProjects: [{ groupId: a.groupId, projectId: project }],
+    };
+    const partner = await projectImpactReleaseService.stage(a, { ...input, audience: 'partner', organizationId });
+    await expect(readEnterpriseImpactRelease(client, a.groupId, project, partner.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await projectImpactReleaseService.change(reviewer, project, partner.id, 'approved');
+    expect(await readEnterpriseImpactRelease(client, a.groupId, project, partner.id)).toMatchObject({
+      id: partner.id,
+      snapshot: { indicators: [{ summary: '0.0000' }] },
+    });
+    const [{ id: expired }] = await rawQuery<{ id: string }>(
+      `INSERT INTO project_impact_releases(group_id,project_id,audience,organization_id,payload,source_digest,privacy_reviewed,created_by,created_at,expires_at,status,reviewed_by,reviewed_at)
+       SELECT group_id,project_id,audience,organization_id,payload,source_digest,true,created_by,now()-interval '9 days',now()-interval '2 days','approved',reviewed_by,now()-interval '8 days'
+       FROM project_impact_releases WHERE id=$1 RETURNING id`,
+      [partner.id],
+    );
+    await expect(readEnterpriseImpactRelease(client, a.groupId, project, expired)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await rawQuery("UPDATE feature_flags SET enabled=false WHERE key='project_impact_sharing'");
+    await expect(readEnterpriseImpactRelease(client, a.groupId, project, partner.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await rawQuery("UPDATE feature_flags SET enabled=true WHERE key='project_impact_sharing'");
+    await expect(
+      readEnterpriseImpactRelease({ ...client, impactProjects: [] }, a.groupId, project, partner.id),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      readEnterpriseImpactRelease({ ...client, organizationId: other.organizationId }, a.groupId, project, partner.id),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(readEnterpriseImpactRelease(client, a.groupId, project, publicRelease.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await expect(projectImpactReleaseService.publicArtifact(a, project, partner.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await projectImpactReleaseService.change(a, project, publicRelease.id, 'revoked');
+    await expect(projectImpactReleaseService.publicArtifact(a, project, publicRelease.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await rawQuery('UPDATE organization_group_access SET is_active=false WHERE organization_id=$1 AND group_id=$2', [
+      organizationId,
+      a.groupId,
+    ]);
+    await expect(readEnterpriseImpactRelease(client, a.groupId, project, partner.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  }, 30000);
 });

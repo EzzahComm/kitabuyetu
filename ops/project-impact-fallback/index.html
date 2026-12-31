@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Kitabu Yetu | Read-only service information</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <p class="badge">KITABU YETU · READ-ONLY</p>
+      <h1>Service information &amp; approved public impact</h1>
+      <p>
+        This independent fallback contains no private account information, payments, logins or data entry. The main
+        application may be unavailable; this page is not confirmation that it is down.
+      </p>
+      <section aria-labelledby="status-title">
+        <h2 id="status-title">Service status</h2>
+        <p id="status" role="status">
+          Checking the last verified public status. If no recent report is available, status is unknown.
+        </p>
+        <p id="status-time"></p>
+      </section>
+      <section aria-labelledby="impact-title">
+        <h2 id="impact-title">Approved public impact snapshot</h2>
+        <p id="snapshot-status" role="status">No verified public snapshot is available yet.</p>
+        <div id="snapshot"></div>
+      </section>
+      <p>
+        When the main application is reachable, <a href="https://kitabuyetu.co.ke/">return to Kitabu Yetu</a>. Do not
+        retry a payment until its original transaction has been reconciled.
+      </p>
+      <noscript
+        ><p>
+          JavaScript is disabled. Current status and the validity of any public snapshot cannot be checked here.
+        </p></noscript
+      >
+    </main>
+  </body>
+</html>

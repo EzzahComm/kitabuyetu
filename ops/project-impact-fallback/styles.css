@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light;
+  --ink: #132820;
+  --muted: #52645c;
+  --paper: #f3f7f3;
+  --line: #cbd9cf;
+  --green: #166443;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+h1 {
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  line-height: 1.12;
+}
+h2 {
+  font-size: 1.25rem;
+}
+section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  margin: 1.25rem 0;
+}
+.badge {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--green);
+}
+a {
+  color: var(--green);
+}
+#status-time,
+#snapshot-status {
+  color: var(--muted);
+}
+.metric {
+  border-top: 1px solid var(--line);
+  padding: 0.8rem 0;
+}
+.metric strong {
+  display: block;
+  font-size: 1.5rem;
+}

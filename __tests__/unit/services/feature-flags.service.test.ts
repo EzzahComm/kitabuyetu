@@ -40,6 +40,17 @@ describe('isFeatureEnabled', () => {
     await expect(isFeatureEnabled(mockClient, 'welfare_module', { groupId: 'g1' })).resolves.toBe(true);
   });
 
+  it('can require a group-only opt-in and deny broad targeting or missing rows', async () => {
+    const scope = { groupId: 'g1' };
+    const opts = { missing: false, onlyAppliesTo: 'group' as const };
+    mockQuery.mockResolvedValueOnce(flagRow());
+    await expect(isFeatureEnabled(mockClient, 'sharing', scope, opts)).resolves.toBe(false);
+    mockQuery.mockResolvedValueOnce(flagRow({ applies_to: 'group', conditions: { group_ids: ['g1'] } }));
+    await expect(isFeatureEnabled(mockClient, 'sharing', scope, opts)).resolves.toBe(true);
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await expect(isFeatureEnabled(mockClient, 'sharing', scope, opts)).resolves.toBe(false);
+  });
+
   describe("applies_to='plan'", () => {
     it('is on when the group plan meets min_plan', async () => {
       mockQuery

@@ -93,6 +93,11 @@ DO $impact_grants$ BEGIN
       public.project_impact_values, public.project_impact_locations TO app_tenant;
     GRANT UPDATE(status,reviewed_by,reviewed_at) ON public.project_impact_imports TO app_tenant;
   END IF;
+  IF to_regclass('public.project_impact_releases') IS NOT NULL THEN
+    REVOKE ALL ON public.project_impact_releases FROM app_tenant;
+    GRANT SELECT, INSERT ON public.project_impact_releases TO app_tenant;
+    GRANT UPDATE(status,reviewed_by,reviewed_at,revoked_by,revoked_at) ON public.project_impact_releases TO app_tenant;
+  END IF;
 END $impact_grants$;
 
 -- 4. Functions — includes the RLS helper functions policies call

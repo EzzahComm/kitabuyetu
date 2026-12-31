@@ -32,14 +32,14 @@ export function impactEligibleRole(role: string) {
 export async function projectImpactEnabled(db: PoolClient, ctx: TenantContext): Promise<boolean> {
   if (!impactEligibleRole(ctx.role) || !ctx.groupId || ctx.enterpriseReadOnly) return false;
   const { rows } = await db.query(
-    "SELECT 1 FROM group_members gm JOIN feature_flags f ON f.key=$4 AND f.applies_to='group' WHERE gm.group_id=$1 AND gm.member_id=$2 AND gm.status='active' AND gm.role::text=$3",
-    [ctx.groupId, ctx.userId, ctx.role, IMPACT_FLAG],
+    "SELECT 1 FROM group_members gm WHERE gm.group_id=$1 AND gm.member_id=$2 AND gm.status='active' AND gm.role::text=$3",
+    [ctx.groupId, ctx.userId, ctx.role],
   );
   if (!rows.length) return false;
-  return isFeatureEnabled(db, IMPACT_FLAG, { groupId: ctx.groupId }, { missing: false });
+  return isFeatureEnabled(db, IMPACT_FLAG, { groupId: ctx.groupId }, { missing: false, onlyAppliesTo: 'group' });
 }
 
-async function projectAccess(db: PoolClient, ctx: TenantContext, projectId: string, lock = false) {
+export async function projectImpactAccess(db: PoolClient, ctx: TenantContext, projectId: string, lock = false) {
   if (!(await projectImpactEnabled(db, ctx)))
     throw new ForbiddenError('Project Impact is not available for this group or role.');
   const { rows } = await db.query<{ id: string; name: string }>(
@@ -82,7 +82,7 @@ const indicatorFields =
 const importFields =
   'id,source_label AS "sourceLabel",source_version AS "sourceVersion",status,created_by AS "createdBy",created_at::text AS "createdAt",reviewed_at::text AS "reviewedAt",reviewed_by AS "reviewedBy"';
 
-async function audit(
+export async function auditProjectImpact(
   db: PoolClient,
   ctx: TenantContext,
   action: string,
@@ -99,7 +99,7 @@ export const projectImpactService = {
   async page(ctx: TenantContext, projectId: string, page: number, selectedId?: string): Promise<ImpactPage> {
     if (!Number.isInteger(page) || page < 1 || page > 100) throw new ValidationError('Invalid import page.');
     return withDb(ctx, async (db) => {
-      const project = await projectAccess(db, ctx, projectId);
+      const project = await projectImpactAccess(db, ctx, projectId);
       const g = ctx.groupId;
       const { rows: indicators } = await db.query<ImpactIndicator>(
         'SELECT ' +
@@ -159,7 +159,7 @@ export const projectImpactService = {
   async createIndicator(ctx: TenantContext, projectId: string, input: ImpactIndicatorInput): Promise<ImpactIndicator> {
     const i = ImpactIndicatorSchema.parse(input);
     return withTransaction(ctx, async (db) => {
-      await projectAccess(db, ctx, projectId, true);
+      await projectImpactAccess(db, ctx, projectId, true);
       const {
         rows: [count],
       } = await db.query<{ n: number }>(
@@ -187,7 +187,11 @@ export const projectImpactService = {
           ctx.userId,
         ],
       );
-      await audit(db, ctx, 'indicator_created', created.id, { projectId, code: i.code, version: i.version });
+      await auditProjectImpact(db, ctx, 'indicator_created', created.id, {
+        projectId,
+        code: i.code,
+        version: i.version,
+      });
       return created;
     });
   },
@@ -195,7 +199,7 @@ export const projectImpactService = {
     const batch = ImpactImportSchema.parse(input),
       digest = impactImportDigest(batch);
     return withTransaction(ctx, async (db) => {
-      await projectAccess(db, ctx, projectId, true);
+      await projectImpactAccess(db, ctx, projectId, true);
       const g = ctx.groupId;
       const {
         rows: [existing],
@@ -254,7 +258,7 @@ export const projectImpactService = {
           FROM jsonb_to_recordset($4::jsonb) AS l(label text,region text,latitude numeric,longitude numeric,kind text,precision text,confidence text,"publicSourceUrl" text,"sourceRef" text)`,
           [g, projectId, created.id, JSON.stringify(batch.locations)],
         );
-      await audit(db, ctx, 'import_staged', created.id, {
+      await auditProjectImpact(db, ctx, 'import_staged', created.id, {
         projectId,
         valueCount: values.length,
         locationCount: batch.locations.length,
@@ -267,7 +271,7 @@ export const projectImpactService = {
       throw new ValidationError('Choose a valid review decision.');
     try {
       return await withTransaction(ctx, async (db) => {
-        await projectAccess(db, ctx, projectId, true);
+        await projectImpactAccess(db, ctx, projectId, true);
         const {
           rows: [batch],
         } = await db.query<{ id: string; status: string; created_by: string }>(
@@ -287,7 +291,7 @@ export const projectImpactService = {
           [ctx.groupId, projectId, importId, decision, ctx.userId],
         );
         if (!reviewed) throw new ConflictError('Import review changed; refresh and try again.');
-        await audit(db, ctx, 'import_' + decision, reviewed.id, { projectId });
+        await auditProjectImpact(db, ctx, 'import_' + decision, reviewed.id, { projectId });
         return { ...reviewed, replayed: false };
       });
     } catch (error) {
