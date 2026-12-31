@@ -29,10 +29,16 @@ export function impactEligibleRole(role: string) {
 // Actual group context is supplied by withAuth, never request body. The flag
 // has an explicit fail-closed missing-key behavior. Recheck active role even
 // for a signed token, rather than relying on its cached role for review.
+// Check live group state, account status and workspace as well; this sensitive
+// module must not inherit the general workspace cache or stale JWT lifecycle.
 export async function projectImpactEnabled(db: PoolClient, ctx: TenantContext): Promise<boolean> {
   if (!impactEligibleRole(ctx.role) || !ctx.groupId || ctx.enterpriseReadOnly) return false;
   const { rows } = await db.query(
-    "SELECT 1 FROM group_members gm WHERE gm.group_id=$1 AND gm.member_id=$2 AND gm.status='active' AND gm.role::text=$3",
+    `SELECT 1 FROM group_members gm
+     JOIN members m ON m.id=gm.member_id AND m.is_active
+     JOIN groups g ON g.id=gm.group_id AND g.is_active AND g.status='active' AND g.suspended_at IS NULL
+       AND (g.workspace_modules IS NULL OR 'projects'=ANY(g.workspace_modules))
+     WHERE gm.group_id=$1 AND gm.member_id=$2 AND gm.status='active' AND gm.role::text=$3`,
     [ctx.groupId, ctx.userId, ctx.role],
   );
   if (!rows.length) return false;

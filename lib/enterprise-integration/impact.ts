@@ -35,7 +35,7 @@ export async function readEnterpriseImpactRelease(
        FROM project_impact_releases r
        JOIN organization_group_access a ON a.organization_id=r.organization_id AND a.group_id=r.group_id AND a.is_active AND a.status='approved'
        JOIN organizations o ON o.id=a.organization_id AND o.is_active
-       JOIN groups g ON g.id=r.group_id AND g.is_active AND g.suspended_at IS NULL
+       JOIN groups g ON g.id=r.group_id AND g.is_active AND g.status='active' AND g.suspended_at IS NULL
          AND (g.workspace_modules IS NULL OR 'projects'=ANY(g.workspace_modules))
        WHERE r.organization_id=$1 AND r.group_id=$2 AND r.project_id=$3 AND r.id=$4
          AND r.audience='partner' AND r.status='approved' AND r.expires_at>now()

@@ -72,6 +72,11 @@ describe('Project Impact isolated tenant pilot', () => {
       role: 'treasurer',
     };
     member = { groupId: a.groupId, userId: await addGroupOfficer(a.groupId, a.userId, 'member'), role: 'member' };
+    // The standard registration fixture starts in pending verification.
+    await rawQuery("UPDATE groups SET status='active',is_active=true,suspended_at=NULL WHERE id IN ($1,$2)", [
+      a.groupId,
+      b.groupId,
+    ]);
     const create = async (c: TenantContext) =>
       (
         await rawQuery<{ id: string }>('INSERT INTO group_projects(group_id,name) VALUES ($1,$2) RETURNING id', [
@@ -110,6 +115,28 @@ describe('Project Impact isolated tenant pilot', () => {
         projectImpactEnabled(db, { ...member, role: 'chairperson' }),
       ),
     ).toBe(false);
+    // A stale token must not regain access when platform/group operators suspend a group,
+    // disable its workspace, or deactivate the member account.
+    await rawQuery("UPDATE groups SET status='suspended',suspended_at=now() WHERE id=$1", [a.groupId]);
+    try {
+      expect(await withDb(a, (db) => projectImpactEnabled(db, a))).toBe(false);
+      await expect(projectImpactService.page(a, projectA, 1)).rejects.toMatchObject({ statusCode: 403 });
+    } finally {
+      await rawQuery("UPDATE groups SET status='active',suspended_at=NULL WHERE id=$1", [a.groupId]);
+    }
+    await rawQuery("UPDATE groups SET workspace_modules=ARRAY['savings']::text[] WHERE id=$1", [a.groupId]);
+    try {
+      expect(await withDb(a, (db) => projectImpactEnabled(db, a))).toBe(false);
+    } finally {
+      await rawQuery('UPDATE groups SET workspace_modules=NULL WHERE id=$1', [a.groupId]);
+    }
+    await rawQuery('UPDATE members SET is_active=false WHERE id=$1', [a.userId]);
+    try {
+      expect(await withDb(a, (db) => projectImpactEnabled(db, a))).toBe(false);
+    } finally {
+      await rawQuery('UPDATE members SET is_active=true WHERE id=$1', [a.userId]);
+    }
+    expect(await withDb(a, (db) => projectImpactEnabled(db, a))).toBe(true);
     await rawQuery("UPDATE feature_flags SET applies_to='all' WHERE key='project_impact'");
     try {
       expect(await withDb(a, (db) => projectImpactEnabled(db, a))).toBe(false);
@@ -273,6 +300,22 @@ describe('Project Impact isolated tenant pilot', () => {
       statusCode: 404,
     });
     await rawQuery("UPDATE feature_flags SET enabled=true WHERE key='project_impact_sharing'");
+    await rawQuery("UPDATE groups SET status='suspended',suspended_at=now() WHERE id=$1", [a.groupId]);
+    try {
+      await expect(readEnterpriseImpactRelease(client, a.groupId, project, partner.id)).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    } finally {
+      await rawQuery("UPDATE groups SET status='active',suspended_at=NULL WHERE id=$1", [a.groupId]);
+    }
+    await rawQuery("UPDATE groups SET workspace_modules=ARRAY['savings']::text[] WHERE id=$1", [a.groupId]);
+    try {
+      await expect(readEnterpriseImpactRelease(client, a.groupId, project, partner.id)).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    } finally {
+      await rawQuery('UPDATE groups SET workspace_modules=NULL WHERE id=$1', [a.groupId]);
+    }
     await expect(
       readEnterpriseImpactRelease({ ...client, impactProjects: [] }, a.groupId, project, partner.id),
     ).rejects.toMatchObject({ statusCode: 403 });
