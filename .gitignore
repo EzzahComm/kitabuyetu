@@ -57,3 +57,6 @@ coverage/
 .optimization/
 
 .optimize/
+
+# Local TypeScript configuration snapshots
+tsconfig.json.backup-*

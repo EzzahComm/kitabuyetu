@@ -5,21 +5,12 @@ import type { CreateContributionPayload, SetSavingsLimitsPayload } from '@/lib/v
 export const contributionKeys = {
   all: ['contributions'] as const,
   list: (params?: Record<string, unknown>) => [...contributionKeys.all, 'list', params] as const,
-  detail: (id: string) => [...contributionKeys.all, id] as const,
 };
 
 export function useContributions(params?: Record<string, unknown>) {
   return useQuery({
     queryKey: contributionKeys.list(params),
     queryFn: () => contributionsApi.list(params),
-  });
-}
-
-export function useContribution(id: string) {
-  return useQuery({
-    queryKey: contributionKeys.detail(id),
-    queryFn: () => contributionsApi.getById(id),
-    enabled: !!id,
   });
 }
 
