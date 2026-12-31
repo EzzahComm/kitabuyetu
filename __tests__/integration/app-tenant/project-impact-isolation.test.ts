@@ -78,7 +78,7 @@ describe('Project Impact isolated tenant pilot', () => {
     projectA = await create(a);
     projectB = await create(b);
     await rawQuery(
-      "UPDATE feature_flags SET enabled=true,applies_to='group',rollout_pct=100,conditions=$1::jsonb WHERE key='project_impact'",
+      "INSERT INTO feature_flags(key,name,description,enabled,applies_to,rollout_pct,conditions) VALUES('project_impact','Project Impact','Synthetic test fixture',true,'group',100,$1::jsonb) ON CONFLICT(key) DO UPDATE SET enabled=true,applies_to='group',rollout_pct=100,conditions=EXCLUDED.conditions",
       [JSON.stringify({ group_ids: [a.groupId, b.groupId] })],
     );
   });
