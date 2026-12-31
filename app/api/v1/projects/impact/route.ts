@@ -75,6 +75,15 @@ export function POST(req: NextRequest) {
       const input = ImpactActionSchema.parse(raw);
       if (input.action === 'indicator')
         return ok(await projectImpactService.createIndicator(auth, input.projectId, input.indicator), 201);
+      if (input.action === 'template') {
+        const result = await projectImpactService.applyTemplate(
+          auth,
+          input.projectId,
+          input.templateId,
+          input.templateVersion,
+        );
+        return ok(result, result.replayed ? 200 : 201);
+      }
       if (input.action === 'stage') {
         const result = await projectImpactService.stage(auth, input.projectId, input.batch);
         return ok(result, result.replayed ? 200 : 201);

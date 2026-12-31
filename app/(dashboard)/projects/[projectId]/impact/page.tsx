@@ -16,6 +16,12 @@ import { getErrorMessage } from '@/lib/utils';
 import { ProjectImpactReport } from '@/components/projects/project-impact-report';
 import { impactRowsFromCsv } from '@/lib/groups/project-impact-csv';
 import {
+  IMPACT_TEMPLATES,
+  impactTemplateStarterCsv,
+  planImpactTemplate,
+  type ImpactTemplate,
+} from '@/lib/groups/project-impact-templates';
+import {
   IMPACT_OFFICERS,
   ImpactIndicatorSchema,
   ImpactImportSchema,
@@ -89,6 +95,8 @@ function ProjectImpact({
   const [privacy, setPrivacy] = useState(false);
   const [preview, setPreview] = useState<ImpactImportInput | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [templateId, setTemplateId] = useState<ImpactTemplate['id'] | ''>('');
+  const [templateConfirmed, setTemplateConfirmed] = useState(false);
   const key = ['project-impact', groupId, userId, projectId, sessionRevision] as const;
   const q = new URLSearchParams({ projectId: String(projectId), page: String(page) });
   if (selected) q.set('importId', selected);
@@ -107,9 +115,12 @@ function ProjectImpact({
           ? 'Indicator definition saved.'
           : input.action === 'stage'
             ? 'Import staged. A second officer must review it.'
-            : 'Import review recorded.',
+            : input.action === 'template'
+              ? 'Template definitions registered. No observations, targets or permissions changed.'
+              : 'Import review recorded.',
       );
       if (input.action === 'indicator') setFormKey((n) => n + 1);
+      if (input.action === 'template') setTemplateConfirmed(false);
       if (input.action === 'stage') {
         setPreview(null);
         setJson('');
@@ -212,6 +223,10 @@ function ProjectImpact({
   }
   const data = query.isError || query.isFetching || query.isPaused ? undefined : query.data,
     batch = data?.imports.find((i) => i.id === data.selectedImportId);
+  const template = IMPACT_TEMPLATES.find((item) => item.id === templateId);
+  const templatePlan = data && template ? planImpactTemplate(template, data.indicators) : [];
+  const hasConflict = templatePlan.some((row) => row.status === 'conflict');
+  const missingCount = templatePlan.filter((row) => row.status === 'missing').length;
   return (
     <div className="space-y-5">
       <PageHeader
@@ -248,6 +263,140 @@ function ProjectImpact({
                 Two different officers are required to stage and review data. A pending import must not be treated as an
                 approved report. No grant payments, public sharing or integrations are enabled in this pilot.
               </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Project onboarding</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Choose a reusable starter template for this existing project, or define your own measures. No sample
+                observations, locations, committed targets, grants or sharing permissions are created.
+              </p>
+              <div>
+                <Label htmlFor="impact-template">Reporting template</Label>
+                <select
+                  id="impact-template"
+                  className={selectClass}
+                  value={templateId}
+                  disabled={save.isPending}
+                  onChange={(event) => {
+                    const selected = IMPACT_TEMPLATES.find((item) => item.id === event.target.value);
+                    setTemplateId(selected?.id ?? '');
+                    setTemplateConfirmed(false);
+                    setMessage('');
+                  }}
+                >
+                  <option value="">Select a template (or use custom definitions)</option>
+                  {IMPACT_TEMPLATES.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title} v{item.version}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {template && (
+                <div className="space-y-3">
+                  <p className="text-sm">{template.description}</p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left">
+                          <th>Measure / definition</th>
+                          <th>Unit / aggregation</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {templatePlan.map(({ definition, status }) => (
+                          <tr key={definition.code} className="border-t align-top">
+                            <td className="py-2">
+                              <p className="font-medium">{definition.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {definition.code} v{definition.version} · {definition.definition}
+                              </p>
+                            </td>
+                            <td>
+                              {definition.unit} / {definition.aggregation}
+                            </td>
+                            <td>
+                              {status === 'missing'
+                                ? 'Ready to add'
+                                : status === 'present'
+                                  ? 'Already registered'
+                                  : 'Conflicting definition'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="space-y-1">
+                    <Button variant="outline" asChild>
+                      <a
+                        download={template.id + '-reporting-starter-v' + template.version + '.csv'}
+                        href={'data:text/csv;charset=utf-8,' + encodeURIComponent(impactTemplateStarterCsv(template))}
+                      >
+                        Download blank reporting CSV
+                      </a>
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      Fill the reporting dates and source reference for each measure you report. Leave a missing
+                      measurement blank rather than inventing a zero; remove rows not applicable to the period.
+                    </p>
+                  </div>
+                  {hasConflict ? (
+                    <p role="alert" className="text-sm">
+                      An existing definition differs or has a newer version. Nothing will be added or overwritten.
+                      Review definitions with your reporting officer.
+                    </p>
+                  ) : missingCount > 0 ? (
+                    <>
+                      <label className="flex items-start gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={templateConfirmed}
+                          onChange={(event) => setTemplateConfirmed(event.target.checked)}
+                          disabled={save.isPending}
+                        />
+                        I reviewed the definitions and confirm they are suitable for this project.
+                      </label>
+                      <Button
+                        disabled={!templateConfirmed || save.isPending}
+                        onClick={() =>
+                          save.mutate({
+                            action: 'template',
+                            projectId,
+                            templateId: template.id,
+                            templateVersion: template.version,
+                            confirmDefinitionsOnly: true,
+                          })
+                        }
+                      >
+                        Register {missingCount} missing definition{missingCount === 1 ? '' : 's'}
+                      </Button>
+                    </>
+                  ) : (
+                    <p role="status" className="text-sm">
+                      All template definitions are registered. Continue with a reviewed aggregate source.
+                    </p>
+                  )}
+                </div>
+              )}
+              {save.isError && save.variables?.action === 'template' && (
+                <p role="alert" className="text-sm text-destructive">
+                  {getErrorMessage(save.error)}
+                </p>
+              )}
+              <ol className="list-decimal space-y-1 pl-5 text-sm">
+                <li>Choose and review definitions; unconfirmed targets stay blank.</li>
+                <li>Prepare aggregate CSV/JSON with source and reporting periods; leave missing measurements blank.</li>
+                <li>Stage the privacy-reviewed source for a different active officer to review.</li>
+                <li>
+                  Review the approved internal report; publication and partner sharing remain separately controlled.
+                </li>
+              </ol>
             </CardContent>
           </Card>
           <ProjectImpactReport
@@ -644,7 +793,7 @@ function ProjectImpact({
           {message}
         </p>
       )}
-      {save.isError && (
+      {save.isError && save.variables?.action !== 'template' && (
         <p role="alert" className="text-destructive">
           {getErrorMessage(save.error)}
         </p>
