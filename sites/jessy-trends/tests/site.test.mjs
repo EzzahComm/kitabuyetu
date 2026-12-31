@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, statSync} from 'node:fs';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'../public');
+const html=readFileSync(resolve(root,'index.html'),'utf8');
+test('prelaunch is explicitly noindex and identifies illustrative content',()=>{assert.match(html,/<meta name="robots" content="noindex, nofollow">/);assert.match(html,/imagery is illustrative/);assert.match(html,/Contact details will be available after owner verification/);assert.doesNotMatch(html,/mailto:|wa\.me\/|mpesa|checkout/i)});
+test('all same-page links resolve and local assets exist',()=>{const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));for(const match of html.matchAll(/\bhref="#([^"]+)"/g))assert.ok(ids.has(match[1]),match[1]);for(const match of html.matchAll(/(?:href|src)="([^"#]+)"/g)){const path=match[1];if(/^https:\/\//.test(path))continue;assert.ok(statSync(resolve(root,path)).size>0,path)}});
+test('deployment points to the fixed tenant feed, forbids form submission and includes robots directives',()=>{const config=JSON.parse(readFileSync(resolve(root,'../vercel.json'),'utf8'));assert.deepEqual(config.rewrites,[{source:'/api/content',destination:'https://www.kitabuyetu.co.ke/api/public/enterprise-sites/jessytrends.ezzahcomm.co.ke'}]);const headers=config.headers[0].headers;assert.ok(headers.some(h=>h.key==='X-Robots-Tag'&&h.value==='noindex, nofollow'));assert.ok(headers.some(h=>h.key==='Content-Security-Policy'&&h.value.includes("form-action 'none'")))});
