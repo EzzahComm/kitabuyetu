@@ -116,7 +116,7 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
 export async function publicBrand(input: string): Promise<PortalBrand | null> {
   return (await publicEntry(input))?.brand ?? null;
 }
-export async function publicEntry(input: string) {
+export async function publicEntry(input: string, expectedOrganizationId?: string) {
   const host = domainName(input);
   if (!host) return null;
   const managedOwner = managedDomainOrganization(host) ?? null;
@@ -131,8 +131,9 @@ export async function publicEntry(input: string) {
  LEFT JOIN enterprise_sites site ON site.organization_id=o.id
  WHERE d.hostname=$1 AND d.verified_at > ${verificationCutoff}
  AND (s.monthly_fee=0 OR ${graceEndSql()}>now())
- AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)`,
-        [host, managedOwner],
+ AND ($2::uuid IS NULL OR d.organization_id=$2::uuid)
+ AND ($3::uuid IS NULL OR d.organization_id=$3::uuid)`,
+        [host, managedOwner, expectedOrganizationId ?? null],
       )
     ).rows[0];
     if (!row) return null;

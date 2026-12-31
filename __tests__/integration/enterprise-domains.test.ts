@@ -251,3 +251,70 @@ it('keeps each client’s CMS prices, publication and dashboard independent of s
   expect((await publicEntry(host))?.site).toEqual(revised);
   expect(await fees()).toEqual(before);
 });
+
+it('serves only explicitly pinned external public content and revokes it on unpublish or expiry', async () => {
+  const { GET: externalGet } = await import('@/app/api/public/enterprise-sites/[hostname]/route');
+  const a = await setup(),
+    b = await setup();
+  const original = process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
+  const read = (origin?: string) =>
+    externalGet(
+      new Request(`https://www.kitabuyetu.co.ke/api/public/enterprise-sites/${host}`, {
+        headers: origin ? { Origin: origin } : {},
+      }),
+      { params: Promise.resolve({ hostname: host }) },
+    );
+  try {
+    process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = '';
+    expect((await read()).status).toBe(404);
+    await assignOrganizationPlan(a.organizationId, 'premium_plus', a.userId, { custom: { monthlyFee: 0 } });
+    await rawQuery('INSERT INTO enterprise_domains (organization_id,hostname,verified_at) VALUES ($1,$2,now())', [
+      a.organizationId,
+      host,
+    ]);
+    process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = `${host}=${a.organizationId}`;
+    const site: Site = {
+      headline: 'Approved',
+      intro: 'Public introduction',
+      layout: 'cards',
+      events: [],
+      campaign: '',
+    };
+    await siteSettings(a, { organizationId: a.organizationId, revision: 0, action: 'save', site });
+    expect((await read()).status).toBe(404);
+    await siteSettings(a, { organizationId: a.organizationId, revision: 1, action: 'publish', site });
+    const response = await read(`https://${host}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(`https://${host}`);
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+    expect(response.headers.get('Vary')).toContain('Origin');
+    expect((await read('https://different.example.org')).headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect((await read()).headers.get('Access-Control-Allow-Origin')).toBeNull();
+    const payload = await response.json();
+    expect(payload).toEqual({ hostname: host, brand: { name: expect.any(String) }, site });
+    expect(JSON.stringify(payload)).not.toContain(a.organizationId);
+    await siteSettings(a, {
+      organizationId: a.organizationId,
+      revision: 2,
+      action: 'save',
+      site: { ...site, headline: 'Private draft' },
+    });
+    expect((await (await read()).json()).site.headline).toBe('Approved');
+    process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = `${host}=${b.organizationId}`;
+    expect((await read()).status).toBe(404);
+    process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = `${host}=${a.organizationId}`;
+    await rawQuery("UPDATE enterprise_domains SET verified_at=now()-interval '91 days' WHERE organization_id=$1", [
+      a.organizationId,
+    ]);
+    expect((await read()).status).toBe(404);
+    await rawQuery('UPDATE enterprise_domains SET verified_at=now() WHERE organization_id=$1', [a.organizationId]);
+    await siteSettings(a, { organizationId: a.organizationId, revision: 3, action: 'unpublish' });
+    const unpublished = await read(`https://${host}`);
+    expect(unpublished.status).toBe(404);
+    expect(unpublished.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  } finally {
+    if (original === undefined) delete process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
+    else process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = original;
+  }
+});
