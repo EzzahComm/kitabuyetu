@@ -1,11 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { loansApi } from '@/lib/api/endpoints';
-import type {
-  ApplyLoanPayload,
-  LoanActionInput,
-  RecordRepaymentPayload,
-  SetLoanTermsPayload,
-} from '@/lib/validators/loan.schema';
+import type { ApplyLoanPayload, LoanActionInput, SetLoanTermsPayload } from '@/lib/validators/loan.schema';
 
 export const loanKeys = {
   all: ['loans'] as const,
@@ -60,13 +55,5 @@ export function useLoanAction(id: string) {
       qc.invalidateQueries({ queryKey: loanKeys.list() });
       qc.invalidateQueries({ queryKey: loanKeys.detail(id) });
     },
-  });
-}
-
-export function useRecordRepayment(loanId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: RecordRepaymentPayload) => loansApi.recordRepayment(loanId, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: loanKeys.detail(loanId) }),
   });
 }

@@ -117,7 +117,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: Test release checks and preview isolation
-        run: node --test scripts/ops/*.test.mjs
+        run: node --test scripts/ops/*.test.mjs scripts/whatsapp-preflight.test.mjs __tests__/onboarding-sheet-core.node.test.mjs
 
       # ── Lint ──────────────────────────────────────────────────────────────
       - name: Lint (eslint)

@@ -22,3 +22,12 @@ it('blocks ambiguous history or changed DDL', () => {
     expect(() => check(rows)).toThrow();
   }
 });
+
+it('recognizes the hosted wallet migration only when its name and SQL match', () => {
+  const wallet = '276_wallet_control';
+  const local = '20261230170000';
+  const source = readFileSync(`supabase/migrations/${local}_${wallet}.sql`, 'utf8');
+  const hosted = { version: '20261230165453', name: wallet, statements: [source] };
+  expect(recordedVersion(local, wallet, source, [hosted])).toBe(hosted.version);
+  expect(() => recordedVersion(local, wallet, source + 'SELECT 1;', [hosted])).toThrow();
+});

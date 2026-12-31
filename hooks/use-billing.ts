@@ -10,7 +10,6 @@ export const billingKeys = {
   // page serve each other's cached prices — and the server verifies the amount
   // paid against its own table, so the mismatch surfaces as a failed payment.
   plans: (product?: SubscriptionProduct) => ['billing', 'plans', product ?? 'kitabu_yetu'] as const,
-  invoices: ['billing', 'invoices'] as const,
   smsCredits: ['billing', 'sms-credits'] as const,
   entitlements: ['billing', 'entitlements'] as const,
 };
@@ -20,10 +19,6 @@ export function useBillingPlans(product?: SubscriptionProduct) {
     queryKey: billingKeys.plans(product),
     queryFn: () => billingApi.plans(product),
   });
-}
-
-export function useInvoices() {
-  return useQuery({ queryKey: billingKeys.invoices, queryFn: billingApi.invoices });
 }
 
 export function useSmsCreditBalance(enabled = true) {
