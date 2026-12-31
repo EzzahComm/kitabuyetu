@@ -127,6 +127,15 @@ export const ImpactImportSchema = z
 
 export const ImpactActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('indicator'), projectId: z.string().uuid(), indicator: ImpactIndicatorSchema }).strict(),
+  z
+    .object({
+      action: z.literal('template'),
+      projectId: z.string().uuid(),
+      templateId: z.enum(['wein', 'water']),
+      templateVersion: z.number().int().min(1).max(10000),
+      confirmDefinitionsOnly: z.literal(true),
+    })
+    .strict(),
   z.object({ action: z.literal('stage'), projectId: z.string().uuid(), batch: ImpactImportSchema }).strict(),
   z
     .object({

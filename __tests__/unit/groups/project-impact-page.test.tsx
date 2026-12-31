@@ -102,6 +102,10 @@ describe('Project Impact private workspace entry', () => {
     expect(markup).not.toContain('Approve internal data');
     expect(markup).toContain('Not an approved result');
     expect(markup).toContain('Open prepared aggregate CSV or JSON');
+    expect(markup).toContain('Project onboarding');
+    expect(markup).toContain('WEIN / women entrepreneurs');
+    expect(markup).toContain('Ndengelwa-style project');
+    expect(markup).toContain('No sample observations');
   });
   it('shows review controls to another officer', () => {
     mockRole = 'treasurer';
