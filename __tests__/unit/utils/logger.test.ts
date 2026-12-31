@@ -98,6 +98,19 @@ describe.each(['production', 'development'])('logger in %s', (nodeEnv) => {
     // context beyond what the caller supplied.
     loadLogger(nodeEnv).error('[sms] send failed', { count: 3 });
 
-    expect(output()).not.toContain('254');
+    // A timestamp can legitimately contain 254 milliseconds. Check the
+    // entire payload instead of searching for a country code in the clock.
+    expect(spy).toHaveBeenCalledTimes(1);
+    if (nodeEnv === 'production') {
+      expect(spy.mock.calls[0]).toHaveLength(1);
+      expect(JSON.parse(spy.mock.calls[0][0])).toStrictEqual({
+        level: 'error',
+        ts: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+        message: '[sms] send failed',
+        count: 3,
+      });
+    } else {
+      expect(spy).toHaveBeenCalledWith('[ERROR]', '[sms] send failed', { count: 3 });
+    }
   });
 });
