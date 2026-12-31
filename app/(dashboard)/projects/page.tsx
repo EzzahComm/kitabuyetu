@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,17 +22,29 @@ import {
 } from '@/lib/groups/projects';
 
 export default function ProjectsPage() {
-  const { user } = useAuth();
+  const { user, sessionRevision } = useAuth();
   return isTenantUser(user) ? (
     <Projects
       key={user.groupId}
       groupId={user.groupId}
+      userId={user.id}
+      sessionRevision={sessionRevision}
       canEdit={['chairperson', 'secretary', 'treasurer'].includes(user.groupRole)}
     />
   ) : null;
 }
 
-function Projects({ groupId, canEdit }: { groupId: string; canEdit: boolean }) {
+function Projects({
+  groupId,
+  userId,
+  sessionRevision,
+  canEdit,
+}: {
+  groupId: string;
+  userId: string;
+  sessionRevision: number;
+  canEdit: boolean;
+}) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<GroupProject | 'new' | null>(null);
   const qc = useQueryClient();
@@ -40,6 +53,13 @@ function Projects({ groupId, canEdit }: { groupId: string; canEdit: boolean }) {
   const query = useQuery({
     queryKey: [...key, page],
     queryFn: () => api.get<{ items: GroupProject[]; hasNext: boolean }>(`/projects?page=${page}`),
+  });
+  const impactCapability = useQuery({
+    queryKey: ['project-impact-available', groupId, userId, sessionRevision],
+    queryFn: () => api.get<{ enabled: boolean }>('/projects/impact'),
+    enabled: canEdit,
+    retry: false,
+    staleTime: 30000,
   });
   const save = useMutation({
     mutationFn: (input: GroupProjectInput) =>
@@ -120,6 +140,15 @@ function Projects({ groupId, canEdit }: { groupId: string; canEdit: boolean }) {
                 <dt>Status</dt>
                 <dd>{PROJECT_STATUS_LABELS[item.status]}</dd>
               </dl>
+              {canEdit &&
+                !impactCapability.isFetching &&
+                !impactCapability.isError &&
+                !impactCapability.isPaused &&
+                impactCapability.data?.enabled && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={'/projects/' + item.id + '/impact'}>Project Impact</Link>
+                  </Button>
+                )}
               {canEdit && (
                 <Button
                   aria-label={`Edit ${item.name}`}
