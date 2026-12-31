@@ -61,6 +61,7 @@ export default function ProjectImpactPage() {
       groupId={user.groupId}
       userId={user.id}
       projectId={params.projectId}
+      sessionRevision={sessionRevision}
       canStage={user.groupRole === 'chairperson'}
     />
   );
@@ -69,11 +70,13 @@ function ProjectImpact({
   groupId,
   userId,
   projectId,
+  sessionRevision,
   canStage,
 }: {
   groupId: string;
   userId: string;
   projectId: string;
+  sessionRevision: number;
   canStage: boolean;
 }) {
   const qc = useQueryClient();
@@ -86,7 +89,7 @@ function ProjectImpact({
   const [privacy, setPrivacy] = useState(false);
   const [preview, setPreview] = useState<ImpactImportInput | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const key = ['project-impact', groupId, userId, projectId] as const;
+  const key = ['project-impact', groupId, userId, projectId, sessionRevision] as const;
   const q = new URLSearchParams({ projectId: String(projectId), page: String(page) });
   if (selected) q.set('importId', selected);
   const query = useQuery({
@@ -207,7 +210,7 @@ function ProjectImpact({
     setPreview(null);
     setMessage('');
   }
-  const data = query.data,
+  const data = query.isError || query.isFetching || query.isPaused ? undefined : query.data,
     batch = data?.imports.find((i) => i.id === data.selectedImportId);
   return (
     <div className="space-y-5">
@@ -220,7 +223,7 @@ function ProjectImpact({
           </Button>
         }
       />
-      {query.isPending && <p role="status">Loading project impact…</p>}
+      {(query.isPending || query.isFetching || query.isPaused) && <p role="status">Checking current project access…</p>}
       {query.isError && (
         <div role="alert" className="space-y-2">
           <p>{getErrorMessage(query.error)}</p>
@@ -247,7 +250,13 @@ function ProjectImpact({
               </p>
             </CardContent>
           </Card>
-          <ProjectImpactReport groupId={groupId} userId={userId} projectId={projectId} canStage={canStage} />
+          <ProjectImpactReport
+            groupId={groupId}
+            userId={userId}
+            projectId={projectId}
+            sessionRevision={sessionRevision}
+            canStage={canStage}
+          />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>

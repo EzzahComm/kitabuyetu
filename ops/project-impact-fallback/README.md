@@ -9,3 +9,8 @@ Publish only these shell files (`index.html`, `styles.css`, `app.mjs`) to a sepa
 - Missing/expired/malformed or partner artifacts fail closed. The page displays the snapshot review date and expiry and never reports stale values as live; it won't show the payload after expiry even during an origin outage. This is informational continuity only, not failover for payments, data entry or authenticated accounts. Do not replay a payment without reconciliation.
 
 Deploy the static shell separately only after review. Test with the primary origin blocked, no status, stale status, approved public sample, expired sample, malformed/partner payload and revocation/removal. Verify the public origin has no authenticated endpoints, remote tracking calls, private exports or service-worker caches. Measure uptime and costs before committing to a contracted SLA. The main application remains the source of truth.
+
+
+## Initial rollout and direct-file expiry
+
+Start status-only: omit `snapshot.json` entirely until the project owner approves the disclosure policy and an independent publisher demonstrates scheduled origin deletion and CDN purge at expiry/revocation. The browser hides expired payloads, but that does not remove the JSON file at its unauthenticated URL. Test that direct retrieval returns not found after expiry/removal, with the primary application unavailable, and that no public archive or cached version remains under operator control. Previously downloaded copies cannot be recalled. Never publish partner files or private project data.

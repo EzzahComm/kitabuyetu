@@ -31,11 +31,13 @@ export function ProjectImpactReport({
   groupId,
   userId,
   projectId,
+  sessionRevision,
   canStage,
 }: {
   groupId: string;
   userId: string;
   projectId: string;
+  sessionRevision: number;
   canStage: boolean;
 }) {
   const qc = useQueryClient();
@@ -50,7 +52,7 @@ export function ProjectImpactReport({
   const [org, setOrg] = useState('');
   const [attest, setAttest] = useState(false);
   const [reviewed, setReviewed] = useState<string[]>([]);
-  const base = ['project-impact', groupId, userId, projectId];
+  const base = ['project-impact', groupId, userId, projectId, sessionRevision];
   const report = useQuery({
     queryKey: [...base, 'report', range],
     enabled: !!range,
@@ -61,7 +63,7 @@ export function ProjectImpactReport({
     retry: false,
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
   const releasePath = '/projects/impact/releases?' + new URLSearchParams({ projectId });
   const releases = useQuery({
@@ -71,7 +73,7 @@ export function ProjectImpactReport({
     retry: false,
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
   const change = useMutation({
     mutationFn: (action: ImpactReleaseAction) => api.post('/projects/impact/releases', action),
@@ -97,7 +99,7 @@ export function ProjectImpactReport({
       setMessage(getErrorMessage(e));
     }
   }
-  const data = report.data;
+  const data = report.isFetching || report.isError || report.isPaused ? undefined : report.data;
   const chart = range && data?.series?.find((s) => s.indicator.id === chartIndicator);
   return (
     <Card>
@@ -142,7 +144,7 @@ export function ProjectImpactReport({
             {message}
           </p>
         )}
-        {range && report.isFetching && <p role="status">Refreshing report…</p>}
+        {range && (report.isFetching || report.isPaused) && <p role="status">Checking current report access…</p>}
         {report.isError && (
           <p role="alert">
             Report unavailable. No private cached values will be shown. {getErrorMessage(report.error)}
@@ -235,7 +237,7 @@ export function ProjectImpactReport({
               ))}
             </div>
             {releases.isError && <p role="alert">Sharing is currently unavailable; no snapshot has been published.</p>}
-            {releases.data?.enabled && !releases.isError && (
+            {releases.data?.enabled && !releases.isError && !releases.isFetching && !releases.isPaused && (
               <section className="space-y-4 rounded-md border p-4">
                 <h3 className="font-semibold">Controlled report sharing</h3>
                 <p className="text-sm text-muted-foreground">

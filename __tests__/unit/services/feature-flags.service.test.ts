@@ -41,14 +41,32 @@ describe('isFeatureEnabled', () => {
   });
 
   it('can require a group-only opt-in and deny broad targeting or missing rows', async () => {
-    const scope = { groupId: 'g1' };
+    const scope = { groupId: '10000000-0000-4000-8000-000000000001' };
     const opts = { missing: false, onlyAppliesTo: 'group' as const };
     mockQuery.mockResolvedValueOnce(flagRow());
     await expect(isFeatureEnabled(mockClient, 'sharing', scope, opts)).resolves.toBe(false);
-    mockQuery.mockResolvedValueOnce(flagRow({ applies_to: 'group', conditions: { group_ids: ['g1'] } }));
+    mockQuery.mockResolvedValueOnce(flagRow({ applies_to: 'group', conditions: { group_ids: [scope.groupId] } }));
     await expect(isFeatureEnabled(mockClient, 'sharing', scope, opts)).resolves.toBe(true);
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await expect(isFeatureEnabled(mockClient, 'sharing', scope, opts)).resolves.toBe(false);
+  });
+
+  it('denies malformed group/member allowlists and non-exact opt-in matches', async () => {
+    const groupId = '10000000-0000-4000-8000-000000000001';
+    const opts = { missing: false, onlyAppliesTo: 'group' as const };
+    for (const group_ids of [
+      groupId,
+      'prefix' + groupId + 'suffix',
+      [groupId, 'invalid'],
+      [groupId.slice(0, -1) + '2'],
+      [groupId, 42],
+      null,
+    ]) {
+      mockQuery.mockResolvedValueOnce(flagRow({ applies_to: 'group', conditions: { group_ids } }));
+      await expect(isFeatureEnabled(mockClient, 'sharing', { groupId }, opts)).resolves.toBe(false);
+    }
+    mockQuery.mockResolvedValueOnce(flagRow({ applies_to: 'member', conditions: { member_ids: 'prefixm1suffix' } }));
+    await expect(isFeatureEnabled(mockClient, 'feature', { memberId: 'm1' })).resolves.toBe(false);
   });
 
   describe("applies_to='plan'", () => {

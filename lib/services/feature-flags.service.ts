@@ -34,6 +34,9 @@ import { ForbiddenError } from '@/lib/utils/errors';
 // An unranked plan scores -1 via the lookups below, so a missing entry fails
 // closed rather than granting access.
 const PLAN_RANK: Record<string, number> = { starter: 0, growth: 1, premium: 2, enterprise: 3 };
+// Exact identifiers for explicitly group-only pilots. A malformed targeting
+// array must deny the entire pilot, not accidentally match a substring.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface FlagRow {
   enabled: boolean;
@@ -93,13 +96,24 @@ export async function isFeatureEnabled(
       break;
     }
     case 'group': {
-      const groupIds = conditions.group_ids ?? [];
-      if (!scope.groupId || !groupIds.includes(scope.groupId)) return false;
+      const groupIds = conditions.group_ids;
+      if (!scope.groupId || !Array.isArray(groupIds)) return false;
+      if (
+        options.onlyAppliesTo === 'group' &&
+        (!UUID.test(scope.groupId) || !groupIds.every((id) => typeof id === 'string' && UUID.test(id)))
+      )
+        return false;
+      if (!groupIds.some((id) => typeof id === 'string' && id === scope.groupId)) return false;
       break;
     }
     case 'member': {
-      const memberIds = conditions.member_ids ?? [];
-      if (!scope.memberId || !memberIds.includes(scope.memberId)) return false;
+      const memberIds = conditions.member_ids;
+      if (
+        !scope.memberId ||
+        !Array.isArray(memberIds) ||
+        !memberIds.some((id) => typeof id === 'string' && id === scope.memberId)
+      )
+        return false;
       break;
     }
   }
