@@ -13,3 +13,78 @@ Deploy the static shell separately only after review. Test with the primary orig
 ## Initial rollout and direct-file expiry
 
 Start status-only: omit `snapshot.json` entirely until the project owner approves the disclosure policy and an independent publisher demonstrates scheduled origin deletion and CDN purge at expiry/revocation. The browser hides expired payloads, but that does not remove the JSON file at its unauthenticated URL. Test that direct retrieval returns not found after expiry/removal, with the primary application unavailable, and that no public archive or cached version remains under operator control. Previously downloaded copies cannot be recalled. Never publish partner files or private project data.
+
+## Status-only implementation (safe first rollout)
+
+The separate `status-only/` candidate implements the first rollout without any snapshot support.
+It is deliberately distinct from the optional public impact-report shell: it never requests
+`snapshot.json`, renders any project figures, uses the production worker secret, calls payment providers,
+or accepts authenticated requests. The status collector samples three fixed public GET endpoints:
+liveness, the public landing page and the cached public county reference API. It retries only failures
+once (at most six total requests per check), uses timeouts and bounded response reads, and strips all
+responses/error details. A site outage verdict needs repeated failures of both website probes; access
+restrictions, rate limits, unexpected payloads and ambiguous states do not establish an outage.
+Payment, messaging and private reporting explicitly stay unknown until independent safe evidence exists.
+Public-data availability does not establish live database health.
+
+### Local smoke test and package
+
+From the repository root:
+
+```sh
+node --test scripts/ops/independent-status.test.mjs ops/project-impact-fallback/app.test.mjs
+node scripts/ops/independent-status.mjs --output dist/status-only-observation
+node scripts/ops/independent-status.mjs --worker-package dist/status-only-worker
+```
+
+These commands create **new** output directories; they refuse to overwrite an existing one.
+The first package makes one read-only public observation and copies only the approved status shell,
+contract, stylesheet and response-header file plus the sanitized status record. It is for local
+verification, not an automatically refreshed published site. Do not deploy its record as a permanent
+status claim: both server and browser reject missing, future, malformed and more-than-ten-minute-old
+checks. A reader may manually refresh; the browser timer expires stale data locally without background
+network polling. No cookies, credentials, analytics, private records or service worker.
+
+### Independent auto-refresh candidate (not provisioned)
+
+The second package is an optional **Cloudflare Workers Static Assets + KV** adapter.
+It includes `worker.mjs`, the same portable collector and schema, and an example Wrangler config with
+no active schedules, no real binding ID, no public route and monitoring disabled. Its allowlisted
+`public/` directory has **no** `status.json`, `snapshot.json`, collector/worker source, private files
+or credentials. The public shell is served as static CDN assets; only `/status.json` runs the Worker,
+returning one sanitized KV record with `Cache-Control: no-store`. The Worker rejects invalid/expired
+records, unknown routes, non-GET/HEAD requests and any direct snapshot request. Storage failure or a
+disabled monitor returns unknown. A five-minute Cron Trigger would write the single status key with
+ten-minute expiry (288 writes/day; normally 864 primary GETs/day, at most 1,728 on repeated failures).
+No application secrets and no production DB access are needed. Do not run a new static-site build
+every five minutes: update the small status key only. Prefer the static asset path for the page itself
+rather than a paid/always-running proxy.
+
+Reference: [Workers static asset binding](https://developers.cloudflare.com/workers/static-assets/binding/),
+[cron triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/), and
+[KV quotas/pricing](https://developers.cloudflare.com/kv/platform/pricing/). Current Free-tier limits
+must be checked against account-wide usage before enabling; these are request-count estimates, not
+a guarantee of free hosting.
+
+### Explicit approval and launch checklist
+
+1. Obtain approval for a distinct hosting account/failure domain and dedicated status key namespace.
+   Check current plan and quotas; decline paid upgrades. Create no real namespace, DNS route or
+   credentials before approval. Keep the initial test hostname private/limited to operators.
+2. Prepare the allowlisted Worker package. Review every asset in `public/`; use a real dedicated KV
+   binding only in the approved account, not existing application or payment storage. Confirm
+   `MONITOR_ENABLED=false` and no Cron Triggers at first. Do not commit tokens, real namespace IDs or
+   local provider configuration.
+3. In the separately approved test environment, turn on the monitor and configure a five-minute cron
+   (`*/5 * * * *`). Validate the direct status URL, response headers, hard bounds, expiry, and that
+   missing, stale, unavailable, 429, malformed and storage-error cases show unknown/degraded rather
+   than a fabricated all-system healthy claim. Disable the primary origin in the test browser,
+   confirm the independent host continues to serve its shell, and verify no requests to the primary
+   from the visitor browser.
+4. Verify `/snapshot.json` and private/unexpected URLs return not found, with no report assets in the
+   deployment. Exercise disabling the monitor and stale namespace records. Check actual monitoring
+   latency, request volume and cost; use the approved host status URL before considering a custom DNS
+   subdomain. DNS and public announcement are separate consent steps.
+5. After separate approval, configure an independent status hostname, keep the main application the
+   source of truth and measure availability. Do not publish impact aggregates until the distinct
+   disclosure and direct-file purge/revocation gates have been satisfied.

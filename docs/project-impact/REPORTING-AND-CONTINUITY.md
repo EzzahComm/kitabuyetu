@@ -20,7 +20,7 @@ Pass a short-lived Bearer token from the partner backend, never browser JS. Shar
 
 ## Independent read-only fallback
 
-See `ops/project-impact-fallback/README.md`. No app credentials, private cache, service worker, financial processing, paid service or host needed to run the shell locally. It only displays a separately approved, unexpired public artifact; status is unknown if verification is stale/missing. Independent hosting/domain and status producer are separate rollout gates; test the primary host being unavailable before making uptime claims. Do not use authenticated pages or partner snapshots as CDN copies.
+See `ops/project-impact-fallback/README.md`. No app credentials, private cache, service worker, financial processing, paid service or host needed to run the shell locally. The status-only candidate provides a bounded public GET monitor, a strictly allowlisted independent shell, and a disabled optional Worker/KV adapter for status refresh without repeated deployments. Status is unknown if verification is stale/missing. The separate optional impact snapshot shell must not be published until the disclosure and expiry gates below pass. Independent hosting/domain and status producer are separate rollout gates; test the primary host being unavailable before making uptime claims. Do not use authenticated pages or partner snapshots as CDN copies.
 
 ## Independent review: mandatory external-disclosure gates
 

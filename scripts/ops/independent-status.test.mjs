@@ -1,0 +1,256 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { collectPublicStatus, buildStatusBundle, ORIGIN, PUBLIC_FILES } from './independent-status.mjs';
+import {
+  statusOnlyFor,
+  STATUS_TTL_MS,
+  SERVICE_KEYS,
+} from '../../ops/project-impact-fallback/status-only/status-contract.mjs';
+import { renderStatusOnly, loadStatus } from '../../ops/project-impact-fallback/status-only/status.mjs';
+const now = Date.parse('2027-01-01T00:00:00.000Z');
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const html = (body, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html' } });
+const countyData = Array.from({ length: 47 }, (_, i) => ({
+  code: String(i + 1).padStart(3, '0'),
+  name: 'Synthetic county',
+}));
+function good(path) {
+  if (path === '/api/health') return json({ app: 'kitabuyetu', status: 'ok', timestamp: new Date(now).toISOString() });
+  if (path === '/') return html('<title>Kitabu Yetu | Hello</title>');
+  if (path === '/api/v1/jurisdictions/counties') return json({ data: countyData });
+  throw new Error('Unexpected path');
+}
+function monitor(handler = good) {
+  const calls = [];
+  const counts = new Map();
+  const wait = async () => {};
+  const fetcher = async (url, opts) => {
+    assert.equal(new URL(url).origin, ORIGIN);
+    assert.equal(opts.method, 'GET');
+    assert.equal(opts.credentials, 'omit');
+    assert.equal(opts.redirect, 'manual');
+    assert.equal(opts.headers.Authorization, undefined);
+    assert.equal(new URL(url).search, '');
+    const path = new URL(url).pathname;
+    assert(['/api/health', '/', '/api/v1/jurisdictions/counties'].includes(path));
+    const count = (counts.get(path) ?? 0) + 1;
+    counts.set(path, count);
+    calls.push(path);
+    return handler(path, count);
+  };
+  return { calls, collect: () => collectPublicStatus({ fetcher, now: () => now, wait }) };
+}
+
+test('healthy observation has only three public GETs and unverified services remain unknown', async () => {
+  const m = monitor();
+  const r = await m.collect();
+  assert.equal(m.calls.length, 3);
+  assert.deepEqual(r, {
+    schemaVersion: 2,
+    checkedAt: new Date(now).toISOString(),
+    state: 'operational',
+    services: {
+      web: 'operational',
+      publicData: 'operational',
+      reporting: 'unknown',
+      payments: 'unknown',
+      messaging: 'unknown',
+    },
+  });
+  assert.equal(statusOnlyFor(r, now).state, 'operational');
+});
+test('bounded repeat failures report observed web outage; no provider assertions', async () => {
+  const m = monitor((path) =>
+    path === '/api/v1/jurisdictions/counties' ? good(path) : html('secret raw error text', 503),
+  );
+  const r = await m.collect();
+  assert.equal(m.calls.length, 5);
+  assert.equal(r.state, 'outage');
+  assert.equal(r.services.web, 'outage');
+  assert.equal(r.services.publicData, 'operational');
+  assert.equal(r.services.payments, 'unknown');
+  assert(!JSON.stringify(r).includes('secret raw error text'));
+});
+test('a transient failure is degraded, and both repeats failing public data do not imply global outage', async () => {
+  const a = monitor((path, attempt) => (path === '/api/health' && attempt === 1 ? json({}, 502) : good(path)));
+  assert.equal((await a.collect()).state, 'degraded');
+  assert.equal(a.calls.length, 4);
+  const b = monitor((path) => (path.includes('counties') ? json({}, 500) : good(path)));
+  const r = await b.collect();
+  assert.equal(r.state, 'degraded');
+  assert.equal(r.services.publicData, 'outage');
+  assert.equal(r.services.reporting, 'unknown');
+});
+test('401, 429, redirect, invalid shape, stale health and oversized bodies are never healthy or outage claims', async () => {
+  for (const bad of [
+    () => json({}, 401),
+    () => json({}, 429),
+    () => new Response(null, { status: 302, headers: { Location: 'https://example.org' } }),
+    () => json({ arbitrary: 'malformed' }),
+    () => json({ app: 'kitabuyetu', status: 'ok', timestamp: '2026-12-31T00:00:00.000Z' }),
+    () => json({ huge: 'x'.repeat(600000) }),
+  ]) {
+    const m = monitor(() => bad());
+    const r = await m.collect();
+    assert.equal(r.state, 'unknown');
+    assert.equal(m.calls.length, 6);
+  }
+});
+test('all transport failures retry at most once and never include exception detail', async () => {
+  const m = monitor(() => {
+    throw new Error('private diagnostics');
+  });
+  const r = await m.collect();
+  assert.equal(m.calls.length, 6);
+  assert.equal(r.state, 'outage');
+  assert(!JSON.stringify(r).includes('private diagnostics'));
+});
+test('stale/future, unexpected fields, inconsistent state and unsupported provider claims fail closed', async () => {
+  const r = await monitor().collect();
+  for (const [bad, t] of [
+    [null, now],
+    [r, now - 1],
+    [r, now + STATUS_TTL_MS + 1],
+    [{ ...r, checkedAt: '2027-02-30T00:00:00.000Z' }, now],
+    [{ ...r, private: 'anything' }, now],
+    [{ ...r, state: 'outage' }, now],
+    [{ ...r, services: { ...r.services, payments: 'operational' } }, now],
+  ]) {
+    const validated = statusOnlyFor(bad, t);
+    assert.equal(validated.state, 'unknown');
+    assert(SERVICE_KEYS.every((k) => validated.services[k] === 'unknown'));
+  }
+});
+test('status-only bundle is a fresh exact allowlist; no snapshot or arbitrary source assets', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ky-status-check-'));
+  const dir = join(root, 'bundle');
+  try {
+    const r = await monitor().collect();
+    await buildStatusBundle(dir, r, now);
+    assert.deepEqual((await readdir(dir)).sort(), [...PUBLIC_FILES].sort());
+    assert.deepEqual(JSON.parse(await readFile(join(dir, 'status.json'), 'utf8')), r);
+    assert.match(await readFile(join(dir, '_headers'), 'utf8'), /\/status\.json\s+Cache-Control: no-store/);
+    await assert.rejects(buildStatusBundle(dir, r, now), { code: 'EEXIST' });
+    await assert.rejects(buildStatusBundle(join(root, 'stale'), r, now + STATUS_TTL_MS + 1));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+test('browser contract only loads bounded same-origin status and clears expired verdict without snapshot request', async () => {
+  const r = await monitor().collect();
+  const record = await loadStatus(async (url, opts) => {
+    assert.equal(url, './status.json');
+    assert.equal(opts.credentials, 'omit');
+    assert.equal(opts.cache, 'no-store');
+    assert.equal(opts.redirect, 'error');
+    return json(r);
+  });
+  assert.deepEqual(record, r);
+  assert.equal(await loadStatus(async () => json({ oversized: 'x'.repeat(5000) })), null);
+  assert.equal(await loadStatus(async () => new Response('missing', { status: 404 })), null);
+  const elements = Object.fromEntries(
+    ['status', 'status-time', ...SERVICE_KEYS.map((k) => 'service-' + k)].map((k) => [k, { textContent: '' }]),
+  );
+  const doc = { getElementById: (key) => elements[key] };
+  renderStatusOnly(doc, r, now);
+  assert.match(elements.status.textContent, /responded successfully/);
+  assert.equal(elements['service-payments'].textContent, 'Unknown');
+  renderStatusOnly(doc, r, now + STATUS_TTL_MS + 1);
+  assert.match(elements.status.textContent, /unknown/);
+  assert.equal(elements['status-time'].textContent, '');
+  assert.equal(elements['service-web'].textContent, 'Unknown');
+});
+
+test('optional independent Worker is disabled by default, only writes a bounded status key on schedule', async () => {
+  const { createStatusWorker } = await import('../../ops/project-impact-fallback/status-only/worker.mjs');
+  const record = await monitor().collect();
+  let clock = now,
+    calls = 0,
+    value = null,
+    writes = 0,
+    gets = 0;
+  const kv = {
+    async put(key, body, options) {
+      assert.equal(key, 'public-status-v2');
+      assert.equal(options.expirationTtl, 600);
+      assert(body.length < 4096);
+      writes++;
+      value = body;
+    },
+    async get(key, options) {
+      assert.equal(key, 'public-status-v2');
+      assert.equal(options.type, 'text');
+      gets++;
+      return value;
+    },
+  };
+  const worker = createStatusWorker({
+    collect: async () => {
+      calls++;
+      return record;
+    },
+    now: () => clock,
+  });
+  const event = { scheduledTime: now };
+  const off = { MONITOR_ENABLED: 'false', STATUS_KV: kv };
+  const on = { MONITOR_ENABLED: 'true', STATUS_KV: kv };
+  const url = 'https://independent-status.example/status.json';
+  await worker.scheduled(event, off);
+  assert.equal(calls, 0);
+  assert.equal((await worker.fetch(new Request(url), off)).status, 503);
+  assert.equal(gets, 0);
+  await worker.scheduled({ scheduledTime: now - 120001 }, on);
+  assert.equal(calls, 0);
+  await worker.scheduled(event, on);
+  assert.equal(calls, 1);
+  assert.equal(writes, 1);
+  const response = await worker.fetch(new Request(url), on);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), record);
+  assert.equal((await worker.fetch(new Request('https://independent-status.example/snapshot.json'), on)).status, 404);
+  assert.equal((await worker.fetch(new Request('https://independent-status.example/private'), on)).status, 404);
+  assert.equal((await worker.fetch(new Request(url, { method: 'POST' }), on)).status, 405);
+  assert.equal((await worker.fetch(new Request(url + '?raw=1'), on)).status, 503);
+  assert.equal(await (await worker.fetch(new Request(url, { method: 'HEAD' }), on)).text(), '');
+  assert.equal(writes, 1);
+  value = JSON.stringify({ ...record, hidden: 'private' });
+  const rejected = await worker.fetch(new Request(url), on);
+  assert.equal(rejected.status, 503);
+  assert(!(await rejected.text()).includes('private'));
+  value = JSON.stringify(record);
+  clock = now + STATUS_TTL_MS + 1;
+  assert.equal((await worker.fetch(new Request(url), on)).status, 503);
+  const failedStore = {
+    MONITOR_ENABLED: 'true',
+    STATUS_KV: {
+      get: async () => {
+        throw new Error('private store error');
+      },
+    },
+  };
+  assert.equal((await worker.fetch(new Request(url), failedStore)).status, 503);
+});
+
+test('Worker packaging omits live record, source code and all snapshot assets; example has no active cron', async () => {
+  const { buildWorkerPackage } = await import('./independent-status.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'ky-worker-package-'));
+  try {
+    const dest = join(root, 'worker');
+    await buildWorkerPackage(dest);
+    const files = await readdir(join(dest, 'public'));
+    assert.deepEqual(files.sort(), PUBLIC_FILES.filter((x) => x !== 'status.json').sort());
+    assert(!files.includes('collector.mjs') && !files.includes('worker.mjs'));
+    const config = await readFile(join(dest, 'wrangler.example.jsonc'), 'utf8');
+    assert.match(config, /"MONITOR_ENABLED": "false"/);
+    assert.match(config, /"crons": \[\]/);
+    assert.match(config, /"workers_dev": false/);
+    await assert.rejects(buildWorkerPackage(dest), { code: 'EEXIST' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

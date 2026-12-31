@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Kitabu Yetu | Independent service status</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./status.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <p class="badge">KITABU YETU · INDEPENDENT STATUS</p>
+      <h1>Service status</h1>
+      <p>
+        This read-only page is separate from the main application. It contains no project data, account details, login,
+        financial transactions or cached private records.
+      </p>
+      <section aria-labelledby="status-title">
+        <h2 id="status-title">Latest independent observation</h2>
+        <p id="status" role="status">Status unknown until a fresh validated observation is available.</p>
+        <p id="status-time"></p>
+        <dl class="service-list">
+          <div>
+            <dt>Public website and liveness</dt>
+            <dd id="service-web">Unknown</dd>
+          </div>
+          <div>
+            <dt>Public reference-data endpoint</dt>
+            <dd id="service-publicData">Unknown</dd>
+          </div>
+          <div>
+            <dt>Private project reporting</dt>
+            <dd id="service-reporting">Unknown</dd>
+          </div>
+          <div>
+            <dt>Payments</dt>
+            <dd id="service-payments">Unknown</dd>
+          </div>
+          <div>
+            <dt>Messaging</dt>
+            <dd id="service-messaging">Unknown</dd>
+          </div>
+        </dl>
+        <p class="muted">
+          Public reference data may be served from a cache. These checks do not verify database health, logged-in
+          reporting, payment settlement or delivery of messages. A failed check reflects the independent monitor's
+          observation, not proof of a worldwide outage.
+        </p>
+        <button id="refresh" type="button">Check latest status</button>
+      </section>
+      <section aria-labelledby="next-title">
+        <h2 id="next-title">If you cannot access Kitabu Yetu</h2>
+        <p>
+          Return to <a href="https://kitabuyetu.co.ke/">Kitabu Yetu</a> when reachable. Wait for server confirmation
+          before treating a report as submitted or a payment as completed. Do not retry an uncertain payment until the
+          original transaction is reconciled.
+        </p>
+      </section>
+      <noscript><p>JavaScript is disabled. The latest service status cannot be verified here.</p></noscript>
+    </main>
+  </body>
+</html>
