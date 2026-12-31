@@ -1,5 +1,7 @@
 import {
   buildImpactReport,
+  formatImpactDecimal,
+  impactSummaryDisplay,
   buildImpactRelease,
   ImpactReportRangeSchema,
   ImpactReleaseInputSchema,
@@ -50,6 +52,13 @@ const make = () =>
     at,
   );
 describe('Approved project impact reporting', () => {
+  it('preserves exact decimal digits and distinguishes non-additive observations from missing ones', () => {
+    const report = make();
+    expect(formatImpactDecimal('-9876543210123.4567')).toBe('-9,876,543,210,123.4567');
+    expect(impactSummaryDisplay(report.series[0])).toBe('1,000,000,000,000.0000');
+    expect(impactSummaryDisplay(report.series[2])).toBe('Period-by-period (no total)');
+    expect(impactSummaryDisplay(report.series[3])).toBe('Latest period missing');
+  });
   it('sums exact decimal data, separates versions, zero and missing', () => {
     const report = make();
     expect(report.series[0]).toMatchObject({ summary: '1000000000000.0000', observed: 2, missing: 1 });

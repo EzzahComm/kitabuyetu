@@ -135,15 +135,17 @@ interface BarSeriesChartProps {
   series: SeriesDef[];
   money?: boolean;
   stacked?: boolean;
+  /** Extra room for larger non-currency measurements. */
+  axisWidth?: number;
 }
 
-export function BarSeriesChartImpl({ data, xKey, series, money = true, stacked }: BarSeriesChartProps) {
+export function BarSeriesChartImpl({ data, xKey, series, money = true, stacked, axisWidth }: BarSeriesChartProps) {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} vertical={false} />
         <XAxis dataKey={xKey} {...axisProps} />
-        <YAxis {...axisProps} width={money ? 64 : 40} />
+        <YAxis {...axisProps} width={axisWidth ?? (money ? 64 : 40)} />
         <Tooltip cursor={{ fill: 'rgba(0,0,0,0.04)' }} content={<ChartTooltip money={money} />} />
         {series.length > 1 && <Legend wrapperStyle={{ fontSize: chartTheme.fontSize }} />}
         {series.map((s, i) => (

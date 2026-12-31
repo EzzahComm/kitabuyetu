@@ -11,13 +11,14 @@ import { api } from '@/lib/api/client';
 import { getErrorMessage } from '@/lib/utils';
 import {
   ImpactReportRangeSchema,
+  formatImpactDecimal,
+  impactSummaryDisplay,
   type ImpactReport,
   type ImpactRelease,
   type ImpactReleaseAction,
   type ImpactReportRange,
 } from '@/lib/groups/project-impact-report';
 
-const label = (v: string | null) => (v === null ? 'Not computable / missing' : v);
 const summaryLabel = (a: string) =>
   a === 'sum'
     ? 'Sum of observed periods'
@@ -181,6 +182,7 @@ export function ProjectImpactReport({
                   <BarSeriesChart
                     xKey="period"
                     money={false}
+                    axisWidth={88}
                     data={chart.observations.map((p) => ({
                       period: p.periodEnd,
                       value: p.value === null ? null : Number(p.value),
@@ -200,7 +202,7 @@ export function ProjectImpactReport({
                     </span>
                     <br />
                     <span className="text-xl font-semibold">
-                      {label(row.summary)} {row.summary !== null && row.indicator.unit}
+                      {impactSummaryDisplay(row)} {row.summary !== null && row.indicator.unit}
                     </span>
                     <br />
                     <span className="text-xs">
@@ -211,8 +213,8 @@ export function ProjectImpactReport({
                   <p className="mt-2 text-sm">{row.indicator.definition}</p>
                   {row.indicator.target !== null && (
                     <p className="text-sm">
-                      Configured target: {row.indicator.target} {row.indicator.unit} (compare only against the same
-                      reporting period).
+                      Configured target: {formatImpactDecimal(row.indicator.target)} {row.indicator.unit} (compare only
+                      against the same reporting period).
                     </p>
                   )}
                   <div className="mt-2 space-y-1">
@@ -224,7 +226,7 @@ export function ProjectImpactReport({
                         <span>
                           {point.periodStart} – {point.periodEnd}
                         </span>
-                        <span>{point.value ?? 'Missing'}</span>
+                        <span>{point.value === null ? 'Missing' : formatImpactDecimal(point.value)}</span>
                       </div>
                     ))}
                     {!row.observations.length && <p className="text-sm">No approved rows in this window.</p>}
@@ -341,8 +343,8 @@ export function ProjectImpactReport({
                     <ul className="text-sm list-disc pl-5">
                       {r.payload.indicators.map((i) => (
                         <li key={i.code + ':' + i.version}>
-                          {i.name} v{i.version}: {i.summary} {i.unit} ({i.aggregation}; {i.observed} observed,{' '}
-                          {i.missing} missing)
+                          {i.name} v{i.version}: {formatImpactDecimal(i.summary)} {i.unit} ({i.aggregation};{' '}
+                          {i.observed} observed, {i.missing} missing)
                         </li>
                       ))}
                     </ul>

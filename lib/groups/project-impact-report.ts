@@ -40,6 +40,21 @@ export interface ImpactReport {
   series: ImpactReportSeries[];
 }
 
+/** Display exact decimal strings without converting to floating point. */
+export function formatImpactDecimal(value: string): string {
+  const [whole, fraction] = value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction === undefined ? '' : '.' + fraction);
+}
+
+export function impactSummaryDisplay(series: ImpactReportSeries): string {
+  if (series.summary !== null) return formatImpactDecimal(series.summary);
+  if (!series.observations.length) return 'No approved observations';
+  if (series.indicator.aggregation === 'non_additive')
+    return series.observed ? 'Period-by-period (no total)' : 'All reported values missing';
+  if (series.indicator.aggregation === 'latest') return 'Latest period missing';
+  return 'All reported values missing';
+}
+
 // Exact fixed-point summation, never binary floating point for currency.
 // A latest indicator reports the actual last approved period, even if missing.
 function sumDecimal(values: string[]): string {
