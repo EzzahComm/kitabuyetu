@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-KE">
+<html lang="en-KE" data-live-content="off">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,8 +26,9 @@
         <p id="intro">A creative brand bringing fashion design, marketing and humanitarian work together.</p>
         <div class="actions"><a class="button dark" href="#collections">Explore collections <span aria-hidden="true">↗</span></a><a class="text-button" href="#impact">Discover our purpose</a></div>
       </div>
-      <div class="hero-picture"><img src="images/editorial.webp" alt="Illustrative fashion editorial featuring a tailored contemporary outfit" width="1600" height="900" fetchpriority="high"><span class="photo-caption">Editorial imagery · concept preview</span></div>
+      <div class="hero-picture"><img src="images/editorial.webp" srcset="images/editorial-640.webp 640w, images/editorial-960.webp 960w, images/editorial.webp 1600w" sizes="(max-width: 820px) 92vw, 53vw" alt="Illustrative fashion editorial featuring a tailored contemporary outfit" width="1600" height="900" fetchpriority="high"><span class="photo-caption">Editorial imagery · concept preview</span></div>
     </section>
+    <p class="feed-status" id="feed-status" role="status" hidden></p>
     <section class="pillars" aria-label="Three areas of work">
       <a href="#collections"><span class="pillar-title">Fashion &amp; design</span><span>Personal style and creative expression <b aria-hidden="true">↗</b></span></a>
       <a href="#services"><span class="pillar-title">Marketing</span><span>Brand stories and collaborations <b aria-hidden="true">↗</b></span></a>
@@ -36,6 +37,7 @@
     <section class="section" id="collections">
       <div class="section-heading"><div><p class="eyebrow">THE ATELIER</p><h2>Collections &amp; shop</h2></div><p>Discover fashion pieces, custom designs and the latest offerings.</p></div>
       <div id="catalogue" class="catalogue"><p class="empty">The collection is being curated. Approved products and prices will appear here once published.</p></div>
+      <button class="button live-button" type="button" data-live-load hidden>Check latest collections</button>
     </section>
     <section class="section services" id="services">
       <div class="section-heading"><div><p class="eyebrow">THE CREATIVE STUDIO</p><h2>Work with Jessy.</h2></div><p>Fashion and marketing meet to bring creative ideas to life.</p></div>
@@ -43,11 +45,11 @@
       <a class="text-button" href="#contact">Discuss a collaboration ↗</a>
     </section>
     <section class="impact" id="impact">
-      <div class="impact-image"><img src="images/community.webp" alt="Illustrative image of women collaborating in a creative skills workshop" width="1200" height="900" loading="lazy"><span class="photo-caption">Illustrative community imagery</span></div>
-      <div class="impact-copy"><p class="eyebrow">BEYOND FASHION</p><h2>Creativity can make a difference.</h2><p>Jessy Trends brings a humanitarian and philanthropic focus to her creative work. Explore verified community projects, partnerships and fundraising opportunities as they are published.</p><div id="campaign"><p class="muted">No approved fundraising campaign is published yet.</p></div></div>
+      <div class="impact-image"><img src="images/community.webp" srcset="images/community-640.webp 640w, images/community-960.webp 960w, images/community.webp 1200w" sizes="(max-width: 820px) 92vw, 46vw" alt="Illustrative image of women collaborating in a creative skills workshop" width="1200" height="900" loading="lazy"><span class="photo-caption">Illustrative community imagery</span></div>
+      <div class="impact-copy"><p class="eyebrow">BEYOND FASHION</p><h2>Creativity can make a difference.</h2><p>Jessy Trends brings a humanitarian and philanthropic focus to her creative work. Explore verified community projects, partnerships and fundraising opportunities as they are published.</p><div id="campaign"><p class="muted">No approved fundraising campaign is published yet.</p></div><button class="button live-button" type="button" data-live-load hidden>Check current campaigns</button></div>
     </section>
-    <section class="section" id="events"><div class="section-heading"><div><p class="eyebrow">WHAT'S ON</p><h2>Events &amp; workshops</h2></div><p>Discover upcoming fashion, marketing and community activities.</p></div><div id="event-list" class="event-list"><p class="empty">No approved events have been published yet.</p></div></section>
-    <section class="contact" id="contact"><p class="eyebrow">LET'S CONNECT</p><h2>Have something in mind?</h2><p>For custom designs, marketing collaborations, events or community partnerships.</p><div id="public-contact"><p>Contact details will be available after owner verification.</p></div></section>
+    <section class="section" id="events"><div class="section-heading"><div><p class="eyebrow">WHAT'S ON</p><h2>Events &amp; workshops</h2></div><p>Discover upcoming fashion, marketing and community activities.</p></div><div id="event-list" class="event-list"><p class="empty">No approved events have been published yet.</p></div><button class="button live-button" type="button" data-live-load hidden>Check latest events</button></section>
+    <section class="contact" id="contact"><p class="eyebrow">LET'S CONNECT</p><h2>Have something in mind?</h2><p>For custom designs, marketing collaborations, events or community partnerships.</p><div id="public-contact"><p>Contact details will be available after owner verification.</p></div><button class="button live-button" type="button" data-live-load hidden>Check current contact details</button></section>
   </main>
   <footer><a class="brand footer-brand" href="#home"><span>Jessy<span class="brand-accent">.</span></span><span class="brand-small">TRENDS</span></a><span>Fashion · Marketing · Social impact</span><a id="staff-login" href="https://www.kitabuyetu.co.ke/enterprise/login">Staff sign-in ↗</a><small>Powered by Kitabu Yetu · Website by Ezzahcomm</small></footer>
 </body>

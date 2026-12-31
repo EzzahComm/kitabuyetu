@@ -257,10 +257,13 @@ it('serves only explicitly pinned external public content and revokes it on unpu
   const a = await setup(),
     b = await setup();
   const original = process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
-  const read = () =>
-    externalGet(new Request(`https://www.kitabuyetu.co.ke/api/public/enterprise-sites/${host}`), {
-      params: Promise.resolve({ hostname: host }),
-    });
+  const read = (origin?: string) =>
+    externalGet(
+      new Request(`https://www.kitabuyetu.co.ke/api/public/enterprise-sites/${host}`, {
+        headers: origin ? { Origin: origin } : {},
+      }),
+      { params: Promise.resolve({ hostname: host }) },
+    );
   try {
     process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = '';
     expect((await read()).status).toBe(404);
@@ -280,9 +283,14 @@ it('serves only explicitly pinned external public content and revokes it on unpu
     await siteSettings(a, { organizationId: a.organizationId, revision: 0, action: 'save', site });
     expect((await read()).status).toBe(404);
     await siteSettings(a, { organizationId: a.organizationId, revision: 1, action: 'publish', site });
-    const response = await read();
+    const response = await read(`https://${host}`);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(`https://${host}`);
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+    expect(response.headers.get('Vary')).toContain('Origin');
+    expect((await read('https://different.example.org')).headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect((await read()).headers.get('Access-Control-Allow-Origin')).toBeNull();
     const payload = await response.json();
     expect(payload).toEqual({ hostname: host, brand: { name: expect.any(String) }, site });
     expect(JSON.stringify(payload)).not.toContain(a.organizationId);
@@ -302,7 +310,9 @@ it('serves only explicitly pinned external public content and revokes it on unpu
     expect((await read()).status).toBe(404);
     await rawQuery('UPDATE enterprise_domains SET verified_at=now() WHERE organization_id=$1', [a.organizationId]);
     await siteSettings(a, { organizationId: a.organizationId, revision: 3, action: 'unpublish' });
-    expect((await read()).status).toBe(404);
+    const unpublished = await read(`https://${host}`);
+    expect(unpublished.status).toBe(404);
+    expect(unpublished.headers.get('Access-Control-Allow-Origin')).toBeNull();
   } finally {
     if (original === undefined) delete process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
     else process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = original;

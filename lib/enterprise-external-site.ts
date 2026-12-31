@@ -19,3 +19,10 @@ export function externalSiteOrganization(
   const [name, id, extra] = matches[0];
   return name === host && extra === undefined && UUID.test(id ?? '') ? id.toLowerCase() : null;
 }
+
+/** A CORS response is allowed only for the exact HTTPS origin of a verified,
+ * published website. Call only after the public entry and owner pin are checked. */
+export function externalSiteCorsOrigin(hostname: string, origin: string | null): string | null {
+  const host = domainName(hostname);
+  return host === hostname && origin === `https://${hostname}` ? origin : null;
+}
