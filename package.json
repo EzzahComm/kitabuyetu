@@ -126,7 +126,7 @@
     "htmlparser2": {
       "domutils": "4.1.2"
     },
-    "glob@13": "14.0.9"
+    "glob@13 || 14": "15.0.20"
   },
   "resolutions": {
     "follow-redirects": "1.16.2",
