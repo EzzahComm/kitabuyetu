@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -40,6 +41,13 @@ function Projects({ groupId, canEdit }: { groupId: string; canEdit: boolean }) {
   const query = useQuery({
     queryKey: [...key, page],
     queryFn: () => api.get<{ items: GroupProject[]; hasNext: boolean }>(`/projects?page=${page}`),
+  });
+  const impactCapability = useQuery({
+    queryKey: ['project-impact-available', groupId],
+    queryFn: () => api.get<{ enabled: boolean }>('/projects/impact'),
+    enabled: canEdit,
+    retry: false,
+    staleTime: 30000,
   });
   const save = useMutation({
     mutationFn: (input: GroupProjectInput) =>
@@ -120,6 +128,11 @@ function Projects({ groupId, canEdit }: { groupId: string; canEdit: boolean }) {
                 <dt>Status</dt>
                 <dd>{PROJECT_STATUS_LABELS[item.status]}</dd>
               </dl>
+              {canEdit && impactCapability.data?.enabled && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={'/projects/' + item.id + '/impact'}>Project Impact</Link>
+                </Button>
+              )}
               {canEdit && (
                 <Button
                   aria-label={`Edit ${item.name}`}

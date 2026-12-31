@@ -83,6 +83,18 @@ DO $website_grants$ BEGIN
   END IF;
 END $website_grants$;
 
+-- Project Impact imports and definitions are append-only. Re-provisioning
+-- must not restore the blanket UPDATE/DELETE permissions after migration 277.
+DO $impact_grants$ BEGIN
+  IF to_regclass('public.project_impact_imports') IS NOT NULL THEN
+    REVOKE ALL ON public.project_impact_indicators, public.project_impact_imports,
+      public.project_impact_values, public.project_impact_locations FROM app_tenant;
+    GRANT SELECT, INSERT ON public.project_impact_indicators, public.project_impact_imports,
+      public.project_impact_values, public.project_impact_locations TO app_tenant;
+    GRANT UPDATE(status,reviewed_by,reviewed_at) ON public.project_impact_imports TO app_tenant;
+  END IF;
+END $impact_grants$;
+
 -- 4. Functions — includes the RLS helper functions policies call
 --    (app_current_group_id(), is_super_admin(), etc.) and SECURITY DEFINER
 --    RPCs genuinely reachable from a real tenant context (e.g.
