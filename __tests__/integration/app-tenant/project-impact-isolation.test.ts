@@ -2,6 +2,7 @@
 import { withDb, type TenantContext } from '@/lib/db';
 import { projectImpactService, projectImpactEnabled } from '@/lib/services/project-impact.service';
 import type { ImpactImportInput } from '@/lib/groups/project-impact';
+import { IMPACT_TEMPLATES } from '@/lib/groups/project-impact-templates';
 import { readImpactReport } from '@/lib/services/project-impact-report.service';
 import { projectImpactReleaseService } from '@/lib/services/project-impact-release.service';
 import { readEnterpriseImpactRelease } from '@/lib/enterprise-integration/impact';
@@ -143,6 +144,69 @@ describe('Project Impact isolated tenant pilot', () => {
     } finally {
       await rawQuery("UPDATE feature_flags SET applies_to='group' WHERE key='project_impact'");
     }
+  });
+  it('onboards two template types atomically, safely retries, and leaves observations and targets blank', async () => {
+    const create = async (ctx: TenantContext) =>
+      (
+        await rawQuery<{ id: string }>('INSERT INTO group_projects(group_id,name) VALUES ($1,$2) RETURNING id', [
+          ctx.groupId,
+          'Synthetic onboarding',
+        ])
+      )[0].id;
+    const wein = await create(a),
+      water = await create(a),
+      conflict = await create(a);
+    await expect(projectImpactService.applyTemplate(b, wein, 'wein', 1)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectImpactService.applyTemplate(member, wein, 'wein', 1)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await expect(projectImpactService.applyTemplate(a, wein, 'wein', 2)).rejects.toMatchObject({ statusCode: 422 });
+    const results = await Promise.all([
+      projectImpactService.applyTemplate(a, wein, 'wein', 1),
+      projectImpactService.applyTemplate(a, wein, 'wein', 1),
+    ]);
+    expect(results.map((result) => result.createdCount).sort()).toEqual([0, 6]);
+    expect(results.map((result) => result.replayed).sort()).toEqual([false, true]);
+    // Partial adoption reuses matching immutable definitions.
+    await projectImpactService.createIndicator(a, water, IMPACT_TEMPLATES[1].definitions[0]);
+    expect(await projectImpactService.applyTemplate(a, water, 'water', 1)).toMatchObject({
+      createdCount: 5,
+      existingCount: 1,
+    });
+    for (const project of [wein, water]) {
+      const page = await projectImpactService.page(a, project, 1);
+      expect(page.indicators).toHaveLength(6);
+      expect(page.indicators.every((i) => i.target === null)).toBe(true);
+      expect(page.imports).toEqual([]);
+      expect(page.values).toEqual([]);
+      expect(page.locations).toEqual([]);
+      expect((await readImpactReport(a, project, { from: '2026-01-01', to: '2026-12-31' })).included).toBe(0);
+    }
+    await projectImpactService.createIndicator(a, conflict, {
+      ...IMPACT_TEMPLATES[0].definitions[1],
+      definition: 'Different verified definition',
+    });
+    await expect(projectImpactService.applyTemplate(a, conflict, 'wein', 1)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await projectImpactService.page(a, conflict, 1)).indicators).toHaveLength(1);
+    await rawQuery("UPDATE feature_flags SET enabled=false WHERE key='project_impact'");
+    try {
+      await expect(projectImpactService.applyTemplate(a, wein, 'wein', 1)).rejects.toMatchObject({ statusCode: 403 });
+    } finally {
+      await rawQuery("UPDATE feature_flags SET enabled=true WHERE key='project_impact'");
+    }
+    expect(
+      (
+        await rawQuery<{ n: number }>(
+          "SELECT count(*)::int AS n FROM audit_logs WHERE group_id=$1 AND action='project_impact.template_applied' AND resource_id=$2",
+          [a.groupId, wein],
+        )
+      )[0].n,
+    ).toBe(1);
+    expect(
+      (
+        await rawQuery<{ n: number }>('SELECT count(*)::int AS n FROM journal_entries WHERE group_id=$1', [a.groupId])
+      )[0].n,
+    ).toBe(0);
   });
   it('stages, replays, reviews independently, and refuses duplicates or cross-tenant access', async () => {
     const indicator = await projectImpactService.createIndicator(a, projectA, definition);

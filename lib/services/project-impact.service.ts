@@ -16,6 +16,7 @@ import {
 } from '@/lib/groups/project-impact';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/utils/errors';
 import { isFeatureEnabled } from './feature-flags.service';
+import { getImpactTemplate, planImpactTemplate, type ImpactTemplate } from '@/lib/groups/project-impact-templates';
 
 const PAGE_SIZE = 15;
 const MAX_INDICATORS = 100;
@@ -101,6 +102,35 @@ export async function auditProjectImpact(
   );
 }
 
+async function insertImpactIndicator(db: PoolClient, ctx: TenantContext, projectId: string, i: ImpactIndicatorInput) {
+  const {
+    rows: [created],
+  } = await db.query<ImpactIndicator>(
+    'INSERT INTO project_impact_indicators(group_id,project_id,code,version,name,definition,unit,cadence,aggregation,target,owner_label,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ' +
+      indicatorFields,
+    [
+      ctx.groupId,
+      projectId,
+      i.code,
+      i.version,
+      i.name,
+      i.definition,
+      i.unit,
+      i.cadence,
+      i.aggregation,
+      i.target,
+      i.ownerLabel,
+      ctx.userId,
+    ],
+  );
+  await auditProjectImpact(db, ctx, 'indicator_created', created.id, {
+    projectId,
+    code: i.code,
+    version: i.version,
+  });
+  return created;
+}
+
 export const projectImpactService = {
   async page(ctx: TenantContext, projectId: string, page: number, selectedId?: string): Promise<ImpactPage> {
     if (!Number.isInteger(page) || page < 1 || page > 100) throw new ValidationError('Invalid import page.');
@@ -173,32 +203,45 @@ export const projectImpactService = {
         [ctx.groupId, projectId],
       );
       if (count.n >= MAX_INDICATORS) throw new ValidationError('Pilot indicator limit reached.');
-      const {
-        rows: [created],
-      } = await db.query<ImpactIndicator>(
-        'INSERT INTO project_impact_indicators(group_id,project_id,code,version,name,definition,unit,cadence,aggregation,target,owner_label,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ' +
-          indicatorFields,
-        [
-          ctx.groupId,
-          projectId,
-          i.code,
-          i.version,
-          i.name,
-          i.definition,
-          i.unit,
-          i.cadence,
-          i.aggregation,
-          i.target,
-          i.ownerLabel,
-          ctx.userId,
-        ],
+      return insertImpactIndicator(db, ctx, projectId, i);
+    });
+  },
+  async applyTemplate(ctx: TenantContext, projectId: string, templateId: ImpactTemplate['id'], version: number) {
+    const template = getImpactTemplate(templateId, version);
+    if (!template) throw new ValidationError('Unknown project template version.');
+    // Parse every catalog definition before any writes. Project lock serializes
+    // competing template/manual definition writes; conflict rolls back all inserts.
+    const definitions = template.definitions.map((definition) => ImpactIndicatorSchema.parse(definition));
+    return withTransaction(ctx, async (db) => {
+      await projectImpactAccess(db, ctx, projectId, true);
+      const { rows: existing } = await db.query<ImpactIndicator>(
+        'SELECT ' + indicatorFields + ' FROM project_impact_indicators WHERE group_id=$1 AND project_id=$2',
+        [ctx.groupId, projectId],
       );
-      await auditProjectImpact(db, ctx, 'indicator_created', created.id, {
-        projectId,
-        code: i.code,
-        version: i.version,
-      });
-      return created;
+      const plan = planImpactTemplate({ ...template, definitions }, existing);
+      if (plan.some((row) => row.status === 'conflict'))
+        throw new ConflictError(
+          'An existing definition differs from the template or uses a newer version. Resolve the conflict without overwriting existing definitions.',
+        );
+      const missing = plan.filter((row) => row.status === 'missing');
+      if (existing.length + missing.length > MAX_INDICATORS)
+        throw new ValidationError('Pilot indicator limit reached.');
+      for (const row of missing) await insertImpactIndicator(db, ctx, projectId, row.definition);
+      if (missing.length)
+        await auditProjectImpact(db, ctx, 'template_applied', projectId, {
+          projectId,
+          templateId,
+          templateVersion: version,
+          createdCount: missing.length,
+          existingCount: plan.length - missing.length,
+        });
+      return {
+        templateId,
+        templateVersion: version,
+        createdCount: missing.length,
+        existingCount: plan.length - missing.length,
+        replayed: missing.length === 0,
+      };
     });
   },
   async stage(ctx: TenantContext, projectId: string, input: ImpactImportInput) {
