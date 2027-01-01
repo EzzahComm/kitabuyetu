@@ -20,6 +20,7 @@ import {
   Receipt,
   ClipboardList,
   Link2,
+  Contact,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/context';
 import { PortalMark, accent, portalTheme } from '@/components/enterprise/brand';
@@ -60,6 +61,7 @@ const NAV: PortalNavSection[] = [
     title: 'Operations',
     items: [
       { href: '/enterprise/members', label: 'Members', icon: Users2 },
+      { href: '/enterprise/relationships', label: 'Client relationships · Premium+', icon: Contact },
       { href: '/enterprise/groups', label: 'Groups', icon: Link2 },
       // Recruitment/membership programs (migration 206) — groups apply or
       // are invited. Unrelated to Funding Portal's own "programs"
