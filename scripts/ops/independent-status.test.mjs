@@ -254,3 +254,123 @@ test('Worker packaging omits live record, source code and all snapshot assets; e
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('Pages reader only reads sanitized KV status; no collector, writes or snapshot routes', async () => {
+  const { createPagesStatusHandler } = await import('../../ops/project-impact-fallback/status-only/pages/read.mjs');
+  const record = await monitor().collect();
+  let reads = 0;
+  let value = JSON.stringify(record);
+  const read = createPagesStatusHandler({ now: () => now });
+  const env = {
+    MONITOR_ENABLED: 'true',
+    STATUS_KV: {
+      get: async (key) => {
+        assert.equal(key, 'public-status-v2');
+        reads++;
+        return value;
+      },
+      put: () => {
+        throw new Error('A public reader must not write');
+      },
+    },
+    ASSETS: {
+      fetch: () => {
+        throw new Error('No arbitrary asset forwarding');
+      },
+    },
+  };
+  const request = (path, method = 'GET', overrides = {}) =>
+    read({ request: new Request('https://status.example' + path, { method }), env: { ...env, ...overrides } });
+  assert.equal((await request('/status.json', 'GET', { MONITOR_ENABLED: 'false' })).status, 503);
+  assert.equal(reads, 0);
+  const valid = await request('/status.json');
+  assert.equal(valid.status, 200);
+  assert.equal(valid.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await valid.json(), record);
+  assert.equal((await request('/snapshot.json')).status, 404);
+  assert.equal((await request('/private')).status, 404);
+  assert.equal((await request('/status.json', 'POST')).status, 405);
+  assert.equal((await request('/status.json?raw=1')).status, 503);
+  assert.equal(reads, 1);
+  value = JSON.stringify({ ...record, private: 'hidden' });
+  const invalid = await request('/status.json');
+  assert.equal(invalid.status, 503);
+  assert(!(await invalid.text()).includes('hidden'));
+  assert.equal(await (await request('/status.json', 'HEAD')).text(), '');
+});
+
+test('Pages monitor is scheduled-only and has no public read surface', async () => {
+  const { createScheduledMonitor } = await import('../../ops/project-impact-fallback/status-only/pages/monitor.mjs');
+  const record = await monitor().collect();
+  let writes = 0;
+  let collects = 0;
+  const worker = createScheduledMonitor({
+    now: () => now,
+    collect: async () => {
+      collects++;
+      return record;
+    },
+  });
+  const env = {
+    MONITOR_ENABLED: 'true',
+    STATUS_KV: {
+      put: async (key, body, options) => {
+        assert.equal(key, 'public-status-v2');
+        assert.deepEqual(JSON.parse(body), record);
+        assert.equal(options.expirationTtl, 600);
+        writes++;
+      },
+      get: () => {
+        throw new Error('Monitor must not read for public requests');
+      },
+    },
+  };
+  assert.equal((await worker.fetch(new Request('https://monitor.example/status.json'), env)).status, 404);
+  assert.equal((await worker.fetch(new Request('https://monitor.example/', { method: 'POST' }), env)).status, 404);
+  await worker.scheduled({ scheduledTime: now }, { ...env, MONITOR_ENABLED: 'false' });
+  assert.equal(collects, 0);
+  assert.equal(writes, 0);
+  await worker.scheduled({ scheduledTime: now }, env);
+  assert.equal(collects, 1);
+  assert.equal(writes, 1);
+});
+
+test('external-DNS Pages package includes exact public shell, restricted route and disabled separate monitor', async () => {
+  const { buildPagesPackage } = await import('./independent-status.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'ky-pages-package-'));
+  const out = join(root, 'bundle');
+  try {
+    await buildPagesPackage(out);
+    const publicFiles = await readdir(join(out, 'pages', 'public'));
+    assert.deepEqual(
+      publicFiles.sort(),
+      [...PUBLIC_FILES.filter((file) => file !== 'status.json'), '404.html', '_routes.json'].sort(),
+    );
+    const jsonFile = async (file) => JSON.parse(await readFile(join(out, file), 'utf8'));
+    assert.deepEqual(await jsonFile('pages/public/_routes.json'), {
+      version: 1,
+      include: ['/status.json'],
+      exclude: [],
+    });
+    assert.match(await readFile(join(out, 'pages/public/404.html'), 'utf8'), /public status information only/);
+    const pages = await jsonFile('pages/wrangler.example.json');
+    const worker = await jsonFile('monitor/wrangler.example.json');
+    for (const config of [pages, worker]) {
+      assert.equal(config.vars.MONITOR_ENABLED, 'false');
+      assert.equal(config.kv_namespaces[0].id, 'REPLACE_WITH_APPROVED_STATUS_KV_ID');
+      assert(!config.routes);
+    }
+    assert.equal(pages.pages_build_output_dir, './public');
+    assert.equal(worker.workers_dev, false);
+    assert.equal(worker.preview_urls, false);
+    assert.deepEqual(worker.triggers.crons, []);
+    assert.deepEqual(await readdir(join(out, 'pages', 'functions')), ['status.json.js']);
+    assert.match(
+      await readFile(join(out, 'pages/functions/status.json.js'), 'utf8'),
+      /export \{ onRequest \} from '..\/lib\/pages\/read.mjs'/,
+    );
+    await assert.rejects(buildPagesPackage(out), { code: 'EEXIST' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

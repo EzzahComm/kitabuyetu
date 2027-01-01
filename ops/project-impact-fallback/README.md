@@ -88,3 +88,60 @@ a guarantee of free hosting.
 5. After separate approval, configure an independent status hostname, keep the main application the
    source of truth and measure availability. Do not publish impact aggregates until the distinct
    disclosure and direct-file purge/revocation gates have been satisfied.
+
+### Custom status subdomain with external DNS (alternative Pages package)
+
+For the existing Vercel-managed `kitabuyetu.co.ke` DNS zone, do not change the apex,
+nameservers, email, wildcard or unrelated records just to use a separate status host.
+A Workers custom domain requires a Cloudflare zone; a Cloudflare Pages custom
+**subdomain** can instead use an external DNS provider's CNAME. The portable
+Pages package reuses the status-only contract, shell, and collector:
+
+```sh
+node scripts/ops/independent-status.mjs --pages-package dist/status-only-pages-unique
+```
+
+This creates two **disabled** examples:
+
+- `pages/`: static public shell, `404.html`, and an exact `_routes.json` include
+  for `/status.json`. Only that endpoint invokes the read-only Pages Function,
+  which validates the one dedicated KV key using the existing Worker reader.
+  Neither collector nor private project artifacts are in the public asset directory.
+- `monitor/`: a separate scheduled Worker with no public route, preview, assets
+  or HTTP read endpoint. It reuses the existing bounded collector and writes only
+  the same dedicated status key on an authorized schedule. No cron is configured
+  in the example.
+
+See [Pages external-DNS custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/),
+[Pages Functions routing](https://developers.cloudflare.com/pages/functions/routing/),
+[Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/)
+and [KV pricing](https://developers.cloudflare.com/kv/platform/pricing/). The
+current Free tier's quota is account-wide. The five-minute collector uses 288 KV
+writes/day; public readers use at most one KV read for each valid request.
+Static shell requests do not need to invoke a Function. No new paid service is
+authorized by this example, and quotas must be verified against the actual account.
+
+On an explicitly authorized account, prepare the two projects against the same
+new status-only KV namespace, keeping example flags off, no cron, no public monitor
+route, no access tokens or real namespace IDs in source control. Verify the
+Pages preview hostname and direct status response first. Then separately
+authorize/enable the bounded schedule and check the full launch checklist above.
+Choose the Pages failure policy so static informational assets remain available
+if Function quota is exhausted; there is no static status.json, so readers
+show unknown instead of stale healthy. Prove that behavior and verify the
+404 response for snapshot/private paths on the actual host. Retain the provider's
+independent Pages hostname for users if the main domain's DNS itself is unavailable.
+
+Only after the independent status site is verified, add
+`status.kitabuyetu.co.ke` through the Pages custom-domain flow, then its exact
+provided target as a CNAME in Vercel DNS. Do not guess the target or assign it
+as an alias of the primary application. Preserve all other records, check for
+hostname conflicts, verify DNS and HTTPS before advertising the URL. No custom
+domain has been assigned by this package.
+
+Keep `impact.kitabuyetu.co.ke` separate and unpublished until the project
+owner authorizes the disclosures, reviewed snapshots, expiry and removal/purge
+tests. A public informational landing screen with no project data can be
+considered separately; private access stays on the existing authenticated
+Project Impact flow. The approved scoped partner API remains on the existing
+Kitabu Yetu API, not on the status host.
