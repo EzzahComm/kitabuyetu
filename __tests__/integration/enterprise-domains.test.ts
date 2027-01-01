@@ -295,6 +295,16 @@ it('serves only explicitly pinned external public content and revokes it on unpu
     expect(response.headers.get('Vary')).toContain('Origin');
     expect((await read('https://different.example.org')).headers.get('Access-Control-Allow-Origin')).toBeNull();
     expect((await read()).headers.get('Access-Control-Allow-Origin')).toBeNull();
+    // The external site stays on its own host; generic custom-host routing can
+    // remain disabled without affecting its pinned and verified public feed.
+    delete process.env.ENTERPRISE_PLATFORM_HOSTS;
+    expect(await publicEntry(host)).toBeNull();
+    expect(await publicEntry(host, b.organizationId)).toBeNull();
+    expect(await publicBrand(host)).toMatchObject({ name: expect.any(String) });
+    const independent = await read(`https://${host}`);
+    expect(independent.status).toBe(200);
+    expect(independent.headers.get('Access-Control-Allow-Origin')).toBe(`https://${host}`);
+    expect(await independent.json()).toEqual(await response.clone().json());
     const payload = await response.json();
     expect(payload).toEqual({ hostname: host, brand: { name: expect.any(String) }, site });
     expect(JSON.stringify(payload)).not.toContain(a.organizationId);
@@ -307,6 +317,7 @@ it('serves only explicitly pinned external public content and revokes it on unpu
     expect((await (await read()).json()).site.headline).toBe('Approved');
     process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = `${host}=${b.organizationId}`;
     expect((await read()).status).toBe(404);
+    expect(await publicBrand(host)).toBeNull();
     process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = `${host}=${a.organizationId}`;
     await rawQuery("UPDATE enterprise_domains SET verified_at=now()-interval '91 days' WHERE organization_id=$1", [
       a.organizationId,
