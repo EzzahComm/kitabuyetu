@@ -295,6 +295,15 @@ it('serves only explicitly pinned external public content and revokes it on unpu
     expect(response.headers.get('Vary')).toContain('Origin');
     expect((await read('https://different.example.org')).headers.get('Access-Control-Allow-Origin')).toBeNull();
     expect((await read()).headers.get('Access-Control-Allow-Origin')).toBeNull();
+    // The external site stays on its own host; generic custom-host routing can
+    // remain disabled without affecting its pinned and verified public feed.
+    delete process.env.ENTERPRISE_PLATFORM_HOSTS;
+    expect(await publicBrand(host)).toBeNull();
+    expect(await publicEntry(host, b.organizationId)).toBeNull();
+    const independent = await read(`https://${host}`);
+    expect(independent.status).toBe(200);
+    expect(independent.headers.get('Access-Control-Allow-Origin')).toBe(`https://${host}`);
+    expect(await independent.json()).toEqual(await response.clone().json());
     const payload = await response.json();
     expect(payload).toEqual({ hostname: host, brand: { name: expect.any(String) }, site });
     expect(JSON.stringify(payload)).not.toContain(a.organizationId);
