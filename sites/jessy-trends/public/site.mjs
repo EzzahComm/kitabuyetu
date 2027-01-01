@@ -114,4 +114,83 @@ function configureLiveMode() {
     announce(unavailable);
   });
 }
-configureLiveMode();
+
+// Keep all navigation visible without JS. Enhance only after the handler exists.
+export function configureNavigation() {
+  const header = document.querySelector('.site-header');
+  const toggle = header?.querySelector('.menu-toggle');
+  const nav = get('main-navigation');
+  if (!header || !toggle || !nav || !window.matchMedia) return;
+  const mobile = window.matchMedia('(max-width: 820px)');
+  const links = Array.from(nav.querySelectorAll('a[href^="#"]'));
+  const pairs = links.map(link => [link, get(link.getAttribute('href').slice(1))]);
+  const setMenu = open => {
+    toggle.setAttribute('aria-expanded', String(open));
+    nav.hidden = mobile.matches && !open;
+    toggle.hidden = !mobile.matches;
+  };
+  toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
+  header.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && mobile.matches && toggle.getAttribute('aria-expanded') === 'true') {
+      setMenu(false);
+      toggle.focus();
+    }
+  });
+  for (const [anchor, target] of pairs) anchor.addEventListener('click', () => {
+    if (mobile.matches) {
+      setMenu(false);
+      target?.focus({ preventScroll: true });
+    }
+  });
+  const syncViewport = () => {
+    const focusWasInMenu = nav.contains(document.activeElement);
+    setMenu(false);
+    if (mobile.matches && focusWasInMenu) toggle.focus();
+  };
+  if (mobile.addEventListener) mobile.addEventListener('change', syncViewport);
+  else mobile.addListener?.(syncViewport);
+  header.dataset.menuEnhanced = '';
+  syncViewport();
+
+  // A passive, frame-coalesced scroll handler for the current section; no
+  // observers or listeners touch the backend.
+  let pendingFrame = false;
+  const update = () => {
+    pendingFrame = false;
+    header.classList.toggle('is-scrolled', window.scrollY > 32);
+    const offset = header.getBoundingClientRect().bottom + 32;
+    let active = null;
+    for (const [anchor, target] of pairs) {
+      if (target) {
+        const bounds = target.getBoundingClientRect();
+        if (bounds.top <= offset && bounds.bottom > offset) active = anchor;
+      }
+    }
+    for (const [anchor] of pairs) {
+      if (anchor === active) anchor.setAttribute('aria-current', 'location');
+      else anchor.removeAttribute('aria-current');
+    }
+  };
+  window.addEventListener('scroll', () => {
+    if (!pendingFrame) { pendingFrame = true; window.requestAnimationFrame(update); }
+  }, { passive: true });
+  update();
+}
+
+export function configureEditorialMotion() {
+  if (!window.IntersectionObserver || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const observer = new window.IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      entry.target.classList.add('reveal-in');
+      observer.unobserve(entry.target);
+    }
+  }, { threshold: .12 });
+  // Content never starts hidden. If JS or the observer is unavailable, the
+  // original document remains entirely visible and navigable.
+  for (const section of document.querySelectorAll('[data-reveal]')) observer.observe(section);
+}
+if (typeof document !== 'undefined') {
+  configureLiveMode();
+  configureNavigation();
+  configureEditorialMotion();
+}

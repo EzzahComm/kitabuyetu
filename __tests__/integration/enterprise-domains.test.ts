@@ -1,3 +1,4 @@
+import { POST as externalPost, GET as externalGet } from '@/app/api/admin/organizations/[id]/site/route';
 import { POST as postSite, GET as getSite } from '@/app/api/admin/organization/site/route';
 import { siteSettings } from '@/lib/services/enterprise-sites';
 import type { Site } from '@/lib/enterprise-site';
@@ -15,6 +16,7 @@ import { backofficeHeaders, buildRequest } from './helpers/request';
 const host = 'portal.example.org';
 const prior = process.env.ENTERPRISE_PLATFORM_HOSTS;
 const priorManaged = process.env.ENTERPRISE_MANAGED_DOMAIN;
+const priorExternal = process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
 beforeEach(async () => {
   await resetDatabase();
   process.env.ENTERPRISE_PLATFORM_HOSTS = 'www.kitabuyetu.co.ke';
@@ -23,6 +25,8 @@ afterEach(async () => {
   jest.restoreAllMocks();
   if (prior === undefined) delete process.env.ENTERPRISE_PLATFORM_HOSTS;
   else process.env.ENTERPRISE_PLATFORM_HOSTS = prior;
+  if (priorExternal === undefined) delete process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
+  else process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = priorExternal;
   if (priorManaged === undefined) delete process.env.ENTERPRISE_MANAGED_DOMAIN;
   else process.env.ENTERPRISE_MANAGED_DOMAIN = priorManaged;
   await resetDatabase();
@@ -317,4 +321,41 @@ it('serves only explicitly pinned external public content and revokes it on unpu
     if (original === undefined) delete process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS;
     else process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = original;
   }
+});
+
+it('permits an actual super-admin to prepare only an explicitly pinned external CMS and domain', async () => {
+  const a = await setup(),
+    b = await setup();
+  process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS = host + '=' + a.organizationId;
+  const scope = (id: string) => ({ params: Promise.resolve({ id }) });
+  const admin = backofficeHeaders({ userId: b.userId, platformRole: 'super_admin' });
+  const path = '/api/admin/organizations/' + a.organizationId;
+  const read = (headers = admin) => buildRequest(path + '/site', { headers });
+  const send = (body: object) =>
+    externalPost(buildRequest(path + '/site', { method: 'POST', headers: admin, body }), scope(a.organizationId));
+  const domain = (body: object) =>
+    adminPost(buildRequest(path + '/domains', { method: 'POST', headers: admin, body }), scope(a.organizationId));
+  expect((await externalGet(read(), scope(a.organizationId))).status).toBe(403);
+  await rawQuery("UPDATE members SET platform_role='super_admin' WHERE id=$1", [b.userId]);
+  expect((await externalGet(read(), scope(b.organizationId))).status).toBe(403);
+  expect(
+    (
+      await externalGet(
+        read({ ...admin, 'x-organization-id': b.organizationId, 'x-organization-locked': 'true' }),
+        scope(a.organizationId),
+      )
+    ).status,
+  ).toBe(403);
+  expect((await domain({ action: 'request', hostname: 'wrong.example.org' })).status).toBe(403);
+  expect((await domain({ action: 'request', hostname: host })).status).toBe(200);
+  expect((await externalGet(read(), scope(a.organizationId))).status).toBe(200);
+  const site = { headline: 'Welcome', intro: '', layout: 'cards', events: [], campaign: '' };
+  expect((await send({ action: 'save', organizationId: b.organizationId, revision: 0, site })).status).toBe(403);
+  expect((await send({ action: 'save', organizationId: a.organizationId, revision: 0, site })).status).toBe(200);
+  expect((await send({ action: 'save', organizationId: a.organizationId, revision: 0, site })).status).toBe(409);
+  expect((await siteSettings(a)).live).toBe(false);
+  expect((await siteSettings(b)).draft).toBeNull();
+  expect(await publicEntry(host)).toBeNull();
+  await assignOrganizationPlan(a.organizationId, 'starter', a.userId);
+  expect((await externalGet(read(), scope(a.organizationId))).status).toBe(403);
 });

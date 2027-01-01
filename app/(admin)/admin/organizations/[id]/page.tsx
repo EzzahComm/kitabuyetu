@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { BackofficeSiteEditor } from '@/components/enterprise/site-editor';
 import { DomainSettings } from '@/components/enterprise/domain-settings';
 import { CustomerSetup } from '@/components/enterprise/customer-setup';
 import { BillingExceptions } from '@/components/enterprise/billing-exceptions';
@@ -473,6 +474,15 @@ export default function OrganizationDetailPage({ params }: { params: Promise<{ i
         </CardContent>
       </Card>
 
+      {org.canManageExternalSite && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-semibold">External website CMS</h2>
+          <p className="text-sm text-muted-foreground">
+            Manage approved public content for this organization. Hosting and DNS remain with the existing provider.
+          </p>
+          <BackofficeSiteEditor organizationId={id} />
+        </section>
+      )}
       <div className="grid gap-5 lg:grid-cols-3">
         {org.canManageDomain && <DomainSettings organizationId={id} backoffice />}
 

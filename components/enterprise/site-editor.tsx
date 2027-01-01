@@ -23,6 +23,38 @@ export function SiteEditor(props: Props) {
   if (!data || data.organizationId !== props.organizationId) return null;
   return <Editor key={props.organizationId} {...props} initial={data} />;
 }
+/** Explicitly assigned external client website; never derives tenant from a selector. */
+export function BackofficeSiteEditor({ organizationId }: { organizationId: string }) {
+  const path = `/organizations/${organizationId}/site`;
+  const queryKey = ['backoffice', 'external-site', organizationId];
+  const cache = useQueryClient();
+  const { data, isLoading, isError } = useQuery({
+    queryKey,
+    queryFn: () => adminApi.get<SiteState>(path),
+  });
+  if (isLoading) return <p>Loading external website…</p>;
+  if (isError || !data || data.organizationId !== organizationId)
+    return <p role="alert">External website settings unavailable.</p>;
+  return (
+    <Editor
+      key={organizationId}
+      organizationId={organizationId}
+      color={null}
+      initial={data}
+      showDashboard={false}
+      save={async (action, revision, site) => {
+        const result = await adminApi.post<SiteState>(path, {
+          action,
+          organizationId,
+          revision,
+          ...(action === 'unpublish' ? {} : { site }),
+        });
+        cache.setQueryData(queryKey, result);
+        return result;
+      }}
+    />
+  );
+}
 const blank: Site = { headline: '', intro: '', layout: 'cards', campaign: '', events: [] };
 type EventItem = Site['events'][number];
 function local(iso: string) {
