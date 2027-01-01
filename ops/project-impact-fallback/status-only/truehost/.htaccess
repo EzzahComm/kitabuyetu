@@ -1,0 +1,32 @@
+# Dedicated STATUS-ONLY Apache document root. Verify modules/AllowOverride
+# before attaching DNS. A config error must fail closed, not be ignored.
+Options -Indexes -MultiViews -ExecCGI -FollowSymLinks +SymLinksIfOwnerMatch
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
+AddType application/javascript .mjs
+AddType application/json .json
+
+RewriteEngine On
+RewriteCond %{REQUEST_METHOD} !^(GET|HEAD)$
+RewriteRule ^ - [R=405,L]
+RewriteCond %{REQUEST_FILENAME} -l
+RewriteRule ^ - [R=404,L]
+RewriteCond %{DOCUMENT_ROOT}/.well-known -l [OR]
+RewriteCond %{DOCUMENT_ROOT}/.well-known/acme-challenge -l [OR]
+RewriteCond %{DOCUMENT_ROOT}/.well-known/pki-validation -l
+RewriteRule ^\.well-known/ - [R=404,L]
+RewriteRule ^(?:index\.html|styles\.css|status\.mjs|status-contract\.mjs|status\.json|404\.html)?$ - [L]
+# Allow only provider-issued TLS verification tokens, not general directories.
+RewriteRule ^\.well-known/acme-challenge/[A-Za-z0-9_-]{1,128}$ - [L]
+RewriteRule ^\.well-known/pki-validation/[A-Za-z0-9_-]{1,128}\.txt$ - [L]
+RewriteRule ^ - [R=404,L]
+
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "no-referrer"
+Header always set X-Frame-Options "DENY"
+Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+Header always set Cache-Control "no-store"
+<FilesMatch "^(index\.html|styles\.css|status\.mjs|status-contract\.mjs)$">
+  Header always set Cache-Control "public, max-age=300"
+</FilesMatch>

@@ -88,3 +88,126 @@ a guarantee of free hosting.
 5. After separate approval, configure an independent status hostname, keep the main application the
    source of truth and measure availability. Do not publish impact aggregates until the distinct
    disclosure and direct-file purge/revocation gates have been satisfied.
+
+### Custom status subdomain with external DNS (alternative Pages package)
+
+For the existing Vercel-managed `kitabuyetu.co.ke` DNS zone, do not change the apex,
+nameservers, email, wildcard or unrelated records just to use a separate status host.
+A Workers custom domain requires a Cloudflare zone; a Cloudflare Pages custom
+**subdomain** can instead use an external DNS provider's CNAME. The portable
+Pages package reuses the status-only contract, shell, and collector:
+
+```sh
+node scripts/ops/independent-status.mjs --pages-package dist/status-only-pages-unique
+```
+
+This creates two **disabled** examples:
+
+- `pages/`: static public shell, `404.html`, and an exact `_routes.json` include
+  for `/status.json`. Only that endpoint invokes the read-only Pages Function,
+  which validates the one dedicated KV key using the existing Worker reader.
+  Neither collector nor private project artifacts are in the public asset directory.
+- `monitor/`: a separate scheduled Worker with no public route, preview, assets
+  or HTTP read endpoint. It reuses the existing bounded collector and writes only
+  the same dedicated status key on an authorized schedule. No cron is configured
+  in the example.
+
+See [Pages external-DNS custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/),
+[Pages Functions routing](https://developers.cloudflare.com/pages/functions/routing/),
+[Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/)
+and [KV pricing](https://developers.cloudflare.com/kv/platform/pricing/). The
+current Free tier's quota is account-wide. The five-minute collector uses 288 KV
+writes/day; public readers use at most one KV read for each valid request.
+Static shell requests do not need to invoke a Function. No new paid service is
+authorized by this example, and quotas must be verified against the actual account.
+
+On an explicitly authorized account, prepare the two projects against the same
+new status-only KV namespace, keeping example flags off, no cron, no public monitor
+route, no access tokens or real namespace IDs in source control. Verify the
+Pages preview hostname and direct status response first. Then separately
+authorize/enable the bounded schedule and check the full launch checklist above.
+Choose the Pages failure policy so static informational assets remain available
+if Function quota is exhausted; there is no static status.json, so readers
+show unknown instead of stale healthy. Prove that behavior and verify the
+404 response for snapshot/private paths on the actual host. Retain the provider's
+independent Pages hostname for users if the main domain's DNS itself is unavailable.
+
+Only after the independent status site is verified, add
+`status.kitabuyetu.co.ke` through the Pages custom-domain flow, then its exact
+provided target as a CNAME in Vercel DNS. Do not guess the target or assign it
+as an alias of the primary application. Preserve all other records, check for
+hostname conflicts, verify DNS and HTTPS before advertising the URL. No custom
+domain has been assigned by this package.
+
+Keep `impact.kitabuyetu.co.ke` separate and unpublished until the project
+owner authorizes the disclosures, reviewed snapshots, expiry and removal/purge
+tests. A public informational landing screen with no project data can be
+considered separately; private access stays on the existing authenticated
+Project Impact flow. The approved scoped partner API remains on the existing
+Kitabu Yetu API, not on the status host.
+
+### Existing Truehost/cPanel hosting (no new paid service if plan permits)
+
+The static status design also works on an existing Apache/cPanel host **if the
+actual account permits** a dedicated addon/subdomain, supported Node.js CLI
+(Node 20+ with built-in fetch), outbound HTTPS, `flock`, and a five-minute cron.
+Truehost documents its [cPanel cron jobs](https://docs.truehost.com/docs/core-services/web-hosting/create-cron-jobs)
+and [Node.js support](https://docs.truehost.com/docs/core-services/web-hosting/how-to-setup-node-js-app-in-cpanel);
+those documents do not establish the current account's entitlements or quotas.
+Use the existing entitled account instead of purchasing a new plan, when those
+requirements and the deployed tests pass. This is an optional alternative to
+the Pages/Worker approach; do not run both collectors for the same site.
+
+```sh
+node scripts/ops/independent-status.mjs --cpanel-package dist/status-cpanel-unique
+```
+
+The package contains a strictly allowlisted `public/` static shell with Apache
+`.htaccess` and an initially missing `status.json`, plus a separate `private/`
+Node CLI producer with no HTTP entrypoint and no provider credentials. Install
+only the public shell under a dedicated document root, not the main app, an
+existing client website, or an email service. Install the private directory
+outside **every** public document root with mode 0700, on the same filesystem,
+using canonical real paths. The producer checks the public allowlist and rejects
+symlinks, unexpected content, insecure or nested private folders before probing.
+It writes a single validated record to a private temporary file and atomically
+renames it to `status.json`; it never overwrites unrelated files or discloses
+raw probes. A failed/missed publication leaves the old record, whose age the
+browser checks and invalidates.
+
+Keep the scheduled job disabled at installation. Check actual plan availability,
+Apache `mod_rewrite`, `mod_headers`, permitted `AllowOverride`, correct
+JavaScript/JSON MIME types, and headers. The example denies non-GET/HEAD and all
+paths other than the shell, the sanitized status JSON, and the provider's
+narrow TLS challenge file locations. The producer checks nested challenge directories and token files for allowed names, ownership, symlinks/hardlinks and bounds; actual provider certificate checks and Apache link behavior still require verification. No private source, directory listing,
+partner/snapshot content, or application cache. Do not weaken these controls to
+work around a host error. Test an operator-only or provider preview first,
+including missing/expired status, malformed response, exact 404 for private
+paths, encoded paths, no-origin browser traffic, and primary-origin outage.
+If the shared host cannot enforce this behavior, stop and choose an approved
+alternative.
+
+Only when authorized, set the actual verified Node and flock executable paths
+and the dedicated canonical root. A five-minute cron can then execute a command
+like this (replace every example path with confirmed paths; do not use
+the example command on a live account):
+
+```sh
+MONITOR_ENABLED=true /usr/bin/flock -n /home/ACCOUNT/ky-status-private/status.lock /ABSOLUTE/NODE /home/ACCOUNT/ky-status-private/truehost/publish.mjs --public-dir /home/ACCOUNT/ky-status-public >/dev/null 2>&1
+```
+
+[Truehost's acceptable use policy](https://truehost.com/acceptable-usage-policy/) requires suppressing cron-generated email for a five-minute job; redirect only this job's output, not unrelated cron notifications. The static JSON is a dated observation, not a live health API: a direct request may retrieve the last old observation; the browser must render unknown after ten minutes. Do not schedule if the plan's minimum interval exceeds the ten-minute freshness
+contract or if the host prohibits the request volume. Flock prevents concurrent
+jobs; no always-running server or new database is required. Expect normally
+864 public GETs/day and at most 1,728 on repeat failures, with 288 small writes
+at five-minute intervals. Check actual resource use and account limits; no
+paid upgrade is assumed. To pause, remove/disable just this cron; cached status
+expires locally to unknown. Retain the independent host's verified alternative
+URL for DNS-wide outages.
+
+After the host and domain-specific TLS are verified, use only the exact
+`status.kitabuyetu.co.ke` A/CNAME target required by the existing host in the
+Vercel-managed DNS zone. Preserve the apex, www, MX, TXT, nameservers and other
+records; never change any unrelated cPanel addon or existing site. The impact
+subdomain remains separate, and no programme data may be published without the
+approved disclosure workflow.
