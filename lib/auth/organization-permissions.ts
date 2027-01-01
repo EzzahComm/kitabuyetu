@@ -45,6 +45,7 @@ export const ORGANIZATION_PERMISSIONS = [
   'organization.accounting.view',
   'organization.policies.manage',
   'organization.marketing.manage',
+  'organization.crm.manage',
   // Capital & Investment Layer (docs/capital-layer/). These live here, on the
   // code-level org axis, and NOT in roles.permissions — per the note above,
   // roles.base_role is typed member_role and cannot represent org roles.
