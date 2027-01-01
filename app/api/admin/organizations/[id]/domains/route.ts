@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { withSuperAdminRole, type BackofficeContext } from '@/lib/auth/middleware';
 import type { TenantContext } from '@/lib/db';
+import { externalSiteHostnames } from '@/lib/enterprise-external-site';
 import { canManagePlatformDomain } from '@/lib/enterprise-host';
 import { assertEnterpriseCoverage } from '@/lib/services/enterprise-billing.service';
 import { changeDomain, domainActionSchema, domainSettings } from '@/lib/services/enterprise-domains';
@@ -11,7 +12,10 @@ type RouteParams = { params: Promise<{ id: string }> };
 
 async function domainContext(auth: BackofficeContext, { params }: RouteParams): Promise<TenantContext> {
   const { id } = await params;
-  if (!canManagePlatformDomain(id) || (auth.organizationLocked && auth.organizationId !== id))
+  if (
+    (!canManagePlatformDomain(id) && !externalSiteHostnames(id).length) ||
+    (auth.organizationLocked && auth.organizationId !== id)
+  )
     throw new ForbiddenError('Platform domain management is unavailable for this organization.');
   await assertEnterpriseCoverage(id);
   return { userId: auth.userId, role: auth.platformRole, groupId: '', organizationId: id };
@@ -26,6 +30,11 @@ export function POST(req: NextRequest, params: RouteParams) {
     const ctx = await domainContext(auth, params);
     const input = domainActionSchema.safeParse(await req.json().catch(() => null));
     if (!input.success) return badRequest('Invalid domain request.');
-    return ok(await changeDomain(ctx, input.data));
+    // Existing managed-domain workflow remains unchanged. The service enforces
+    // exact external hostname pins under the same transaction lock as mutation.
+    const allowed = canManagePlatformDomain(ctx.organizationId!)
+      ? undefined
+      : externalSiteHostnames(ctx.organizationId!);
+    return ok(await changeDomain(ctx, input.data, allowed));
   });
 }

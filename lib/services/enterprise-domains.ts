@@ -50,7 +50,11 @@ export const domainActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('remove'), id: z.uuid() }),
 ]);
 export type DomainAction = z.infer<typeof domainActionSchema>;
-export async function changeDomain(ctx: TenantContext, action: DomainAction) {
+export async function changeDomain(ctx: TenantContext, action: DomainAction, allowedHostnames?: readonly string[]) {
+  const assertAllowed = (host: string) => {
+    if (allowedHostnames && !allowedHostnames.includes(host))
+      throw new ForbiddenError('Use the configured external website address.');
+  };
   const id = org(ctx);
   // DNS requests run outside the database transaction. Recheck the exact
   // challenge and entitlement under lock before replacing an existing address.
@@ -59,6 +63,7 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
     proof = (await domainSettings(ctx)).find((row) => row.id === action.id);
     if (!proof || !organizationDomainName(proof.hostname, id))
       throw new ValidationError('Request a new verification record.');
+    assertAllowed(proof.hostname);
     const resolver = new Resolver({ timeout: 2500, tries: 1 });
     const records = await resolver.resolveTxt('_kitabuyetu.' + proof.hostname + '.').catch(() => []);
     if (!records.some((parts) => parts.join('') === 'ky=' + proof!.challenge))
@@ -73,6 +78,17 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
         const normalized = organizationDomainName(action.hostname, id);
         if (!normalized) throw new ValidationError('Enter a public hostname without a scheme, port or path.');
         host = normalized;
+        assertAllowed(host);
+        if (
+          allowedHostnames &&
+          (
+            await db.query(
+              'SELECT 1 FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NULL AND NOT(hostname=ANY($2::text[]))',
+              [id, allowedHostnames],
+            )
+          ).rowCount
+        )
+          throw new ForbiddenError('Resolve the existing pending address in Enterprise first.');
         await db.query('DELETE FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NULL', [id]);
         await db.query('INSERT INTO enterprise_domains (organization_id,hostname) VALUES ($1,$2)', [id, host]);
       } else {
@@ -84,11 +100,22 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction) {
         ).rows[0];
         if (!current) throw new ValidationError('This address is no longer configured.');
         host = current.hostname;
+        assertAllowed(host);
         if (action.action === 'remove') {
           await db.query('DELETE FROM enterprise_domains WHERE organization_id=$1 AND id=$2', [id, action.id]);
         } else {
           if (!proof || proof.challenge !== current.challenge)
             throw new ConflictError('Verification changed. Try again.');
+          if (
+            allowedHostnames &&
+            (
+              await db.query(
+                'SELECT 1 FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NOT NULL AND NOT(hostname=ANY($2::text[]))',
+                [id, allowedHostnames],
+              )
+            ).rowCount
+          )
+            throw new ForbiddenError('Resolve the existing verified address in Enterprise first.');
           await db.query(
             'DELETE FROM enterprise_domains WHERE organization_id=$1 AND verified_at IS NOT NULL AND id<>$2',
             [id, action.id],

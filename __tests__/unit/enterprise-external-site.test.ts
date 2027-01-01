@@ -1,4 +1,8 @@
-import { externalSiteCorsOrigin, externalSiteOrganization } from '@/lib/enterprise-external-site';
+import {
+  externalSiteCorsOrigin,
+  externalSiteHostnames,
+  externalSiteOrganization,
+} from '@/lib/enterprise-external-site';
 
 const hostname = 'studio.example.org';
 const id = '63567168-974a-42ad-8179-418ae3d0c88d';
@@ -35,4 +39,12 @@ describe('external Enterprise site opt-in', () => {
     expect(externalSiteOrganization(hostname, `${pair}=unexpected`)).toBeNull();
     expect(externalSiteOrganization(hostname, `${hostname.toUpperCase()}=${id}`)).toBeNull();
   });
+});
+
+it('lists only exact valid, unambiguous configured addresses for a specific organization', () => {
+  expect(externalSiteHostnames(id, pair)).toEqual([hostname]);
+  expect(externalSiteHostnames(id, pair + ',' + pair)).toEqual([]);
+  expect(externalSiteHostnames(id, pair + ',' + hostname.toUpperCase() + '=' + id)).toEqual([]);
+  expect(externalSiteHostnames('63567168-974a-42ad-8179-418ae3d0c88e', pair)).toEqual([]);
+  expect(externalSiteHostnames(id, pair + ',https://other.example.org=' + id)).toEqual([hostname]);
 });

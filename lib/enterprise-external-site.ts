@@ -20,6 +20,18 @@ export function externalSiteOrganization(
   return name === host && extra === undefined && UUID.test(id ?? '') ? id.toLowerCase() : null;
 }
 
+/** Backoffice may prepare only explicitly configured external client websites.
+ * Do not infer access from a tenant name or from the existence of an address. */
+export function externalSiteHostnames(
+  organizationId: string,
+  configuration = process.env.ENTERPRISE_EXTERNAL_SITE_DOMAINS,
+) {
+  if (!UUID.test(organizationId)) return [];
+  return [...new Set((configuration ?? '').split(',').map((entry) => entry.trim().split('=')[0]))].filter(
+    (host) => externalSiteOrganization(host, configuration) === organizationId.toLowerCase(),
+  );
+}
+
 /** A CORS response is allowed only for the exact HTTPS origin of a verified,
  * published website. Call only after the public entry and owner pin are checked. */
 export function externalSiteCorsOrigin(hostname: string, origin: string | null): string | null {
