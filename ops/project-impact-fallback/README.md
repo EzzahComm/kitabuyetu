@@ -145,3 +145,69 @@ tests. A public informational landing screen with no project data can be
 considered separately; private access stays on the existing authenticated
 Project Impact flow. The approved scoped partner API remains on the existing
 Kitabu Yetu API, not on the status host.
+
+### Existing Truehost/cPanel hosting (no new paid service if plan permits)
+
+The static status design also works on an existing Apache/cPanel host **if the
+actual account permits** a dedicated addon/subdomain, supported Node.js CLI
+(Node 20+ with built-in fetch), outbound HTTPS, `flock`, and a five-minute cron.
+Truehost documents its [cPanel cron jobs](https://docs.truehost.com/docs/core-services/web-hosting/create-cron-jobs)
+and [Node.js support](https://docs.truehost.com/docs/core-services/web-hosting/how-to-setup-node-js-app-in-cpanel);
+those documents do not establish the current account's entitlements or quotas.
+Use the existing entitled account instead of purchasing a new plan, when those
+requirements and the deployed tests pass. This is an optional alternative to
+the Pages/Worker approach; do not run both collectors for the same site.
+
+```sh
+node scripts/ops/independent-status.mjs --cpanel-package dist/status-cpanel-unique
+```
+
+The package contains a strictly allowlisted `public/` static shell with Apache
+`.htaccess` and an initially missing `status.json`, plus a separate `private/`
+Node CLI producer with no HTTP entrypoint and no provider credentials. Install
+only the public shell under a dedicated document root, not the main app, an
+existing client website, or an email service. Install the private directory
+outside **every** public document root with mode 0700, on the same filesystem,
+using canonical real paths. The producer checks the public allowlist and rejects
+symlinks, unexpected content, insecure or nested private folders before probing.
+It writes a single validated record to a private temporary file and atomically
+renames it to `status.json`; it never overwrites unrelated files or discloses
+raw probes. A failed/missed publication leaves the old record, whose age the
+browser checks and invalidates.
+
+Keep the scheduled job disabled at installation. Check actual plan availability,
+Apache `mod_rewrite`, `mod_headers`, permitted `AllowOverride`, correct
+JavaScript/JSON MIME types, and headers. The example denies non-GET/HEAD and all
+paths other than the shell, the sanitized status JSON, and the provider's
+narrow TLS challenge file locations. No private source, directory listing,
+partner/snapshot content, or application cache. Do not weaken these controls to
+work around a host error. Test an operator-only or provider preview first,
+including missing/expired status, malformed response, exact 404 for private
+paths, encoded paths, no-origin browser traffic, and primary-origin outage.
+If the shared host cannot enforce this behavior, stop and choose an approved
+alternative.
+
+Only when authorized, set the actual verified Node and flock executable paths
+and the dedicated canonical root. A five-minute cron can then execute a command
+like this (replace every example path with confirmed paths; do not use
+the example command on a live account):
+
+```sh
+MONITOR_ENABLED=true /usr/bin/flock -n /home/ACCOUNT/ky-status-private/status.lock /ABSOLUTE/NODE /home/ACCOUNT/ky-status-private/truehost/publish.mjs --public-dir /home/ACCOUNT/ky-status-public
+```
+
+Do not schedule if the plan's minimum interval exceeds the ten-minute freshness
+contract or if the host prohibits the request volume. Flock prevents concurrent
+jobs; no always-running server or new database is required. Expect normally
+864 public GETs/day and at most 1,728 on repeat failures, with 288 small writes
+at five-minute intervals. Check actual resource use and account limits; no
+paid upgrade is assumed. To pause, remove/disable just this cron; cached status
+expires locally to unknown. Retain the independent host's verified alternative
+URL for DNS-wide outages.
+
+After the host and domain-specific TLS are verified, use only the exact
+`status.kitabuyetu.co.ke` A/CNAME target required by the existing host in the
+Vercel-managed DNS zone. Preserve the apex, www, MX, TXT, nameservers and other
+records; never change any unrelated cPanel addon or existing site. The impact
+subdomain remains separate, and no programme data may be published without the
+approved disclosure workflow.

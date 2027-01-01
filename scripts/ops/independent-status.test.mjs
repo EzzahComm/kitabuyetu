@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectPublicStatus, buildStatusBundle, ORIGIN, PUBLIC_FILES } from './independent-status.mjs';
@@ -370,6 +370,115 @@ test('external-DNS Pages package includes exact public shell, restricted route a
       /export \{ onRequest \} from '..\/lib\/pages\/read.mjs'/,
     );
     await assert.rejects(buildPagesPackage(out), { code: 'EEXIST' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('cPanel bundle strictly separates static public assets from private Node collector', async () => {
+  const { buildCpanelPackage } = await import('./independent-status.mjs');
+  const { STATIC_FILES } = await import('../../ops/project-impact-fallback/status-only/truehost/publish.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'ky-cpanel-package-'));
+  const dest = join(root, 'cpanel');
+  try {
+    await buildCpanelPackage(dest);
+    assert.deepEqual((await readdir(join(dest, 'public'))).sort(), [...STATIC_FILES].sort());
+    assert.deepEqual((await readdir(join(dest, 'private'))).sort(), [
+      'collector.mjs',
+      'status-contract.mjs',
+      'truehost',
+    ]);
+    assert.equal((await stat(join(dest, 'private'))).mode & 0o077, 0);
+    const rules = await readFile(join(dest, 'public', '.htaccess'), 'utf8');
+    assert.match(rules, /Options -Indexes -MultiViews -ExecCGI/);
+    assert.match(rules, /Cache-Control "no-store"/);
+    assert.match(rules, /RewriteRule \^ - \[R=404,L\]/);
+    assert(!rules.includes('snapshot.json'));
+    await assert.rejects(buildCpanelPackage(dest), { code: 'EEXIST' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('cPanel collector defaults disabled, atomically publishes exact sanitized record, leaves no temp public files', async () => {
+  const { buildCpanelPackage } = await import('./independent-status.mjs');
+  const { STATIC_FILES, publishStatusFile } =
+    await import('../../ops/project-impact-fallback/status-only/truehost/publish.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'ky-cpanel-publish-'));
+  const dest = join(root, 'cpanel');
+  try {
+    await buildCpanelPackage(dest);
+    const publicDir = join(dest, 'public');
+    const privateDir = join(dest, 'private');
+    const r = await monitor().collect();
+    let calls = 0;
+    const options = {
+      publicDir,
+      privateDir,
+      now: () => now,
+      collect: async () => {
+        calls++;
+        return r;
+      },
+    };
+    assert.deepEqual(await publishStatusFile(options), { updated: false, reason: 'disabled' });
+    assert.equal(calls, 0);
+    assert.deepEqual(await publishStatusFile({ ...options, enabled: true }), { updated: true, state: r.state });
+    assert.equal(calls, 1);
+    assert.deepEqual(JSON.parse(await readFile(join(publicDir, 'status.json'), 'utf8')), r);
+    assert.equal((await stat(join(publicDir, 'status.json'))).mode & 0o777, 0o644);
+    assert.deepEqual((await readdir(publicDir)).sort(), [...STATIC_FILES, 'status.json'].sort());
+    assert.deepEqual((await readdir(privateDir)).sort(), ['collector.mjs', 'status-contract.mjs', 'truehost']);
+    // The operator-managed certificate folder is permitted, never populated
+    // by this collector.
+    await mkdir(join(publicDir, '.well-known'));
+    await publishStatusFile({ ...options, enabled: true });
+    const before = await readFile(join(publicDir, 'status.json'), 'utf8');
+    await assert.rejects(
+      publishStatusFile({ ...options, enabled: true, collect: async () => ({ ...r, private: 'no' }) }),
+      /Invalid public status/,
+    );
+    assert.equal(await readFile(join(publicDir, 'status.json'), 'utf8'), before);
+    await assert.rejects(
+      publishStatusFile({ ...options, enabled: true, now: () => now + STATUS_TTL_MS + 1 }),
+      /Invalid public status/,
+    );
+    assert.equal(await readFile(join(publicDir, 'status.json'), 'utf8'), before);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('cPanel publisher rejects mixed webroot, nested/insecure private directory and symbolic status file before probes', async () => {
+  const { buildCpanelPackage } = await import('./independent-status.mjs');
+  const { publishStatusFile } = await import('../../ops/project-impact-fallback/status-only/truehost/publish.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'ky-cpanel-deny-'));
+  const dest = join(root, 'cpanel');
+  try {
+    await buildCpanelPackage(dest);
+    const publicDir = join(dest, 'public');
+    const privateDir = join(dest, 'private');
+    let collects = 0;
+    const options = {
+      publicDir,
+      privateDir,
+      enabled: true,
+      collect: async () => {
+        collects++;
+        return monitor().collect();
+      },
+      now: () => now,
+    };
+    await assert.rejects(publishStatusFile({ ...options, privateDir: dest }), /separate owner-only/);
+    await chmod(privateDir, 0o755);
+    await assert.rejects(publishStatusFile(options), /separate owner-only/);
+    await chmod(privateDir, 0o700);
+    await writeFile(join(publicDir, 'private.txt'), 'synthetic');
+    await assert.rejects(publishStatusFile(options), /Unexpected file/);
+    await rm(join(publicDir, 'private.txt'));
+    await symlink(join(privateDir, 'collector.mjs'), join(publicDir, 'status.json'));
+    await assert.rejects(publishStatusFile(options), /Unexpected file/);
+    assert.equal(collects, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
