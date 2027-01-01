@@ -11,6 +11,51 @@ const within = (parent, path) => {
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('../'));
 };
 
+// Certificate verification is the sole nested public path. Even provider
+// files must be owner-controlled regular files, never local link targets.
+async function validateTlsDirectory(path, uid) {
+  const directory = await lstat(path);
+  if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== uid || directory.mode & 0o022) {
+    throw new Error('Unsafe certificate verification directory');
+  }
+  const children = await readdir(path, { withFileTypes: true });
+  if (children.length > 2) throw new Error('Unexpected certificate verification paths');
+  for (const entry of children) {
+    const pattern =
+      entry.name === 'acme-challenge'
+        ? /^[A-Za-z0-9_-]{1,128}$/
+        : entry.name === 'pki-validation'
+          ? /^[A-Za-z0-9_-]{1,128}\.txt$/
+          : null;
+    if (!pattern || !entry.isDirectory() || entry.isSymbolicLink()) {
+      throw new Error('Unexpected certificate verification paths');
+    }
+    const folder = join(path, entry.name);
+    const folderInfo = await lstat(folder);
+    if (!folderInfo.isDirectory() || folderInfo.isSymbolicLink() || folderInfo.uid !== uid || folderInfo.mode & 0o022) {
+      throw new Error('Unsafe certificate verification directory');
+    }
+    const tokens = await readdir(folder, { withFileTypes: true });
+    if (tokens.length > 32) throw new Error('Too many certificate verification files');
+    for (const token of tokens) {
+      if (!pattern.test(token.name) || !token.isFile() || token.isSymbolicLink()) {
+        throw new Error('Unexpected certificate verification file');
+      }
+      const info = await lstat(join(folder, token.name));
+      if (
+        !info.isFile() ||
+        info.isSymbolicLink() ||
+        info.nlink !== 1 ||
+        info.uid !== uid ||
+        info.mode & 0o022 ||
+        info.size > 8192
+      ) {
+        throw new Error('Unsafe certificate verification file');
+      }
+    }
+  }
+}
+
 async function dedicatedRoot(dir) {
   const info = await lstat(dir);
   if (!info.isDirectory() || info.isSymbolicLink() || info.mode & 0o022 || info.uid !== process.getuid?.()) {
@@ -22,8 +67,20 @@ async function dedicatedRoot(dir) {
   const allowed = new Set([...STATIC_FILES, outputFile, '.well-known']);
   for (const entry of entries) {
     if (!allowed.has(entry.name) || entry.isSymbolicLink()) throw new Error('Unexpected file in status root');
-    if (entry.name === '.well-known' ? !entry.isDirectory() : !entry.isFile()) {
-      throw new Error('Unexpected file type in status root');
+    if (entry.name === '.well-known') {
+      await validateTlsDirectory(join(root, entry.name), info.uid);
+    } else {
+      const file = await lstat(join(root, entry.name));
+      if (
+        !entry.isFile() ||
+        !file.isFile() ||
+        file.isSymbolicLink() ||
+        file.nlink !== 1 ||
+        file.uid !== info.uid ||
+        file.mode & 0o022
+      ) {
+        throw new Error('Unsafe file type or ownership in status root');
+      }
     }
   }
   for (const name of STATIC_FILES) {

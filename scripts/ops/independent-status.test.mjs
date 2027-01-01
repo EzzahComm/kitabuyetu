@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectPublicStatus, buildStatusBundle, ORIGIN, PUBLIC_FILES } from './independent-status.mjs';
@@ -479,6 +479,57 @@ test('cPanel publisher rejects mixed webroot, nested/insecure private directory 
     await symlink(join(privateDir, 'collector.mjs'), join(publicDir, 'status.json'));
     await assert.rejects(publishStatusFile(options), /Unexpected file/);
     assert.equal(collects, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('cPanel status root rejects linked or unexpected TLS challenge paths, permits only safe provider tokens', async () => {
+  const { buildCpanelPackage } = await import('./independent-status.mjs');
+  const { publishStatusFile } = await import('../../ops/project-impact-fallback/status-only/truehost/publish.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'ky-cpanel-cert-'));
+  const dest = join(root, 'cpanel');
+  try {
+    await buildCpanelPackage(dest);
+    const publicDir = join(dest, 'public');
+    const privateDir = join(dest, 'private');
+    const certRoot = join(publicDir, '.well-known');
+    const external = join(privateDir, 'test-private');
+    const acme = join(certRoot, 'acme-challenge');
+    await mkdir(certRoot);
+    await mkdir(external);
+    await writeFile(join(external, 'secret'), 'synthetic private content');
+    let calls = 0;
+    const r = await monitor().collect();
+    const opts = {
+      publicDir,
+      privateDir,
+      enabled: true,
+      now: () => now,
+      collect: async () => {
+        calls++;
+        return r;
+      },
+    };
+    await symlink(external, acme);
+    await assert.rejects(publishStatusFile(opts), /Unexpected certificate/);
+    await rm(acme);
+    await mkdir(acme);
+    const target = join(acme, 'synthetic_token');
+    await symlink(join(external, 'secret'), target);
+    await assert.rejects(publishStatusFile(opts), /Unexpected certificate/);
+    await rm(target);
+    await link(join(external, 'secret'), target);
+    await assert.rejects(publishStatusFile(opts), /Unsafe certificate/);
+    await rm(target);
+    await writeFile(join(acme, 'bad-token.txt'), 'invalid');
+    await assert.rejects(publishStatusFile(opts), /Unexpected certificate/);
+    await rm(join(acme, 'bad-token.txt'));
+    await writeFile(target, 'synthetic certificate challenge token');
+    assert.equal(calls, 0);
+    await publishStatusFile(opts);
+    assert.equal(calls, 1);
+    assert.equal(await readFile(target, 'utf8'), 'synthetic certificate challenge token');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

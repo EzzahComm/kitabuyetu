@@ -179,7 +179,7 @@ Keep the scheduled job disabled at installation. Check actual plan availability,
 Apache `mod_rewrite`, `mod_headers`, permitted `AllowOverride`, correct
 JavaScript/JSON MIME types, and headers. The example denies non-GET/HEAD and all
 paths other than the shell, the sanitized status JSON, and the provider's
-narrow TLS challenge file locations. No private source, directory listing,
+narrow TLS challenge file locations. The producer checks nested challenge directories and token files for allowed names, ownership, symlinks/hardlinks and bounds; actual provider certificate checks and Apache link behavior still require verification. No private source, directory listing,
 partner/snapshot content, or application cache. Do not weaken these controls to
 work around a host error. Test an operator-only or provider preview first,
 including missing/expired status, malformed response, exact 404 for private
@@ -193,10 +193,10 @@ like this (replace every example path with confirmed paths; do not use
 the example command on a live account):
 
 ```sh
-MONITOR_ENABLED=true /usr/bin/flock -n /home/ACCOUNT/ky-status-private/status.lock /ABSOLUTE/NODE /home/ACCOUNT/ky-status-private/truehost/publish.mjs --public-dir /home/ACCOUNT/ky-status-public
+MONITOR_ENABLED=true /usr/bin/flock -n /home/ACCOUNT/ky-status-private/status.lock /ABSOLUTE/NODE /home/ACCOUNT/ky-status-private/truehost/publish.mjs --public-dir /home/ACCOUNT/ky-status-public >/dev/null 2>&1
 ```
 
-Do not schedule if the plan's minimum interval exceeds the ten-minute freshness
+[Truehost's acceptable use policy](https://truehost.com/acceptable-usage-policy/) requires suppressing cron-generated email for a five-minute job; redirect only this job's output, not unrelated cron notifications. The static JSON is a dated observation, not a live health API: a direct request may retrieve the last old observation; the browser must render unknown after ten minutes. Do not schedule if the plan's minimum interval exceeds the ten-minute freshness
 contract or if the host prohibits the request volume. Flock prevents concurrent
 jobs; no always-running server or new database is required. Expect normally
 864 public GETs/day and at most 1,728 on repeat failures, with 288 small writes
