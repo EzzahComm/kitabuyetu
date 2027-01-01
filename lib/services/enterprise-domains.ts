@@ -1,5 +1,6 @@
 import { graceEndSql } from './enterprise-period';
 import { siteSchema } from '@/lib/enterprise-site';
+import { externalSiteOrganization } from '@/lib/enterprise-external-site';
 import { Resolver } from 'node:dns/promises';
 import { z } from 'zod';
 import { withAdminDb, withDb, type TenantContext } from '@/lib/db';
@@ -147,7 +148,11 @@ export async function publicEntry(input: string, expectedOrganizationId?: string
   const host = domainName(input);
   if (!host) return null;
   const managedOwner = managedDomainOrganization(host) ?? null;
-  if (!managedOwner && !platformHosts().length) return null;
+  // An external feed is explicitly pinned to its verified organization. Unlike a
+  // welcome page on this deployment, it does not require shared host routing.
+  const externalOwner = expectedOrganizationId ? externalSiteOrganization(host) : null;
+  if (expectedOrganizationId && externalOwner !== expectedOrganizationId.toLowerCase()) return null;
+  if (!managedOwner && !externalOwner && !platformHosts().length) return null;
   return withAdminDb(async (db) => {
     const row = (
       await db.query<PortalBrand & { published: unknown }>(
