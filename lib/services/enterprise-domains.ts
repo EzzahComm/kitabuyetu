@@ -142,7 +142,10 @@ export async function changeDomain(ctx: TenantContext, action: DomainAction, all
 
 // Public projection is resolved afresh. A hostname never establishes identity.
 export async function publicBrand(input: string): Promise<PortalBrand | null> {
-  return (await publicEntry(input))?.brand ?? null;
+  // Branded sign-in lives on the canonical platform, including for an
+  // explicitly pinned external website. It grants no workspace or identity.
+  const externalOwner = externalSiteOrganization(input);
+  return (await publicEntry(input, externalOwner ?? undefined))?.brand ?? null;
 }
 export async function publicEntry(input: string, expectedOrganizationId?: string) {
   const host = domainName(input);
