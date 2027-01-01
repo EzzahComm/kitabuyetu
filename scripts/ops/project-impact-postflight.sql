@@ -2,7 +2,12 @@
 -- Run only against the explicitly selected database using an approved admin/read-only
 -- session. Errors, missing rows or any false gate are STOP conditions.
 -- Empty-table checks are intentional: do not run after any real pilot import.
-WITH expected(name) AS (
+-- The effective reader must be superuser/BYPASSRLS; FORCE RLS could otherwise hide records.
+-- This requirement is not a grant instruction; use an existing approved admin read-only session.
+WITH unfiltered_reader AS (
+  SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)) AS passed
+),
+expected(name) AS (
   VALUES ('project_impact_indicators'),('project_impact_imports'),
          ('project_impact_values'),('project_impact_locations'),('project_impact_releases')
 ),
@@ -50,6 +55,10 @@ checks AS (
         WHERE (privileged.rolsuper OR privileged.rolbypassrls OR privileged.rolcreaterole)
           AND pg_has_role(r.oid,privileged.oid,'MEMBER'))
   )
+  UNION ALL SELECT 'unfiltered_metadata_reader', passed FROM unfiltered_reader
+  UNION ALL SELECT 'tenant_does_not_own_tables', count(*)=5 AND coalesce(bool_and(
+    NOT pg_has_role('app_tenant',relowner,'MEMBER')
+  ),false) FROM relations
   UNION ALL SELECT 'expected_policy_inventory',
     (SELECT count(*)=12 FROM pg_policy p JOIN relations r ON r.oid=p.polrelid)
     AND NOT EXISTS (
@@ -67,14 +76,14 @@ checks AS (
       )
       AND NOT EXISTS(
         SELECT 1 FROM (VALUES ('anon'),('authenticated')) roles(role)
-        WHERE has_table_privilege(role,r.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        WHERE has_table_privilege(role,r.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
           OR has_any_column_privilege(role,r.oid,'SELECT,INSERT,UPDATE,REFERENCES')
       )
     ),false) FROM relations r
   UNION ALL SELECT 'tenant_only_required_table_privileges',
     count(*)=5 AND coalesce(bool_and(
       has_table_privilege('app_tenant',oid,'SELECT') AND has_table_privilege('app_tenant',oid,'INSERT')
-      AND NOT has_table_privilege('app_tenant',oid,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      AND NOT has_table_privilege('app_tenant',oid,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
       AND NOT has_any_column_privilege('app_tenant',oid,'REFERENCES')
     ),false) FROM relations
   UNION ALL SELECT 'tenant_review_columns_exact',
@@ -97,6 +106,7 @@ checks AS (
         WHERE r.relname=e.table_name AND t.tgname=e.trigger_name AND NOT t.tgisinternal
           AND t.tgenabled IN ('O','A') AND t.tgtype=19
           AND n.nspname='public' AND p.proname=e.trigger_name AND NOT p.prosecdef
+          AND NOT pg_has_role('app_tenant',p.proowner,'MEMBER')
           AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
           AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
           AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0)
@@ -123,7 +133,7 @@ checks AS (
       AND rollout_pct=100 AND conditions='{"group_ids":[]}'::jsonb) IS TRUE),false)
     FROM public.feature_flags WHERE key IN ('project_impact','project_impact_sharing')
   UNION ALL SELECT 'no_impact_records',
-     NOT EXISTS(SELECT 1 FROM public.project_impact_indicators)
+     (SELECT passed FROM unfiltered_reader) AND NOT EXISTS(SELECT 1 FROM public.project_impact_indicators)
      AND NOT EXISTS(SELECT 1 FROM public.project_impact_imports)
      AND NOT EXISTS(SELECT 1 FROM public.project_impact_values)
      AND NOT EXISTS(SELECT 1 FROM public.project_impact_locations)

@@ -1,7 +1,12 @@
 -- Read-only metadata check before Project Impact migrations 277 and 278.
 -- Run only against an explicitly selected target. A SQL error is a STOP.
 -- No result authorizes a migration, activation, data import or production release.
-WITH dependency_tables AS (
+-- The effective reader must be superuser/BYPASSRLS so RLS cannot hide flag/ledger rows.
+-- This requirement is not a grant instruction; use an existing approved admin read-only session.
+WITH unfiltered_reader AS (
+  SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)) AS passed
+),
+dependency_tables AS (
   SELECT c.oid, c.relname, c.relrowsecurity
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -71,7 +76,8 @@ checks AS (
     WHERE n.nspname='public' AND p.proname IN ('project_impact_review_guard','project_impact_release_transition')
   )
   UNION ALL SELECT 'impact_migrations_not_recorded', n=0 FROM migration_ledger
-  UNION ALL SELECT 'impact_flags_absent', NOT EXISTS(
+  UNION ALL SELECT 'unfiltered_metadata_reader', passed FROM unfiltered_reader
+  UNION ALL SELECT 'impact_flags_absent', (SELECT passed FROM unfiltered_reader) AND NOT EXISTS(
     SELECT 1 FROM public.feature_flags WHERE key IN ('project_impact','project_impact_sharing')
   )
 )
