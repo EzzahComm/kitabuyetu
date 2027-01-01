@@ -1,0 +1,17 @@
+{
+  // Example config only; not linked to any account or DNS. Do not deploy until approved.
+  "name": "kitabuyetu-status-preview",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/status.json"],
+    "not_found_handling": "none",
+  },
+  "kv_namespaces": [{ "binding": "STATUS_KV", "id": "REPLACE_WITH_APPROVED_STATUS_KV_ID" }],
+  "vars": { "MONITOR_ENABLED": "false" },
+  "triggers": { "crons": [] },
+}
