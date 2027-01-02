@@ -152,6 +152,14 @@ export async function runReconciliation(
   groupId: string | null,
   initiatedBy: string | null,
 ): Promise<ReconciliationResult> {
+  if (!groupId && process.env.VERCEL_ENV === 'production' && process.env.MPESA_ENV === 'production') {
+    try {
+      const { sweepShopPayments } = await import('./shop-payments');
+      await sweepShopPayments();
+    } catch {
+      logger.error('[shop] Reconciliation sweep failed');
+    }
+  }
   // Scan for actual work BEFORE opening an audit row — confirmed live,
   // 98.4% of runs (34,656 of 35,233) found zero stale STK requests yet each
   // one still opened a 'running' row and two more write transactions on

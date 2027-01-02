@@ -178,6 +178,17 @@ export async function handleC2BConfirmation(
 
   await withAdminDb(async (db) => {
     const reference = body.BillRefNumber?.trim().toUpperCase();
+    // A matching PayBill echo is evidence only. STK callback and query authorize the journal.
+    if (reference && /^SF[A-F0-9]{10}$/.test(reference) && /^[A-Z0-9]{10}$/.test(body.TransID)) {
+      const echo = await db.query(
+        `update enterprise_shop_payments set c2b_receipt=$2
+         where reference=$1 and paybill=$3 and amount=$4::numeric
+           and (receipt is null or receipt=$2) and (c2b_receipt is null or c2b_receipt=$2)
+           and state in ('pending','paid','review')`,
+        [reference, body.TransID, String(body.BusinessShortCode), body.TransAmount],
+      );
+      if (echo.rowCount) return;
+    }
     if (reference && /^EN[A-F0-9]{10}$/.test(reference)) {
       if (!process.env.MPESA_SHORTCODE || String(body.BusinessShortCode) !== process.env.MPESA_SHORTCODE)
         throw new Error('Unexpected enterprise PayBill.');

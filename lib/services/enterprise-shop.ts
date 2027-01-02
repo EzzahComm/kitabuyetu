@@ -1,3 +1,4 @@
+import { shopPaymentsEnabled, shopAmount } from '@/lib/shop-payment';
 import { z } from 'zod';
 import { withDb, type TenantContext } from '@/lib/db';
 import { adjust, photoBase, shopOwner, shopHost, type Order } from '@/lib/enterprise-shop';
@@ -26,10 +27,27 @@ export async function shopAdmin(req: Request, ctx: TenantContext) {
       const before = new URL(req.url).searchParams.get('before');
       if (before && !z.uuid().safeParse(before).success) return badRequest('Incorrect cursor');
       const result = await db.query(
-        `select id,status,contact,channel,notes,items,created_at from enterprise_shop_orders where organization_id=$1 and ($2::uuid is null or (created_at,id)<(select created_at,id from enterprise_shop_orders where organization_id=$1 and id=$2)) order by created_at desc,id desc limit 50`,
+        `select o.id,o.status,o.contact,o.channel,o.notes,o.items,o.created_at,o.payment_key,
+         p.state as payment_state,p.reference,p.receipt,p.paid_at,p.settled_at,p.journal_id,
+         (select coalesce(sum(amount),0)::text from enterprise_shop_payments where organization_id=$1 and state='paid' and settled_at is null) as total_due
+         from enterprise_shop_orders o left join lateral (
+           select state,reference,receipt,paid_at,settled_at,journal_id from enterprise_shop_payments where organization_id=o.organization_id and order_id=o.id order by created_at desc limit 1
+         ) p on true where o.organization_id=$1 and ($2::uuid is null or (o.created_at,o.id)<(select created_at,id from enterprise_shop_orders where organization_id=$1 and id=$2)) order by o.created_at desc,o.id desc limit 50`,
         [org, before],
       );
-      return ok(result.rows);
+      return ok(
+        result.rows.map((row) => ({
+          ...row,
+          payment_key:
+            shopPaymentsEnabled() &&
+            row.status === 'confirmed' &&
+            shopAmount(row.items) &&
+            /^\+254[17]\d{8}$/.test(row.contact) &&
+            (!row.payment_state || row.payment_state === 'failed')
+              ? row.payment_key
+              : undefined,
+        })),
+      );
     }
     if ('photo' in input) {
       const sharp = (await import('sharp')).default;
@@ -72,6 +90,12 @@ export async function shopAdmin(req: Request, ctx: TenantContext) {
       )
     )
       throw new ConflictError('Refresh orders to see the current status.');
+    const payments = await db.query(
+      "select state from enterprise_shop_payments where organization_id=$1 and order_id=$2 and state<>'failed'",
+      [org, order.id],
+    );
+    if (payments.rowCount && (payments.rows[0].state !== 'paid' || input.status === 'cancelled'))
+      throw new ConflictError('Resolve payment or refund before changing this order.');
     if (input.status === 'confirmed' || (order.status === 'confirmed' && input.status === 'cancelled')) {
       const row = (
         await db.query('select draft,published from enterprise_sites where organization_id=$1 for update', [org])

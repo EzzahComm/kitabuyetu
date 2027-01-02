@@ -13,3 +13,13 @@ After publishing, share each live item through Facebook or WhatsApp. The share w
 In Website editor → Orders, check the phone number, total and requested delivery. Contact the buyer privately. Confirm only after agreeing on delivery and checking availability. Pending requests leave stock untouched. Confirmation reduces both published and draft stock. Mark fulfilled after delivery or cancel a confirmed order to restore units. Resolve orders before removing or renaming a listing. Never post buyer details to social channels.
 
 The inbox is private. Only collect contact and fulfilment details. Before taking orders, designate staff for response and customer data retention. No live staff access is provisioned by this change.
+
+## M-Pesa for confirmed orders
+
+After agreeing on delivery separately, confirm the order. In Orders, copy its private payment link or send it to the buyer via WhatsApp. Never post that link publicly. The customer checks the order using its original Kenyan mobile number, then explicitly requests the M-Pesa prompt. Only the phone prompt accepts a PIN. The shop accepts whole-shilling merchandise totals from KES 1 to KES 250,000. The existing Kitabu Yetu PayBill is used.
+
+Check the paid status and receipt in Orders before releasing paid goods. Pending or review states block repeat prompts and order changes. Verify exceptions against the PayBill statement and callback audit before taking further action. Never treat a screenshot or STK initiation as settlement. A confirmed payment cannot be cancelled in this screen.
+
+Each verified receipt creates one posted journal in the organisation ledger. Debit 1105 Due from Kitabu Yetu and credit 4105 Shop sales. The dashboard totals verified receipts where settled_at is null. This integration does not transfer funds or record subsequent bank settlement, fees, refunds or reversals automatically. Those require separate reconciliation with finance.
+
+Production requires migration 280, the existing Daraja production configuration and SAFIA_SHOP_MPESA_ENABLED=true. Removing the flag stops new collection links and prompts. Callback and scheduled verification remain available for outstanding attempts. Unmatched attempts are marked for review after 24 hours.

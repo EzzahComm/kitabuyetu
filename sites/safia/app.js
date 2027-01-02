@@ -144,3 +144,39 @@ async function init(){
   if(entry&&!modal.open)details(entry);
 }
 init().catch(()=>{$('#info').textContent='The collection could not load. Please refresh this page.'});
+
+// The private key travels in the URL fragment, never in a request URL.
+function checkout(){
+  const key=location.hash.match(/^#pay=([a-f0-9-]{36})$/i)?.[1];
+  if(!key||location.hostname!==host)return;
+  history.replaceState(null,'','/');
+  openPanel('<h2 id="title">Pay by M-Pesa</h2><p>Enter the Kenyan mobile number used for the order. We’ll check the confirmed amount first.</p><label>Order phone<input id="payer" type="tel" autocomplete="tel" placeholder="07… or +254…" maxlength="16"></label><p id="paymentNotice" role="status"></p><button class="btn" id="pay">Check order</button><p>Payment goes to Kitabu Yetu’s PayBill for the Inner Wheel Club of Safia. Delivery is separate. Enter your PIN only on the M-Pesa prompt.</p>');
+  const button=$('#pay'),field=$('#payer'),notice=$('#paymentNotice');
+  let action='check',timer,checks=0;
+  modal.addEventListener('close',()=>clearTimeout(timer),{once:true});
+  async function run(step){
+    if(!button.isConnected||button.disabled)return;
+    clearTimeout(timer);
+    const phone=field.value.replace(/[ ()-]/g,'');
+    if(!/^(?:0|\+?254)[17]\d{8}$/.test(phone)){notice.textContent='Enter a Kenyan mobile number.';return;}
+    button.disabled=true;field.disabled=true;
+    button.textContent='Checking…';
+    try{
+      const response=await fetch('https://www.kitabuyetu.co.ke/api/public/enterprise-sites/'+host+'/payment',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',body:JSON.stringify({key,phone,action:step}),signal:AbortSignal.timeout(20000)});
+      const result=await response.json();
+      if(!response.ok){if(response.status===404)field.disabled=false;throw Error()}
+      const total='KES '+Number(result.amount).toLocaleString('en-KE');
+      const messages={unpaid:'Ready to pay.',pending:'Awaiting M-Pesa verification. Check your phone. Do not pay twice.',failed:'Previous attempt failed. Check your M-Pesa messages before retrying.',limited:'Please wait before requesting another prompt.',review:'Payment needs review. Contact the club before paying again.',paid:'Payment verified. Thank you!'};
+      notice.textContent='Order #'+result.order+' · '+total+' · '+messages[result.state];
+      action=['unpaid','failed'].includes(result.state)?'pay':'check';
+      button.textContent=action==='pay'?'Send M-Pesa prompt · '+total:'Refresh status';
+      button.hidden=result.state==='paid';
+      if(result.state==='pending'&&checks++<12&&modal.open)timer=setTimeout(()=>run('check'),6000);
+    }catch{
+      action='check';button.textContent='Check status';notice.textContent='Unable to verify. Check the link and order number. If you received a prompt, check status before retrying.';
+    }finally{button.disabled=false;}
+  }
+  button.onclick=()=>run(action);
+}
+window.addEventListener('hashchange',checkout);
+checkout();
