@@ -32,7 +32,7 @@ export function SiteFooter() {
       <footer className="mt-12 bg-finanza-dark text-brand-100/85">
         <Container className="grid gap-10 py-16 md:grid-cols-[1fr_2fr] md:py-20">
           <a href="/" className="w-fit self-start rounded-lg bg-white p-3">
-            <ClubName />
+            <ClubName footer />
           </a>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-4">
             {FOOTER_COLUMNS.map((column) => (
