@@ -49,6 +49,7 @@ export async function shopCheckout(key: string, phone: string, start: boolean) {
       )
     ).rows[0];
     const state = previous?.state ?? 'unpaid';
+    if (order.status === 'fulfilled' && state !== 'paid') return null;
     const summary = { state, amount, order: order.id.slice(0, 8) };
     if (!start || order.status !== 'confirmed' || !['unpaid', 'failed'].includes(state)) return { summary };
     if (!shopPaymentsEnabled()) return null;

@@ -112,16 +112,14 @@ it('quarantines amount mismatches and blocks new attempts', async () => {
 });
 it('does not journal cancelled prompts', async () => {
   const { id, key } = await request();
-  jest
-    .mocked(queryStkStatus)
-    .mockResolvedValueOnce({
-      merchantRequestId: 'merchant',
-      checkoutRequestId: 'checkout',
-      responseCode: '0',
-      responseDescription: 'test',
-      resultCode: '1032',
-      resultDesc: 'cancelled',
-    });
+  jest.mocked(queryStkStatus).mockResolvedValueOnce({
+    merchantRequestId: 'merchant',
+    checkoutRequestId: 'checkout',
+    responseCode: '0',
+    responseDescription: 'test',
+    resultCode: '1032',
+    resultDesc: 'cancelled',
+  });
   await recordShopCallback(id, callback(0, 1032));
   expect((await shopCheckout(key, phone, false))?.state).toBe('failed');
   expect(
