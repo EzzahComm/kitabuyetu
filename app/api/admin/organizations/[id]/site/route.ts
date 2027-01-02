@@ -1,20 +1,10 @@
 import type { NextRequest } from 'next/server';
-import { withSuperAdminRole, type BackofficeContext } from '@/lib/auth/middleware';
-import { externalSiteHostnames } from '@/lib/enterprise-external-site';
+import { withSuperAdminRole } from '@/lib/auth/middleware';
 import { siteChange } from '@/lib/enterprise-site';
 import { siteSettings } from '@/lib/services/enterprise-sites';
-import { assertEnterpriseCoverage } from '@/lib/services/enterprise-billing.service';
-import { ForbiddenError } from '@/lib/utils/errors';
 import { badRequest, ok } from '@/lib/utils/response';
 
-type RouteParams = { params: Promise<{ id: string }> };
-async function context(auth: BackofficeContext, { params }: RouteParams) {
-  const { id } = await params;
-  if (!externalSiteHostnames(id).length || (auth.organizationLocked && auth.organizationId !== id))
-    throw new ForbiddenError('External website management is unavailable for this organization.');
-  await assertEnterpriseCoverage(id);
-  return { userId: auth.userId, role: auth.platformRole, groupId: '', organizationId: id };
-}
+import { context, type RouteParams } from '@/lib/services/enterprise-site-context';
 export function GET(req: NextRequest, params: RouteParams) {
   return withSuperAdminRole(req, async (auth) => ok(await siteSettings(await context(auth, params))));
 }

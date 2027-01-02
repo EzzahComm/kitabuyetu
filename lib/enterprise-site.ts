@@ -33,6 +33,7 @@ const product = z.strictObject({
     .regex(/^(0|[1-9]\d{0,8})(\.\d{1,2})?$/, 'Enter a KES amount with up to two decimal places.'),
   available: z.boolean(),
   photo: link,
+  inventory: z.strictObject({ id: z.uuid(), stock: z.number().int().min(0).max(999999) }).optional(),
 });
 export type Product = z.infer<typeof product>;
 export const siteSchema = z.strictObject({
@@ -44,7 +45,14 @@ export const siteSchema = z.strictObject({
     .trim()
     .max(120)
     .regex(/^[a-zA-Z0-9_-]*$/),
-  products: z.array(product).max(50).optional(),
+  products: z
+    .array(product)
+    .max(50)
+    .refine((items) => {
+      const ids = items.flatMap((p) => (p.inventory ? [p.inventory.id] : []));
+      return new Set(ids).size === ids.length;
+    }, 'Each inventory item must have its own ID.')
+    .optional(),
   whatsapp: z
     .string()
     .trim()
