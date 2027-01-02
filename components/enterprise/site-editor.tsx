@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { SiteDashboard } from './site-dashboard';
+import { shopOwner } from '@/lib/enterprise-shop';
+import { ShopOrders } from './shop-orders';
 import { CatalogEditor } from './catalog-editor';
 import { Website } from './website';
 
@@ -115,6 +117,12 @@ export function Editor({
   function update(i: number, patch: Partial<EventItem>) {
     edit({ events: site.events.map((e, j) => (i === j ? { ...e, ...patch } : e)) });
   }
+  const shopPath =
+    organizationId === shopOwner && scope === 'administrator'
+      ? showDashboard
+        ? '/organization/shop'
+        : '/organizations/' + organizationId + '/shop'
+      : undefined;
   const select = 'block rounded-md border bg-background p-2';
   return (
     <>
@@ -128,7 +136,7 @@ export function Editor({
               ? ['Products & prices']
               : scope === 'editor'
                 ? ['Content', 'Events']
-                : ['Content', 'Events', 'Products & prices']
+                : ['Content', 'Events', 'Products & prices', ...(shopPath ? ['Orders'] : [])]
             ).map((label) => (
               <Button
                 key={label}
@@ -160,7 +168,12 @@ export function Editor({
               </label>
             </>
           )}
-          {section === 'Products & prices' && <CatalogEditor site={site} edit={edit} />}
+          {section === 'Products & prices' && (
+            <CatalogEditor site={site} edit={edit} shopPath={shopPath} published={version.published} />
+          )}
+          {section === 'Orders' && shopPath && (
+            <ShopOrders path={shopPath} dirty={JSON.stringify(site) !== JSON.stringify(version.draft ?? blank)} />
+          )}
           {section === 'Events' && (
             <>
               <label>
