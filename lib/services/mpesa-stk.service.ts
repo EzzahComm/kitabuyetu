@@ -301,6 +301,7 @@ export async function initiateSTKPush(params: StkPushParams): Promise<StkPushRes
 // ─── STK Callback ────────────────────────────────────────────────────────────
 
 export interface StkCallbackBody {
+  shopAttempt?: string;
   enterpriseAttempt?: string;
   communicationAttempt?: string;
   Body: {
@@ -333,6 +334,11 @@ export async function handleSTKCallback(
   const cb = body.Body.stkCallback;
   const rawBody = JSON.stringify(body);
 
+  if (body.shopAttempt) {
+    const { recordShopCallback } = await import('./shop-payments');
+    await recordShopCallback(body.shopAttempt, cb);
+    return { success: false, paymentId: null, amount: null, mpesaReceiptNumber: null };
+  }
   if (body.communicationAttempt) {
     const { fulfillTopup } = await import('@/lib/communications/topups');
     return fulfillTopup(body.communicationAttempt, cb);

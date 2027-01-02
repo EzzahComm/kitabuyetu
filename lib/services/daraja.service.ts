@@ -363,6 +363,7 @@ export function isValidCallbackToken(token: string | null): boolean {
 // ─── STK Push (M-Pesa Express) ────────────────────────────────────────────────
 
 export interface StkPushInput {
+  shopAttempt?: string;
   enterpriseAttempt?: string;
   communicationAttempt?: string;
   phone: string;
@@ -404,12 +405,12 @@ export async function initiateStkPush(input: StkPushInput): Promise<StkPushRespo
         PartyB: SHORTCODE,
         PhoneNumber: phone,
         CallBackURL: withCallbackToken(
-          `${CALLBACK_BASE}/api/v1/mpesa/callback${input.communicationAttempt ? '?communicationAttempt=' + encodeURIComponent(input.communicationAttempt) : input.enterpriseAttempt ? '?enterpriseAttempt=' + encodeURIComponent(input.enterpriseAttempt) : ''}`,
+          `${CALLBACK_BASE}/api/v1/mpesa/callback${input.shopAttempt ? '?shopAttempt=' + encodeURIComponent(input.shopAttempt) : input.communicationAttempt ? '?communicationAttempt=' + encodeURIComponent(input.communicationAttempt) : input.enterpriseAttempt ? '?enterpriseAttempt=' + encodeURIComponent(input.enterpriseAttempt) : ''}`,
         ),
         AccountReference: input.accountReference.slice(0, 12),
         TransactionDesc: input.description.slice(0, 20),
       }),
-    input.enterpriseAttempt || input.communicationAttempt ? 1 : 3,
+    input.shopAttempt || input.enterpriseAttempt || input.communicationAttempt ? 1 : 3,
   );
 
   return {

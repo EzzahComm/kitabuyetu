@@ -29,6 +29,14 @@ export type Order = {
   items: OrderItem[];
   channel: string;
   created_at: string;
+  payment_key?: string;
+  payment_state?: 'pending' | 'failed' | 'review' | 'paid';
+  receipt?: string;
+  paid_at?: string;
+  settled_at?: string;
+  journal_id?: string;
+  total_due?: string;
+  reference?: string;
 };
 export function quote(site: Site, items: z.infer<typeof requestSchema>['items']): OrderItem[] {
   return items.map(({ id, quantity, price }) => {

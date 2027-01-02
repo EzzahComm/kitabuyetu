@@ -56,6 +56,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // a callback arriving during an outage was silently lost. The DLQ replay
   // job recovers processing failures from the audit row.
   // Persist the app-generated attempt alongside the authenticated callback for replay.
+  delete body.shopAttempt;
+  const shop = req.nextUrl.searchParams.get('shopAttempt');
+  if (shop) body.shopAttempt = shop;
   delete body.enterpriseAttempt;
   delete body.communicationAttempt;
   const communication = req.nextUrl.searchParams.get('communicationAttempt');
@@ -63,7 +66,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const attempt = req.nextUrl.searchParams.get('enterpriseAttempt');
   if (attempt) body.enterpriseAttempt = attempt;
   const callbackId = await logMpesaCallback('stk_push', callerIp, JSON.stringify(body));
-  if (!callbackId && (DURABLE_ACK || communication || attempt)) {
+  if (!callbackId && (DURABLE_ACK || shop || communication || attempt)) {
     logger.error('[mpesa/callback] audit write failed — asking Safaricom to retry');
     return NextResponse.json({ ResultCode: 1, ResultDesc: 'Retry' }, { status: 503 });
   }
