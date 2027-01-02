@@ -25,6 +25,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { BackofficeSiteEditor } from '@/components/enterprise/site-editor';
 import { DomainSettings } from '@/components/enterprise/domain-settings';
+import { SafiaSettlements } from '@/components/admin/safia-settlements';
+import { shopOwner } from '@/lib/enterprise-shop';
 import { CustomerSetup } from '@/components/enterprise/customer-setup';
 import { BillingExceptions } from '@/components/enterprise/billing-exceptions';
 import { PageHeader } from '@/components/shared/page-header';
@@ -424,6 +426,7 @@ export default function OrganizationDetailPage({ params }: { params: Promise<{ i
         </div>
       </PageHeader>
 
+      {id === shopOwner && <SafiaSettlements />}
       <CustomerSetup organizationId={id} />
       {org.canEditStaff && <BillingExceptions id={id} />}
 

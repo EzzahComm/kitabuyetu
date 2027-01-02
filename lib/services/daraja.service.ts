@@ -557,6 +557,7 @@ export interface B2CInput {
   commandId: 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment' | 'BusinessPayToPochi';
   remarks: string;
   occasion?: string;
+  safiaSettlement?: string;
   recordRequestId?: (requestId: string) => Promise<void>;
 }
 
@@ -619,8 +620,16 @@ export async function initiateB2C(
           PartyA: pilot?.shortcode ?? B2C_SHORTCODE,
           PartyB: phone,
           Remarks: input.remarks.slice(0, 100),
-          QueueTimeOutURL: pilot?.timeoutUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout`),
-          ResultURL: pilot?.resultUrl ?? withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result`),
+          QueueTimeOutURL:
+            pilot?.timeoutUrl ??
+            withCallbackToken(
+              `${CALLBACK_BASE}/api/v1/mpesa/b2c?type=timeout${input.safiaSettlement ? '&safia=' + encodeURIComponent(input.safiaSettlement) : ''}`,
+            ),
+          ResultURL:
+            pilot?.resultUrl ??
+            withCallbackToken(
+              `${CALLBACK_BASE}/api/v1/mpesa/b2c?type=result${input.safiaSettlement ? '&safia=' + encodeURIComponent(input.safiaSettlement) : ''}`,
+            ),
           ...(!isPochi && { Occasion: (input.occasion ?? input.remarks).slice(0, 100) }),
         },
         ...(pilot ? [{ timeout: 5000 }] : []),
@@ -731,6 +740,7 @@ export interface B2BInput {
   accountReference: string;
   remarks: string;
   requester?: string;
+  safiaSettlement?: string;
   recordRequestId?: (requestId: string) => Promise<void>;
 }
 
@@ -769,8 +779,12 @@ export async function initiateB2B(input: B2BInput): Promise<B2BResponse> {
     // ships, since any B2B call already dispatched before deploy has no
     // token in its already-registered ResultURL and would be dropped by
     // the now-enforcing route (app/api/v1/mpesa/b2b/route.ts).
-    QueueTimeOutURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2b?type=timeout`),
-    ResultURL: withCallbackToken(`${CALLBACK_BASE}/api/v1/mpesa/b2b?type=result`),
+    QueueTimeOutURL: withCallbackToken(
+      `${CALLBACK_BASE}/api/v1/mpesa/b2b?type=timeout${input.safiaSettlement ? '&safia=' + encodeURIComponent(input.safiaSettlement) : ''}`,
+    ),
+    ResultURL: withCallbackToken(
+      `${CALLBACK_BASE}/api/v1/mpesa/b2b?type=result${input.safiaSettlement ? '&safia=' + encodeURIComponent(input.safiaSettlement) : ''}`,
+    ),
   };
   if (input.requester) payload.Requester = input.requester;
 
