@@ -526,6 +526,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 32
 
       - name: Setup Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v7
@@ -552,6 +554,13 @@ jobs:
           }
           if [[ "$(main_head)" != "$GITHUB_SHA" ]]; then
             echo "Skipping outdated production run."
+            exit 0
+          fi
+
+          # Rerunning the workflow deliberately bypasses the optimization.
+          if [[ "$(node scripts/ops/production-diff.mjs)" == docs-only ]]; then
+            node scripts/ops/release-smoke.mjs --live
+            echo "Only documentation changed since the serving release. No Vercel build needed."
             exit 0
           fi
 
