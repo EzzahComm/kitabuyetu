@@ -78,6 +78,16 @@ export async function POST(req: NextRequest): Promise<Response> {
     } catch {
       return ack();
     }
+    const settlement = req.nextUrl.searchParams.get('safia');
+    if (settlement) {
+      try {
+        const { settlementResult } = await import('@/lib/services/safia-settlements');
+        await settlementResult(settlement, 'b2c', type, body);
+        return ack();
+      } catch {
+        return new NextResponse('Try again later', { status: 503 });
+      }
+    }
     // Log callback
     try {
       const { persistGroupPaymentResult } = await import('@/lib/services/group-payment-results.service');

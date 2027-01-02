@@ -20,6 +20,14 @@ After agreeing on delivery separately, confirm the order. In Orders, copy its pr
 
 Check the paid status and receipt in Orders before releasing paid goods. Pending or review states block repeat prompts and order changes. Verify exceptions against the PayBill statement and callback audit before taking further action. Never treat a screenshot or STK initiation as settlement. A confirmed payment cannot be cancelled in this screen.
 
-Each verified receipt creates one posted journal in the organisation ledger. Debit 1105 Due from Kitabu Yetu and credit 4105 Shop sales. The dashboard totals verified receipts where settled_at is null. This integration does not transfer funds or record subsequent bank settlement, fees, refunds or reversals automatically. Those require separate reconciliation with finance.
+Each verified receipt creates one posted journal in the organisation ledger. Debit 1105 Due from Kitabu Yetu and credit 4105 Shop sales. The dashboard totals verified receipts where settled_at is null. Fees, refunds and reversals require separate reconciliation with finance.
 
 Production requires migration 280, the existing Daraja production configuration and SAFIA_SHOP_MPESA_ENABLED=true. Removing the flag stops new collection links and prompts. Callback and scheduled verification remain available for outstanding attempts. Unmatched attempts are marked for review after 24 hours.
+
+### Backoffice settlements
+
+In Safia’s organisation record, a platform super administrator requests the gross value of one verified collection. A different super administrator checks the recipient and amount before rejecting or choosing **Approve and send**. Rejection frees the receipt for a new request.
+
+Keep SAFIA_PAYOUTS_ENABLED unset during setup. Finance must independently verify ownership and the recipient details before setting SAFIA_VERIFIED_PAYOUT on the production server to one of `till:<number>`, `paybill:<shortcode>:<account>` or `mobile:2547XXXXXXXX`. Confirm the Daraja product, source account, limits, initiator credentials, authenticated callback URLs and result fields with the provider before enabling transfers. Set SAFIA_PAYOUTS_ENABLED=true only after sign-off. Changing the recipient invalidates outstanding approvals. Reject and recreate those requests.
+
+A matched success debits 1106 Safia M-Pesa settlements and credits 1105 once. A confirmed payout can retry Bookkeeper posting without sending funds. For sending or review items, compare the request ID with the provider statement and escalate missing, failed or inconsistent results to finance. Funds remain reserved until a matched success. Never repeat the transfer manually or infer success from the initial acknowledgment.

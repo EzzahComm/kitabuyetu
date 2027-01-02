@@ -1,3 +1,4 @@
+import { decideSettlement, settlementResult, settlementList } from '@/lib/services/safia-settlements';
 import { shopOwner } from '@/lib/enterprise-shop';
 import { shopAmount } from '@/lib/shop-payment';
 import { shopCheckout, recordShopCallback, verifyShopPayment } from '@/lib/services/shop-payments';
@@ -5,6 +6,10 @@ import { rawQuery } from './helpers/db';
 import { resetDatabase } from './helpers/cleanup';
 
 jest.mock('@/lib/services/daraja.service', () => ({
+  initiateB2B: jest.fn(async (input) => {
+    await input.recordRequestId('orig');
+    return { originatorId: 'orig', originatorConversationId: 'orig', conversationId: 'conv', responseCode: '0' };
+  }),
   initiateStkPush: jest.fn(async () => ({
     merchantRequestId: 'merchant',
     checkoutRequestId: 'checkout',
@@ -125,4 +130,61 @@ it('does not journal cancelled prompts', async () => {
   expect(
     await rawQuery('select id from organization_journal_entries where organization_id=$1', [shopOwner]),
   ).toHaveLength(0);
+});
+
+it('requires two reviewers, reserves ambiguous transfers and posts exactly once', async () => {
+  const { id } = await request();
+  await recordShopCallback(id, callback());
+  await verifyShopPayment(id);
+  const maker = crypto.randomUUID(),
+    checker = crypto.randomUUID(),
+    destination = 'till:543210';
+  Object.assign(process.env, {
+    SAFIA_VERIFIED_PAYOUT: destination,
+    MPESA_B2C_SECURITY_CREDENTIAL: 'dummy',
+    SAFIA_PAYOUTS_ENABLED: 'false',
+  });
+  const propose = () => decideSettlement(maker, { action: 'request', id, destination });
+  await propose();
+  await expect(propose()).rejects.toThrow();
+  const pending = async () => (await settlementList(checker)).rows[0];
+  await decideSettlement(checker, { action: 'reject', id: (await pending()).id });
+  await propose();
+  const payout = (await pending()).id;
+  const approve = (user: string) => decideSettlement(user, { action: 'approve', id: payout, destination });
+  await expect(approve(checker)).rejects.toThrow();
+  process.env.SAFIA_PAYOUTS_ENABLED = 'true';
+  await expect(approve(maker)).rejects.toThrow();
+  await approve(checker);
+  await expect(approve(checker)).rejects.toThrow();
+  const result = (amount: number) =>
+    settlementResult(payout, 'b2b', 'result', {
+      Result: {
+        OriginatorConversationID: 'orig',
+        ConversationID: 'conv',
+        ResultCode: 0,
+        TransactionID: 'PAY1234567',
+        ResultParameters: {
+          ResultParameter: [
+            { Key: 'Amount', Value: amount },
+            { Key: 'CreditPartyName', Value: '543210 - Fixture' },
+          ],
+        },
+      },
+    });
+  await result(1);
+  expect((await pending()).state).toBe('review');
+  await expect(propose()).rejects.toThrow();
+  await Promise.all([result(1251), result(1251)]);
+  expect(await pending()).toBeUndefined();
+  expect(
+    await rawQuery(
+      "select account_code,balance::integer from organization_accounts where organization_id=$1 and account_code in ('1105','1106','4105') order by account_code",
+      [shopOwner],
+    ),
+  ).toEqual([
+    { account_code: '1105', balance: 0 },
+    { account_code: '1106', balance: 1251 },
+    { account_code: '4105', balance: -1251 },
+  ]);
 });
